@@ -1,0 +1,93 @@
+import { RATINGS } from './model.ts'
+import type { Data } from './model.ts'
+
+type RecordValue = Record<string, unknown>
+const record = (value: unknown): value is RecordValue => typeof value === 'object' && value !== null && !Array.isArray(value)
+const str = (value: unknown): value is string => typeof value === 'string'
+const timestamp = (value: unknown) => str(value) && Number.isFinite(Date.parse(value))
+const integer = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(str)
+const fields = (value: RecordValue, names: string[]) => names.every((name) => str(value[name]))
+const optional = (value: unknown, validate: (value: unknown) => boolean) => value === undefined || validate(value)
+
+function checkSense(value: unknown) {
+  return record(value) && fields(value, ['id', 'pos', 'zh', 'en', 'ipa', 'mnemonic']) &&
+    optional(value.soundHint, str) && (value.origin === 'book' || value.origin === 'supplement') &&
+    Array.isArray(value.examples) && value.examples.every((item) => record(item) && fields(item, ['en', 'zh', 'source'])) &&
+    Array.isArray(value.evidence) && value.evidence.every((item) =>
+      record(item) && ['四级', '六级', '考研'].some((exam) => exam === item.exam) &&
+      str(item.source) && Boolean(item.source.trim()) && optional(item.metric, str) &&
+      optional(item.period, str) && optional(item.count, (n) => integer(n) && Boolean(item.metric && item.period)))
+}
+
+function checkEntry(value: unknown) {
+  return record(value) && fields(value, ['id', 'word', 'chapter']) && strings(value.flags) &&
+    Array.isArray(value.senses) && value.senses.length > 0 && value.senses.every(checkSense) &&
+    optional(value.source, (source) => record(source) && fields(source, ['name', 'raw']) &&
+      integer(source.line) && source.line > 0)
+}
+
+function checkBook(value: unknown) {
+  return record(value) && fields(value, ['id', 'title']) && timestamp(value.createdAt) &&
+    optional(value.demo, (demo) => typeof demo === 'boolean') &&
+    Array.isArray(value.entries) && value.entries.every(checkEntry)
+}
+
+function checkTarget(value: unknown) {
+  return record(value) && fields(value, ['bookId', 'id']) && (value.kind === 'word' || value.kind === 'sense')
+}
+
+function checkSession(value: unknown) {
+  return value === null || (record(value) && fields(value, ['id', 'title']) &&
+    (value.mode === 'book' || value.mode === 'cards') && (value.cardStyle === 'word' || value.cardStyle === 'example') &&
+    typeof value.includeSupplements === 'boolean' && Array.isArray(value.items) && value.items.length > 0 &&
+    value.items.every((item) => record(item) && checkTarget(item.target) && strings(item.entryIds) &&
+      item.entryIds.length > 0 && optional(item.senseId, str)) &&
+    integer(value.position) && value.position <= value.items.length &&
+    optional(value.extraSenseIds, strings) &&
+    optional(value.scope, (scope) => record(scope) && fields(scope, ['bookId', 'unit', 'letter', 'search'])) &&
+    optional(value.viewingMiss, (flag) => typeof flag === 'boolean') &&
+    optional(value.undo, (undo) => record(undo) && str(undo.eventId) && integer(undo.length) && integer(undo.position) && optional(undo.insertedAt, integer)))
+}
+
+function checkData(value: unknown): value is Data {
+  if (!record(value) || !Array.isArray(value.books) || !value.books.every(checkBook) || !Array.isArray(value.events) ||
+    !value.events.every((event) => record(event) && fields(event, ['id', 'sessionId']) && checkTarget(event.target) &&
+      RATINGS.some((rating) => rating === event.rating) && timestamp(event.occurredAt) && timestamp(event.dueAt) &&
+      (event.ruleVersion === 1 || (event.ruleVersion === 2 && integer(event.difficulty) && event.difficulty >= 1 && event.difficulty <= 10)) && integer(event.streak)) ||
+    !checkSession(value.session) || !record(value.settings) ||
+    typeof value.settings.mask !== 'boolean' || typeof value.settings.mnemonics !== 'boolean' ||
+    !optional(value.settings.packRevision, integer)) return false
+
+  const data = value as unknown as Data
+  const books = new Map(data.books.map((book) => [book.id, new Set(book.entries.map(({ id }) => id))]))
+  const entries = data.books.flatMap((book) => book.entries)
+  const senses = entries.flatMap((entry) => entry.senses)
+  const events = new Set(data.events.map(({ id }) => id))
+  const session = data.session
+  return books.size === data.books.length && new Set(entries.map(({ id }) => id)).size === entries.length &&
+    new Set(senses.map(({ id }) => id)).size === senses.length && events.size === data.events.length &&
+    data.events.every((event) => books.has(event.target.bookId)) &&
+    (!session?.scope || books.has(session.scope.bookId)) &&
+    (!session || session.items.every((item) => item.entryIds.every((id) => books.get(item.target.bookId)?.has(id)))) &&
+    (!session?.viewingMiss || (session.mode === 'cards' && !!session.undo &&
+      data.events.some(event=>event.id===session.undo?.eventId && event.sessionId===session.id && event.rating==='again'))) &&
+    (!session?.undo || (events.has(session.undo.eventId) && session.undo.position < session.undo.length &&
+      (session.undo.insertedAt === undefined || (session.undo.insertedAt > session.undo.position &&
+        session.undo.insertedAt < session.items.length && session.items.length === session.undo.length + 1)) &&
+      session.undo.length <= session.items.length && session.undo.position + (session.viewingMiss ? 0 : 1) === session.position))
+}
+
+export function readBackup(raw: string): Data {
+  let parsed: unknown
+  try { parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) }
+  catch { throw new Error('文件不是有效的 JSON 备份。当前数据保持原样。') }
+  if (!record(parsed) || parsed.format !== 'ci-ye-backup' || parsed.version !== 1 || !checkData(parsed.data)) {
+    throw new Error('不支持的备份格式，或文件中的数据不完整。当前数据保持原样。')
+  }
+  return parsed.data
+}
+
+export function writeBackup(data: Data) {
+  return JSON.stringify({ format: 'ci-ye-backup', version: 1, exportedAt: new Date().toISOString(), data }, null, 2)
+}

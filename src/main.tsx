@@ -1,0 +1,219 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { AlertCircle, BookOpen, Check, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2, Upload } from 'lucide-react'
+import { BookPage } from './BookPage.tsx'
+import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
+import { EntryEditor } from './EntryEditor.tsx'
+import { ImportPage } from './ImportPage.tsx'
+import { appendImport, makeBook } from './importer.ts'
+import { continueAfterMiss, rateCard, undoRating, wordKey } from './model.ts'
+import type { Book, Data, Entry, Rating, Session } from './model.ts'
+import { ReviewPage, SettingsPage } from './ReviewSettings.tsx'
+import { loadData, saveData } from './storage.ts'
+import { Study } from './Study.tsx'
+import { Empty } from './ui.tsx'
+import './style.css'
+import './deck.css'
+
+const navigation = [
+  { key: '/', label: '学习主页', mobile: '主页', icon: House },
+  { key: '/books', label: '我的词书', mobile: '词书', icon: LibraryBig },
+  { key: '/review', label: '复习', mobile: '复习', icon: RotateCcw },
+  { key: '/settings', label: '设置与备份', mobile: '设置', icon: Settings2 },
+]
+const getPath = () => window.location.hash.slice(1) || '/'
+
+function App() {
+  const [path, setPath] = useState(getPath)
+  const [data, setData] = useState<Data | null>(null)
+  const [error, setError] = useState('')
+  const [toast, setToast] = useState('')
+  const [editing, setEditing] = useState<{ bookId: string; entry: Entry } | null>(null)
+  const stateRef = useRef<Data | null>(null)
+  const writes = useRef<Promise<void>>(Promise.resolve())
+  const toastTimer = useRef(0)
+  const durable = useRef(true)
+
+  useEffect(() => {
+    let active = true
+    loadData().then((value) => {
+      if (active) { stateRef.current = value; setData(value) }
+    }).catch(() => { if (active) setError('无法读取浏览器中的词书库。请允许网站存储，然后重新加载。') })
+    const change = () => { setPath(getPath()); window.scrollTo(0, 0) }
+    window.addEventListener('hashchange', change)
+    return () => { active = false; window.removeEventListener('hashchange', change); window.clearTimeout(toastTimer.current) }
+  }, [])
+
+  function notify(text: string) {
+    setToast(text)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(''), 3500)
+  }
+
+  function accept(next: Data) {
+    stateRef.current = next
+    setData(next)
+  }
+
+  function persist(change: (previous: Data) => Data) {
+    const previous = stateRef.current
+    if (!previous) return
+    const next = change(previous)
+    if (previous === next) return
+    accept(next)
+    writes.current = writes.current.then(async () => {
+      try {
+        await saveData(next, durable.current ? previous : undefined)
+        durable.current = true
+        setError('')
+      } catch {
+        durable.current = false
+        setError('本次更改未能保存到浏览器。请先导出备份，再检查浏览器存储空间。')
+      }
+    })
+  }
+
+  async function restore(next: Data) {
+    await writes.current
+    await saveData(next)
+    durable.current = true
+    setError('')
+    accept(next)
+    notify('已恢复词书与学习进度')
+  }
+
+  function start(session: Session) {
+    if (!session.items.length) return
+    persist((previous) => ({ ...previous, session }))
+    if (getPath() === '/study') window.scrollTo(0, 0)
+    window.location.hash = '/study'
+  }
+
+  function move(id: string, position: number) {
+    persist((previous) => {
+      const session = previous.session
+      if (!session || session.id !== id || position < 0 || position > session.items.length) return previous
+      return { ...previous, session: { ...session, position, undo: undefined } }
+    })
+    window.scrollTo(0, 0)
+  }
+
+  function rate(id: string, position: number, rating: Rating | 'continue', showAnswer = false) {
+    persist((previous) => rating === 'continue' ? continueAfterMiss(previous,id,position) :
+      rateCard(previous, id, position, rating, new Date(), showAnswer))
+    window.scrollTo(0, 0)
+  }
+
+  function edit(bookId: string, entry: Entry) { setEditing({ bookId, entry }) }
+
+  function saveEntry(bookId: string, entry: Entry) {
+    persist((previous) => {
+      const book = previous.books.find(({ id }) => id === bookId)
+      if (!book) return previous
+      const original = book.entries.find(({ id }) => id === entry.id)
+      const entries = original ? book.entries.map((candidate) => candidate.id === entry.id ? entry : candidate) : [...book.entries, entry]
+      const priorWord = original ? wordKey(original.word) : ''
+      const nextWord = wordKey(entry.word)
+      const movesWord = priorWord && priorWord !== nextWord && !entries.some((candidate) => wordKey(candidate.word) === priorWord)
+      const updateTarget = <T extends { target: { bookId: string; kind: string; id: string } },>(item: T): T => (
+        movesWord && item.target.bookId === bookId && item.target.kind === 'word' && item.target.id === priorWord
+          ? { ...item, target: { ...item.target, id: nextWord } } : item
+      )
+      return {
+        ...previous, books: previous.books.map((candidate) => candidate.id === bookId ? { ...candidate, entries } : candidate),
+        events: movesWord ? previous.events.map(updateTarget) : previous.events,
+        session: previous.session && movesWord ? { ...previous.session, items: previous.session.items.map(updateTarget) } : previous.session,
+      }
+    })
+    setEditing(null)
+    notify('词条已保存')
+  }
+
+  function handleImport(title: string, entries: Entry[], destination: string) {
+    const current = stateRef.current!
+    const target = current.books.find(({ id }) => id === destination)
+    if (target) {
+      const { book, added } = appendImport(target, entries)
+      persist((prior) => ({ ...prior, books: prior.books.map((candidate) => candidate.id === target.id ? book : candidate) }))
+      window.location.hash = bookUrl(book).slice(1)
+      notify(added ? `已加入 ${added} 条词书记录` : '这些记录已在词书中')
+    } else {
+      const book = makeBook(title, entries)
+      persist((prior) => ({ ...prior, books: [...prior.books, book] }))
+      window.location.hash = bookUrl(book).slice(1)
+      notify(`已保存 ${entries.length} 条词书记录`)
+    }
+  }
+
+  function deleteBook(book: Book) {
+    persist((previous) => ({
+      ...previous, books: previous.books.filter(({ id }) => id !== book.id),
+      events: previous.events.filter((event) => event.target.bookId !== book.id),
+      session: previous.session?.items.some((item) => item.target.bookId === book.id) ? null : previous.session,
+    }))
+    notify('已删除词书')
+  }
+
+  const selectedNav = path.startsWith('/books/') ? '/books' : path === '/study' ? '/books' : path
+  let content
+  if (data) {
+    if (path === '/') content = <Dashboard data={data}/>
+    else if (path === '/books') content = <Library data={data}/>
+    else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport}/>
+    else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate}
+      undo={() => persist(undoRating)} edit={edit} setMask={(mask) => persist((prior) => ({ ...prior, settings: { ...prior.settings, mask } }))}
+      toggleExtra={(sessionId, senseId) => persist((prior) => {
+        const session = prior.session
+        if (!session || session.id !== sessionId) return prior
+        const extra = session.extraSenseIds ?? []
+        return { ...prior, session: { ...session, extraSenseIds: extra.includes(senseId) ? extra.filter((id) => id !== senseId) : [...extra, senseId] } }
+      })}/>
+    else if (path === '/review') content = <ReviewPage data={data} start={start}/>
+    else if (path === '/settings') content = <SettingsPage data={data} update={(settings) => persist((prior) => ({ ...prior, settings }))} restore={restore} deleteBook={deleteBook}/>
+    else {
+      const book = data.books.find((candidate) => bookUrl(candidate).slice(1) === path)
+      content = book ? <BookPage key={book.id} book={book} edit={edit} start={start}/>
+        : <div className="panel"><Empty title="找不到这个页面" text="词书可能已被移除。" action={<a href="#/" className="button primary">回到主页</a>}/></div>
+    }
+  }
+  const atTable = path === '/study' && data?.session?.mode === 'cards' && data.session.position < data.session.items.length
+  return <div className={atTable ? 'app at-table' : 'app'}>
+    <a className="skip-link" href="#main-content" onClick={(event) => {
+      event.preventDefault()
+      document.getElementById('main-content')?.focus()
+    }}>跳到内容</a>
+    <aside className="sidebar">
+      <a href="#/" className="brand"><span className="brand-mark"><BookOpen size={22}/></span><span><strong>词页</strong><small>我的词汇书</small></span></a>
+      <nav aria-label="主导航" className="desktop-nav">
+        {navigation.map(({ key, label, icon: Icon }) => <a key={key} href={`#${key}`} className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={20}/>{label}</a>)}
+      </nav>
+      <div className="sidebar-bottom"><span className="local-icon"><HardDrive size={17}/></span><span><strong>本地词库</strong><small>保存在此浏览器</small></span></div>
+    </aside>
+    <div className="workspace">
+      <header className="topbar"><div className="topbar-inner">
+        <a className="mobile-brand brand" href="#/"><span className="brand-mark"><BookOpen size={20}/></span><strong>词页</strong></a>
+        <span className="top-location">{path === '/study' ? '学习' : path === '/import' ? '导入' : navigation.find(({ key }) => key === selectedNav)?.label ?? '词页'}</span>
+        <a className="button top-import" href="#/import"><Plus size={17}/> 导入词书</a>
+      </div></header>
+      <main className="content" id="main-content" tabIndex={-1}>
+        {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
+        {content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}
+      </main>
+      <footer className="content-footer"><span>词页</span><a href="#/settings">备份与迁移</a></footer>
+    </div>
+    <nav aria-label="移动端导航" className="mobile-nav">{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
+      className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>
+    {editing && <EntryEditor entry={editing.entry} save={(entry) => saveEntry(editing.bookId, entry)} close={() => setEditing(null)}/>}
+    {toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
+  </div>
+}
+
+createRoot(document.getElementById('root')!).render(<App/>)
+
+if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register(new URL('./sw.js', document.baseURI)).catch(() => {
+      // Some browsers deny installability; the online application remains usable.
+    })
+  }, { once: true })
+}
