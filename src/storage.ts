@@ -1,14 +1,31 @@
 import type { Book, Data, ReviewEvent, Session, Settings } from './model.ts'
-import { makeInitialData } from './demo.ts'
 import { readBackup } from './backup.ts'
-import { applyPack } from './pack.ts'
+import { applyPack, collegeId } from './pack.ts'
+import catalogUrl from './college.json?url'
+
+let template: Data | undefined
+export async function loadCollegeBook(): Promise<Book> {
+  if (!template) {
+    let text = document.getElementById('local-book')?.textContent
+    if (!text) {
+      const res = await fetch(catalogUrl)
+      if (!res.ok) throw new Error('词书下载失败')
+      text = await res.text()
+    }
+    const pack = readBackup(text)
+    if (pack.books.length !== 1 || pack.books[0].id !== collegeId || !pack.books[0].entries.length) throw new Error('词书不完整')
+    template = pack
+  }
+  return template.books[0]
+}
 
 type Metadata = { key: 'app'; session: Session | null; settings: Settings }
 let databasePromise: Promise<IDBDatabase> | undefined
 
 function database() {
   databasePromise ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(location.protocol === 'file:' ? 'ci-ye-personal-v1' : 'ci-ye-vocabulary', 1)
+    const offlineName = document.documentElement.dataset.edition === 'reader' ? 'ci-ye-reader-v1' : 'ci-ye-personal-v1'
+    const request = indexedDB.open(location.protocol === 'file:' ? offlineName : 'ci-ye-vocabulary', 1)
     request.onupgradeneeded = () => {
       request.result.createObjectStore('books', { keyPath: 'id' })
       request.result.createObjectStore('reviews', { keyPath: 'id' })
@@ -42,9 +59,13 @@ export async function loadData(): Promise<Data> {
   books.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
   const saved = metadata && { books, events, session: metadata.session, settings: metadata.settings }
-  const pack = document.getElementById('local-book')?.textContent
-  const previous = saved?.settings.packRevision === 1 && document.getElementById('previous-book')?.textContent
-  const data = pack ? applyPack(saved, readBackup(pack), previous ? readBackup(previous) : undefined) : saved ?? makeInitialData()
+  let data: Data = saved ?? { books: [], events: [], session: null, settings: { mask: false, mnemonics: true } }
+  // Only migrate an installed first edition. New and previously deleted books stay opt-in.
+  if (saved && (saved.settings.packRevision ?? 0) < 2 && books.some(book => book.id === collegeId)) {
+    const pack = document.getElementById('local-book')?.textContent
+    const previous = document.getElementById('previous-book')?.textContent
+    if (pack) data = applyPack(saved, readBackup(pack), previous ? readBackup(previous) : undefined)
+  }
   if (data !== saved) await saveData(data, saved)
   return data
 }

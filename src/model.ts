@@ -1,4 +1,5 @@
 import { estimatedRecall, nextReview } from './memory.ts'
+import type { PadMode } from './swipe.ts'
 
 export const RATINGS = ['known', 'hard', 'again'] as const
 export type Rating = typeof RATINGS[number]
@@ -54,7 +55,7 @@ export type ReviewEvent = {
   ruleVersion: 1 | 2
   difficulty?: number
 }
-export type Settings = { mask: boolean; mnemonics: boolean; packRevision?: number }
+export type Settings = { mask: boolean; mnemonics: boolean; packRevision?: number; touchpad?: PadMode }
 export type Data = { books: Book[]; events: ReviewEvent[]; session: Session | null; settings: Settings }
 export type Group = { word: string; key: string; entries: Entry[] }
 

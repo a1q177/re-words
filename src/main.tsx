@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlertCircle, BookOpen, Check, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2, Upload } from 'lucide-react'
+import { AlertCircle, BookOpen, Check, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2 } from 'lucide-react'
 import { BookPage } from './BookPage.tsx'
 import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
 import { EntryEditor } from './EntryEditor.tsx'
@@ -10,6 +10,8 @@ import { continueAfterMiss, rateCard, undoRating, wordKey } from './model.ts'
 import type { Book, Data, Entry, Rating, Session } from './model.ts'
 import { ReviewPage, SettingsPage } from './ReviewSettings.tsx'
 import { loadData, saveData } from './storage.ts'
+import { addCollegeBook, collegeId } from './pack.ts'
+import { College } from './College.tsx'
 import { Study } from './Study.tsx'
 import { Empty } from './ui.tsx'
 import './style.css'
@@ -154,13 +156,24 @@ function App() {
     notify('已删除词书')
   }
 
+  function install(book: Book) {
+    const existing = stateRef.current?.books.find(b => b.id === collegeId)
+    if (!existing) {
+      persist(prior => addCollegeBook(prior, book))
+      notify('已加入我的词书，可直接开始学习')
+    }
+    window.location.hash = bookUrl(book).slice(1)
+  }
+
   const selectedNav = path.startsWith('/books/') ? '/books' : path === '/study' ? '/books' : path
   let content
   if (data) {
-    if (path === '/') content = <Dashboard data={data}/>
-    else if (path === '/books') content = <Library data={data}/>
-    else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport}/>
+    const installed = data.books.some(book => book.id === collegeId)
+    if (path === '/') content = <Dashboard data={data} install={install}/>
+    else if (path === '/books') content = <Library data={data} install={install}/>
+    else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport} install={install}/>
     else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate}
+      setPad={touchpad => persist(prior => ({ ...prior, settings: { ...prior.settings, touchpad } }))}
       undo={() => persist(undoRating)} edit={edit} setMask={(mask) => persist((prior) => ({ ...prior, settings: { ...prior.settings, mask } }))}
       toggleExtra={(sessionId, senseId) => persist((prior) => {
         const session = prior.session
@@ -173,6 +186,7 @@ function App() {
     else {
       const book = data.books.find((candidate) => bookUrl(candidate).slice(1) === path)
       content = book ? <BookPage key={book.id} book={book} edit={edit} start={start}/>
+        : !installed && path === '/books/' + collegeId ? <College install={install}/>
         : <div className="panel"><Empty title="找不到这个页面" text="词书可能已被移除。" action={<a href="#/" className="button primary">回到主页</a>}/></div>
     }
   }

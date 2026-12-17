@@ -4,11 +4,13 @@ import type { Book, Entry } from './model.ts'
 import { previewImport, readFileText } from './importer.ts'
 import type { ImportPreview, SourceText } from './importer.ts'
 import { chapterLabel, numberLabel, Select } from './ui.tsx'
+import { College, type Install } from './College.tsx'
+import { collegeId } from './pack.ts'
 
-export function ImportPage({ books, commit }: { books: Book[]; commit: (title: string, entries: Entry[], bookId: string) => void }) {
+export function ImportPage({ books, commit, install }: { books: Book[]; commit: (title: string, entries: Entry[], bookId: string) => void; install: Install }) {
   const [files, setFiles] = useState<SourceText[]>([])
   const [pasted, setPasted] = useState('')
-  const [mode, setMode] = useState<'file' | 'paste'>('file')
+  const [mode, setMode] = useState<'file' | 'paste' | 'college'>('file')
   const [title, setTitle] = useState('')
   const [bookId, setBookId] = useState('')
   const [preview, setPreview] = useState<ImportPreview | null>(null)
@@ -49,13 +51,18 @@ export function ImportPage({ books, commit }: { books: Book[]; commit: (title: s
   const visible = preview?.entries.filter((entry) => !showFlags || entry.flags.length) ?? []
   const pageRows = visible.slice(previewPage * 12, previewPage * 12 + 12)
   return <>
-    <div className="page-heading"><div><h1>导入词书</h1><p className="page-intro">加入手里的词汇表，先看识别结果，再开始学习。</p></div></div>
+    <div className="page-heading"><div><h1>导入词书</h1><p className="page-intro">导入自己的词汇表，或直接选择内置词书。</p></div></div>
     <section className="panel import-panel">
       <div className="section-head"><div><h2>添加内容</h2><p>文件在当前浏览器中读取和保存。</p></div></div>
       <div className="segmented" aria-label="导入方式">
         <button type="button" aria-pressed={mode === 'file'} onClick={() => setMode('file')}><FolderUp size={17}/> TXT 文件</button>
         <button type="button" aria-pressed={mode === 'paste'} onClick={() => setMode('paste')}><FileText size={17}/> 粘贴文本</button>
+        <button type="button" aria-pressed={mode === 'college'} onClick={() => setMode('college')}>内置词书</button>
       </div>
+      {mode === 'college' ? books.some(book => book.id === collegeId)
+        ? <a href={'#/books/' + collegeId} className="button secondary">已加入 · 打开大学英语词书</a>
+        : <College install={install}/>
+      : <>
       {mode === 'file' ? <div className={drag ? 'dropzone dragging' : 'dropzone'}
         onDragOver={(event) => { event.preventDefault(); setDrag(true) }}
         onDragLeave={() => setDrag(false)}
@@ -86,8 +93,9 @@ export function ImportPage({ books, commit }: { books: Book[]; commit: (title: s
         <button className="button primary" disabled={loading || (!files.length && !pasted.trim())} onClick={analyze}><FileText size={17}/> 预览解析</button>
       </div>
       {error && <p className="inline-error" role="alert"><AlertCircle size={17}/>{error}</p>}
+      </>}
     </section>
-    {preview && <section className="panel import-preview">
+    {preview && mode !== 'college' && <section className="panel import-preview">
       <div className="section-head"><div><h2>导入预览</h2>
         <p>{numberLabel(preview.rows)} 行 · 可保存 {numberLabel(preview.entries.length)} 条 · 完全重复 {numberLabel(preview.duplicates)} 行 · 待核对 {numberLabel(flagged)} 条</p></div>
         <button className="button primary" onClick={() => {

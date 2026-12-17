@@ -6,8 +6,9 @@ import { latestReviews, resolveItem, targetKey } from './model.ts'
 import type { Book, Entry, Rating, ReviewEvent, Session, StudyItem } from './model.ts'
 import { CurveDialog, useReviewClock } from './Curve.tsx'
 import { durationLabel, nextReview, whenLabel } from './memory.ts'
+import { PadButton, usePad, type Pad } from './Touchpad.tsx'
 
-function Landscape() {
+export function Landscape() {
   return <svg className="print-scene" viewBox="0 0 180 94" aria-hidden="true">
     <g fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
       <path d="M30 72a60 60 0 0 1 120 0" strokeWidth=".8"/>
@@ -56,12 +57,13 @@ function fly(el: HTMLElement | null, rating: Rating) {
 }
 
 type Props = {
+  pad: Pad
   book: Book; item: StudyItem; session: Session; events: ReviewEvent[]; showMnemonic: boolean
   rate: (rating: Rating | 'continue', stay?: boolean) => void; undo: () => void
   edit: (bookId: string, entry: Entry) => void; openBook?: () => void; back: string
 }
 
-export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,back}: Props) {
+export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,back,pad}: Props) {
   const {entries,word,sense}=resolveItem(book,item)
   const now = useReviewClock()
   const [revealed,setRevealed]=useState(false)
@@ -123,6 +125,12 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     window.addEventListener('keydown',key)
     return ()=>window.removeEventListener('keydown',key)
   })
+  function swipe(left:boolean) {
+    if(miss)advance()
+    else if(left)choose('again')
+    else choose(turned?'hard':'known')
+  }
+  usePad(pad,swipe,setShift,()=>!!drag.current)
   function pointerEnd(event:PointerEvent<HTMLDivElement>){
     const start=drag.current
     if(!start || event.pointerId!==start.pointer)return
@@ -132,9 +140,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     const dy=event.clientY-start.y
     suppress.current=Math.abs(dx)>10||Math.abs(dy)>10
     if(Math.abs(dx)<Math.min(70,event.currentTarget.clientWidth*.19) || Math.abs(dx)<Math.abs(dy)*1.25)return
-    if(miss)advance()
-    else if(dx<0)choose('again')
-    else choose(turned?'hard':'known')
+    swipe(dx<0)
   }
   const slide = shift ? shift < 0 ? 'left' : 'right' : ''
   const hint = miss?'下一张':shift<0?turned?'记错了':'不记得':turned?'待强化':'确定记得'
@@ -236,12 +242,12 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
             </button>
           })}
         </div>}
-        <div className="deck-guide">{miss?<span>先看清答案，再继续</span>:<>
+        <div className="deck-guide">{miss?<><span className="desk-tip">{pad.mode === 'off'?'空格继续':'双指横滑继续'}</span><span className="touch-tip">先看清答案，再继续</span></>:<>
           <span><ArrowLeft size={14}/>{turned?'记错了':'不记得'}</span>
           <span className="desk-tip"><kbd>空格</kbd> 翻面</span>
           <span className="touch-tip">点按翻面</span>
           <span>{turned?'核对后正确':'确定记得'}<ArrowRight size={14}/></span>
-        </>}</div>
+        </>}<PadButton pad={pad}/></div>
       </div>
     </div>
     {curve&&<CurveDialog word={word} target={item.target} events={events} close={()=>setCurve(false)}/>}

@@ -6,6 +6,7 @@ import { Dialog, embeddedSpeech, Empty, numberLabel, sameDay } from './ui.tsx'
 import { readBackup, writeBackup } from './backup.ts'
 import { CurveDialog, useReviewClock } from './Curve.tsx'
 import { whenLabel } from './memory.ts'
+import { PadSettings } from './Touchpad.tsx'
 import { ChartSpline } from 'lucide-react'
 import type { Target } from './model.ts'
 
@@ -101,6 +102,7 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
           <input type="checkbox" role="switch" checked={data.settings.mask} onChange={(event) => update({ ...data.settings, mask: event.target.checked })}/></label>
         <label className="setting-row"><span><strong>显示助记内容</strong><small>谐音仅供联想，发音请参考音标和朗读。</small></span>
           <input type="checkbox" role="switch" checked={data.settings.mnemonics} onChange={(event) => update({ ...data.settings, mnemonics: event.target.checked })}/></label>
+        <PadSettings mode={data.settings.touchpad ?? 'natural'} change={touchpad => update({...data.settings,touchpad})}/>
         {embeddedSpeech() && <p className="hint">这份网页内置美式英语合成朗读。多音词和专有名词可能读错，请参考对应音标。新写的例句使用设备上的英语语音。</p>}
       </section>
       <section className="panel settings-panel">

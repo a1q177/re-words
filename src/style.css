@@ -403,3 +403,82 @@ kbd { display: inline-block; font: inherit; font-size: .77rem; padding: 1px 6px;
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+/* The built-in edition uses the same printed landscape as the study cards. */
+.college {
+  display:flex;align-items:center;gap:clamp(26px,4vw,58px);position:relative;isolation:isolate;
+  background:linear-gradient(105deg,#e3f0e9,#f5f8f2 70%,#f0f5ed);color:#143e34;
+  border:1px solid #d5e5dd;border-radius:20px;padding:28px clamp(24px,4vw,60px);margin-bottom:20px;overflow:hidden;
+}
+.college.first-book {padding-block:40px}
+.college::after {content:"";position:absolute;inset:0;z-index:-1;opacity:.46;pointer-events:none;
+  background:repeating-radial-gradient(ellipse 420px 310px at 104% 122%,transparent 0 13px,#679a832b 13px 14px);
+  mask-image:linear-gradient(105deg,transparent 60%,black)}
+.cloth-book {
+  flex:none;width:8.8em;aspect-ratio: .738;position:relative;transform:perspective(1100px) rotateY(8deg) rotate(-5deg);
+  color:#ffedc2;background:linear-gradient(100deg,#1f6251,#0e3d37);border-radius:7px 4px 5px 8px;
+  box-shadow:-2px 3px #0a3c30,1px 7px #e9debf,2px 8px #789387,1px 10px #18483a,2px 21px 21px -7px #203c345c;
+  padding:.6em .58em .6em 1em;
+}
+.cloth-book::before {content:"";position:absolute;left:0;inset-block:0;width:.88em;border-radius:6px 0 0 6px;
+  background:linear-gradient(90deg,#082e26,#326f5c 28%,#175343 68%,#133831 77%,transparent)}
+.cloth-book::after {content:"";position:absolute;width:.75em;height:1.7em;right:1em;top:calc(100% + 3px);background:#bd8034;clip-path:polygon(0 0,100% 0,100% 100%,50% 79%,0 100%)}
+.cloth-book>div {height:100%;border:1px solid #e3c580ab;box-shadow:inset 0 0 0 3px #185345,inset 0 0 0 4px #b6a37261;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.cloth-book small {font-size:.63em;color:#e5d6a8;letter-spacing:.17em;margin-bottom:1.6em}
+.cloth-book strong {font:700 1.16em/1.4 SimSun,serif;letter-spacing:.13em}
+.cloth-book span {font-size:.8em;letter-spacing:.24em;margin-top:.25em}
+.cloth-book .print-scene {width:80%;color:#f0d28b;margin-top:1em}
+.first-book .cloth-book {font-size:clamp(17px,1.5vw,22px)}
+.college-copy {min-width:0}
+.edition {display:flex;align-items:center;gap:7px;color:#285e50;font-size:.875rem;font-weight:600}
+.college h2 {font-size:clamp(1.4rem,2.4vw,2rem);line-height:1.3;margin-top:9px;letter-spacing:-.03em}
+.college-count {margin-top:10px;font-size:1rem;font-weight:600}
+.college-description {font-size:.96rem;color:#3d5f54;margin-top:5px;line-height:1.7;text-wrap:pretty}
+.college-actions,.own-words {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.college-actions {margin-top:19px}
+.button.primary.install-book {background:#155646}
+.button.primary.install-book:hover:not(:disabled) {background:#0b4236}
+.college .secondary {color:#184a3e;background:#ffffffc9;border-color:#c1d7cc}
+.own-words {border-radius:14px;background:white;padding:20px 23px;color:var(--blue-dark);border:1px solid var(--border)}
+.own-words:hover {border-color:#b4c3e8}
+.own-words span {font-size:.9rem;color:var(--sub)}
+.first-routines {display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.first-routines .routine {border:0;padding:14px}
+.extra-meaning {margin-top:5px;color:#2b6a56}
+.extra-meaning span {font-size:.8rem;font-weight:650;margin-right:4px}
+.sample-tabs {display:flex;gap:6px;flex-wrap:wrap}
+.sample-tabs button {border:1px solid #cfe2d8;background:white;color:var(--green);font-size:.92rem;min-height:36px;padding:6px 12px;border-radius:9px}
+.sample-tabs [aria-pressed=true] {color:white;background:#155646}
+.sample-page>.listen-row {justify-content:flex-start;margin:16px 0 8px}
+.sample-page h3 {margin:0;font:500 2.1rem Georgia,serif;color:#184a3e}
+.sample-page article>div:first-child {color:var(--sub);font-size:.925rem}
+.sample-page article>strong {display:block;margin:9px 0 6px}
+.sample-page article+article {border-top:1px solid var(--border);margin-top:18px;padding-top:18px}
+.import-panel .segmented {display:flex;width:max-content;margin-bottom:15px}
+.import-panel .college {margin-bottom:0}
+@media(max-width:650px){
+  .college,.college.first-book {padding:23px 18px 20px;display:block;border-radius:16px}
+  .college .cloth-book {float:right;margin:0 2px 20px 8px;font-size:clamp(8px,2.65vw,14px)}
+  .college h2 {font-size:clamp(1.09rem,4.9vw,1.45rem);margin-top:13px}
+  .college-count {font-size:.875rem;margin-top:7px}
+  .edition {font-size:.85rem}
+  .college-description {clear:both;padding-top:9px;font-size:.92rem}
+  .college-actions {margin-top:15px;gap:8px}
+  .college-actions .button {padding-inline:9px;gap:6px}
+  .college-actions .install-book {flex:1}
+  .own-words {padding:16px 18px;gap:6px 9px}
+  .own-words span {width:100%;margin-left:28px;font-size:.875rem}
+  .first-routines {grid-template-columns:1fr;gap:0;margin-top:9px}
+  .first-routines .routine {padding:12px 6px}
+  .import-panel .segmented {width:100%}
+  .import-panel .segmented button {flex:1;padding:8px 1px;font-size:.86rem}
+  .import-panel .segmented svg {display:none}
+  .import-panel .college {padding:16px 12px}
+  .import-panel .cloth-book {display:none}
+}
+@media(max-width:365px) {
+  .college,.college.first-book {padding:20px 12px}
+  .college .cloth-book {font-size:7px}
+  .college-actions .button {font-size:.875rem}
+  .sample-tabs button {padding-inline:7px}
+}

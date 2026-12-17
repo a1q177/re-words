@@ -57,6 +57,7 @@ function checkData(value: unknown): value is Data {
       (event.ruleVersion === 1 || (event.ruleVersion === 2 && integer(event.difficulty) && event.difficulty >= 1 && event.difficulty <= 10)) && integer(event.streak)) ||
     !checkSession(value.session) || !record(value.settings) ||
     typeof value.settings.mask !== 'boolean' || typeof value.settings.mnemonics !== 'boolean' ||
+    !optional(value.settings.touchpad, v => v === 'off' || v === 'natural' || v === 'reverse') ||
     !optional(value.settings.packRevision, integer)) return false
 
   const data = value as unknown as Data

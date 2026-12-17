@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { BookOpenText, CheckCircle2, Eye, EyeOff, Pencil, Undo2, WalletCards } from 'lucide-react'
 import { Cards } from './Cards.tsx'
+import { Swipe, type PadMode } from './swipe.ts'
+import { PadButton, usePad, type Pad } from './Touchpad.tsx'
 import { ratingLabels, resolveItem, startCards, startReading, targetKey, wordKey } from './model.ts'
 import type { Book, Data, Entry, Rating, Session, StudyItem } from './model.ts'
 import { bookUrl } from './Dashboard.tsx'
@@ -12,11 +14,14 @@ function isInteractive(target: EventTarget | null) {
   return target instanceof Element && Boolean(target.closest('input, textarea, select, button, a, summary, [contenteditable], dialog'))
 }
 
-export function Study({ data, start, move, rate, undo, edit, setMask, toggleExtra }: {
+export function Study({ data, start, move, rate, undo, edit, setMask, toggleExtra, setPad }: {
+  setPad: (mode: PadMode) => void
   data: Data; start: (session: Session) => void; move: (sessionId: string, position: number) => void;
   rate: (sessionId: string, position: number, rating: Rating | "continue", showAnswer?: boolean) => void; undo: () => void; edit: Edit; setMask: (mask: boolean) => void;
   toggleExtra: (sessionId: string, senseId: string) => void;
 }) {
+  const [gesture] = useState(() => new Swipe())
+  const pad = { gesture, mode: data.settings.touchpad ?? 'natural', change: setPad }
   const session = data.session
   if (!session) return <div className="panel"><Empty icon={<BookOpenText size={24}/>} title="还没有学习任务" text="先在词书中选一个章节或字母范围。"
     action={<a className="button primary" href="#/books">打开词书</a>}/></div>
@@ -34,7 +39,7 @@ export function Study({ data, start, move, rate, undo, edit, setMask, toggleExtr
   const showing = Math.min(session.items.length, session.position + 1)
   const progress = session.items.length ? Math.min(100, session.position / session.items.length * 100) : 0
   if (session.mode === 'cards' && item && book && resolveItem(book, item).entries.length) {
-    return <Cards key={session.id + '-' + session.position} book={book} item={item} session={session} events={data.events}
+    return <Cards key={session.id + '-' + session.position} book={book} item={item} session={session} events={data.events} pad={pad}
       showMnemonic={data.settings.mnemonics} openBook={openBook} back={back}
       rate={(rating,show) => rate(session.id, session.position, rating,show)} undo={undo} edit={edit}/>
   }
@@ -49,7 +54,7 @@ export function Study({ data, start, move, rate, undo, edit, setMask, toggleExtr
     {!item ? <Finish data={data} session={session} back={back} openCards={openCards} undo={undo}/>
       : !book || !resolveItem(book, item).entries.length ? <Empty title="这条内容已被移除" text="可以跳过这条内容继续学习。"
         action={<button className="button primary" onClick={() => jump(session.position + 1)}>跳过</button>}/>
-        : <Reading key={`${session.id}-${session.position}`} book={book} item={item}
+        : <Reading key={`${session.id}-${session.position}`} book={book} item={item} pad={pad}
           mask={data.settings.mask} setMask={setMask} showMnemonic={data.settings.mnemonics}
           includeSupplements={session.includeSupplements} canBack={session.position > 0}
           extraSenseIds={session.extraSenseIds ?? []} toggleExtra={(senseId) => toggleExtra(session.id, senseId)}
@@ -57,7 +62,8 @@ export function Study({ data, start, move, rate, undo, edit, setMask, toggleExtr
   </div>
 }
 
-function Reading({ book, item, mask, setMask, showMnemonic, includeSupplements, canBack, previous, next, edit, extraSenseIds, toggleExtra }: {
+function Reading({ book, item, mask, setMask, showMnemonic, includeSupplements, canBack, previous, next, edit, extraSenseIds, toggleExtra, pad }: {
+  pad: Pad
   book: Book; item: StudyItem; mask: boolean; setMask: (mask: boolean) => void; showMnemonic: boolean; includeSupplements: boolean;
   canBack: boolean; previous: () => void; next: () => void; edit: Edit;
   extraSenseIds: string[]; toggleExtra: (senseId: string) => void;
@@ -65,6 +71,7 @@ function Reading({ book, item, mask, setMask, showMnemonic, includeSupplements, 
   const { entries, word } = resolveItem(book, item)
   const [revealed, setRevealed] = useState(false)
   const hidden = mask && !revealed
+  usePad(pad, left => { if (left) next(); else if (canBack) previous() })
   const selected = new Set(entries.map(({ id }) => id))
   const present = entries.flatMap((entry) => entry.senses.filter((sense) => sense.origin === 'book' || includeSupplements).map((sense) => ({ entry, sense })))
   const other = book.entries.filter((entry) => wordKey(entry.word) === wordKey(word))
@@ -111,7 +118,7 @@ function Reading({ book, item, mask, setMask, showMnemonic, includeSupplements, 
     </section>
     <div className="study-nav"><button className="button secondary" disabled={!canBack} onClick={previous}>上一词</button>
       <button className="button primary" onClick={next}>下一词</button></div>
-    <p className="desktop-shortcuts"><kbd>←</kbd><kbd>→</kbd> 切换词条</p>
+    <div className="desktop-shortcuts"><kbd>←</kbd><kbd>→</kbd> 切换词条 <PadButton pad={pad}/></div>
   </>
 }
 

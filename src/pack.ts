@@ -1,4 +1,14 @@
-import type { Data } from './model.ts'
+import type { Book, Data } from './model.ts'
+
+export const collegeId = 'campus-personal-01'
+
+// Accept the published book only. Never import the template's history or preferences.
+export function addCollegeBook(saved: Data, template: Book, now = new Date()): Data {
+  if (template.id !== collegeId || !template.entries.length) throw new Error('词书不完整')
+  if (saved.books.some(book => book.id === collegeId)) return saved
+  const book = { ...structuredClone(template), title: '大学英语 · 精读词汇', createdAt: now.toISOString() }
+  return { ...saved, books: [...saved.books, book], settings: { ...saved.settings, packRevision: 2 } }
+}
 
 // A private edition may contain one embedded book. Never replace personal edits or sessions.
 export function applyPack(saved: Data | undefined, pack: Data, previous?: Data): Data {
