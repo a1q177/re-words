@@ -4,7 +4,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 const output = new URL('../dist/', import.meta.url)
 // Use root-relative paths inside this directory with POSIX separators, even on Windows.
 const relativeAssets = (await readdir(output, { recursive: true }))
-  .filter((name) => /\.(html|js|css|svg|png|webmanifest)$/i.test(name) && name !== 'sw.js')
+  .filter((name) => /\.(html|js|css|svg|png|webmanifest|json)$/i.test(name) && name !== 'sw.js')
   .map((name) => name.replaceAll('\\', '/')).sort()
 if (!relativeAssets.includes('index.html')) throw new Error('Build output is missing index.html')
 const hash = createHash('sha256')
