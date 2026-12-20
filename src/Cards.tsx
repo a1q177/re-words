@@ -5,6 +5,7 @@ import { chapterLabel, Listen } from './ui.tsx'
 import { latestReviews, resolveItem, targetKey } from './model.ts'
 import type { Book, Entry, Rating, ReviewEvent, Session, StudyItem } from './model.ts'
 import { CurveDialog, useReviewClock } from './Curve.tsx'
+import { Word } from './Word.tsx'
 import { durationLabel, nextReview, whenLabel } from './memory.ts'
 import { PadButton, usePad, type Pad } from './Touchpad.tsx'
 
@@ -60,10 +61,10 @@ type Props = {
   pad: Pad
   book: Book; item: StudyItem; session: Session; events: ReviewEvent[]; showMnemonic: boolean
   rate: (rating: Rating | 'continue', stay?: boolean) => void; undo: () => void
-  edit: (bookId: string, entry: Entry) => void; openBook?: () => void; back: string
+  edit: (bookId: string, entry: Entry) => void; openBook?: () => void
 }
 
-export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,back,pad}: Props) {
+export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,pad}: Props) {
   const {entries,word,sense}=resolveItem(book,item)
   const now = useReviewClock()
   const [revealed,setRevealed]=useState(false)
@@ -83,8 +84,6 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const isLast=session.position===session.items.length-1
   const header = [...new Set(entries.map(e=>chapterLabel(e.chapter)))].join(' / ')
   const place = String(session.position+1).padStart(3,'0')
-  const chars = word.length
-  const titleClass='face-word '+(chars>22?'longest':chars>13?'long':chars>8?'medium':'')
   const progress=(session.position+(miss?1:0))/session.items.length
   function flip(){
     if (!miss) setRevealed(value=>!value)
@@ -109,7 +108,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
       if(event.repeat || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]'))return
       const target=event.target instanceof Element?event.target:null
       if(target?.closest('input, select, textarea, [contenteditable]'))return
-      if(event.key==='Escape'){ if(miss)goBack();else if(turned)flip();else window.location.hash=back;return }
+      if(event.key==='Escape'){ window.location.hash='/'; return }
       if(event.key==='Backspace' && session.undo){event.preventDefault();goBack();return}
       if(event.code==='Space'|| event.key==='Enter'){
         if(target?.closest('a,button,summary'))return
@@ -149,7 +148,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const answerClick = () => { if(!miss)flip() }
   return <div className="table-view">
     <div className="table-top">
-      <div className="table-exit"><a href={back} aria-label={session.scope?'返回词书':'返回复习'}><ArrowLeft size={21}/></a>
+      <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
         <div><h1>{session.title}</h1><span>{prompt?'例句提示':'只看单词'} · {header}</span></div>
       </div>
       <div className="deck-progress">
@@ -195,7 +194,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
               <div className="stamp-row"><span>№ {place}</span><i>✦</i><Listen text={word} label="朗读词头"/></div>
               <div className="paper-center">
                 <Landscape/>
-                <h2 lang="en" className={titleClass}>{word}</h2>
+                <Word className="face-word" text={word} min={21}/>
                 {prompt&&<div className="prompt-line"><p lang="en">{prompt.en}</p><Listen text={prompt.en} label="朗读例句"/></div>}
               </div>
               <button className="flip-mark" onClick={flip}><FlipHorizontal2 size={16}/>点按翻面</button>
@@ -206,7 +205,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
                   <button className="icon-button" aria-label="校对词条" title="校对词条" onClick={()=>edit(book.id,entries[0])}><Pencil size={17}/></button>
                 </div>
                 <div className="answer-center">
-                  <div className="word-speech"><h2 lang="en" className={titleClass}>{word}</h2><Listen text={word} label="朗读词头"/></div>
+                  <div className="word-speech"><Word className="face-word" text={word}/><Listen text={word} label="朗读词头"/></div>
                   {answers.map(a=><div key={a.id} className="card-answer">
                     {a.ipa&&<span className="ipa">/{a.ipa}/</span>}
                     <strong>{a.pos&&<em>{a.pos} </em>}{a.zh||a.en||'释义待补充'}</strong>

@@ -1,22 +1,26 @@
 import { useMemo, useState } from 'react'
-import { BookOpenText, Filter, Pencil, Plus, Search, WalletCards } from 'lucide-react'
+import { BookOpenText, Bookmark, Filter, Pencil, Plus, Search, WalletCards } from 'lucide-react'
 import { emptyScope, filterEntries, groupEntries, makeId, newSense, startCards, startReading } from './model.ts'
 import type { Book, CardStyle, Entry, Session } from './model.ts'
 import { collegeId } from './pack.ts'
 import { chapterLabel, Empty, numberLabel, Select } from './ui.tsx'
+import { Word } from './Word.tsx'
 
-export function BookPage({ book, start, edit }: { book: Book; start: (session: Session) => void; edit: (bookId: string, entry: Entry) => void }) {
+export function BookPage({ book, start, edit, resume }: { book: Book; start: (session: Session) => void; edit: (bookId: string, entry: Entry) => void; resume?: Session }) {
   const [scope, setScope] = useState(() => emptyScope(book.id))
   const [includeSupplements, setIncludeSupplements] = useState(book.id === collegeId)
   const [cardStyle, setCardStyle] = useState<CardStyle>('word')
   const [flaggedOnly, setFlaggedOnly] = useState(false)
+  const [markedOnly, setMarkedOnly] = useState(false)
   const [page, setPage] = useState(0)
   const chapters = useMemo(() => [...new Set(book.entries.map((entry) => chapterLabel(entry.chapter)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), [book.entries])
   const units = [...new Set(chapters.flatMap((chapter) => chapter.match(/^U\d+/)?.[0] ?? []))]
   const matched = useMemo(() => filterEntries(book, scope), [book, scope])
   const words = useMemo(() => groupEntries(matched).length, [matched])
   const senses = matched.reduce((count, entry) => count + entry.senses.filter((sense) => includeSupplements || sense.origin === 'book').length, 0)
-  const shown = flaggedOnly ? matched.filter((entry) => entry.flags.length) : matched
+  const marked = matched.filter(e => e.mark?.star || e.mark?.note || e.mark?.color)
+  const candidates = markedOnly ? marked : matched
+  const shown = flaggedOnly ? candidates.filter(entry => entry.flags.length) : candidates
   const totalPages = Math.max(1, Math.ceil(shown.length / 25))
   const visiblePage = Math.min(page, totalPages - 1)
   const visible = shown.slice(visiblePage * 25, (visiblePage + 1) * 25)
@@ -26,6 +30,7 @@ export function BookPage({ book, start, edit }: { book: Book; start: (session: S
       <button className="button secondary" onClick={() => edit(book.id, { id: makeId(), word: '', chapter: scope.unit === '未分组' ? '' : scope.unit,
         flags: [], senses: [newSense()] })}><Plus size={18}/> 添加词条</button>
     </div>
+    {resume && <a className="resume-line" href="#/study"><Bookmark size={16}/>继续上次{resume.mode === 'book' ? '阅读' : '练习'}<span>{resume.position + 1} / {resume.items.length} →</span></a>}
     <section className="panel scope-panel">
       <div className="section-head"><div><h2><Filter size={19}/> 学习范围</h2><p>已选择 {numberLabel(words)} 个词 · {numberLabel(senses)} 个义项</p></div>
         {(scope.unit || scope.letter || scope.search) && <button className="text-link" onClick={() => { setScope(emptyScope(book.id)); setPage(0) }}>清除筛选</button>}</div>
@@ -53,9 +58,13 @@ export function BookPage({ book, start, edit }: { book: Book; start: (session: S
     <section className="panel entry-panel">
       <div className="section-head"><div><h2>词条</h2><p>{numberLabel(shown.length)} 条记录，同词在不同小节可以分别出现。</p></div>
         <label className="check"><input type="checkbox" checked={flaggedOnly} onChange={(event) => { setFlaggedOnly(event.target.checked); setPage(0) }}/> 只看待核对</label></div>
+      {(marked.length > 0 || markedOnly) && <button className="mark-filter" aria-pressed={markedOnly} onClick={() => { setMarkedOnly(!markedOnly); setPage(0) }}>
+        <Bookmark size={15}/>{markedOnly ? '显示全部词条' : '只看书签和批注'} · {marked.length}</button>}
       {visible.length ? <div className="entry-list">{visible.map((entry) => <article className="entry-row" key={entry.id}>
-        <div className="entry-heading"><strong lang="en">{entry.word}</strong><span>{entry.senses[0]?.ipa ? `/${entry.senses[0].ipa}/` : ''}</span></div>
+        <div className="entry-heading"><Word text={entry.word} as="strong" min={14}/><span>{entry.senses[0]?.ipa ? `/${entry.senses[0].ipa}/` : ''}</span></div>
         <div className="entry-meaning">{entry.senses.filter((sense) => sense.origin === 'book').map((sense) => sense.zh || sense.en).filter(Boolean).join(' / ') || '待补充释义'}
+          {entry.mark && (entry.mark.star || entry.mark.color || entry.mark.note) && <div className={'margin-note '+entry.mark.color}>
+            {entry.mark.star && <Bookmark size={14} fill="currentColor"/>}{entry.mark.note || '已标记'}</div>}
           {includeSupplements && entry.senses.filter(s => s.origin === 'supplement').map(s =>
             <div className="extra-meaning" key={s.id}><span>补充</span> {s.zh || s.en}</div>)}</div>
         <div className="entry-meta">{entry.flags.length > 0 && <span className="chip chip-amber" title={entry.flags.join('、')}>待核对</span>}

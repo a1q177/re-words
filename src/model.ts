@@ -24,6 +24,7 @@ export type Entry = {
   chapter: string
   flags: string[]
   senses: Sense[]
+  mark?: { star: boolean; color: '' | 'mint' | 'gold' | 'rose'; note: string; changed: string }
   source?: { name: string; line: number; raw: string }
 }
 export type Book = { id: string; title: string; createdAt: string; entries: Entry[]; demo?: boolean }

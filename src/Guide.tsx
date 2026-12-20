@@ -1,0 +1,41 @@
+import { useState } from 'react'
+import { ArrowRight, BookOpenText, Check, ChevronLeft, Eye, FlipHorizontal2, Upload } from 'lucide-react'
+import { Dialog } from './ui.tsx'
+import { Landscape } from './Cards.tsx'
+import { MemoryChart } from './Curve.tsx'
+
+const steps = [
+  ['从一本词书开始', '主页可以添加内置精读词汇，也可以导入自己的 TXT。打开词书后，按章节、首字母或两者组合选词。'],
+  ['先读例句，再回想词义', '试试点开下面的释义。正式阅读时可以切换精读、词书和速览，也可以遮住英文或中文。'],
+  ['翻面核对，再给自己评分', '点卡片试试翻面。正面右滑表示记得，左滑表示不记得。拿不准就先翻面，再选核对结果。'],
+  ['复习时间随练习调整', '在「复习」查看记忆曲线和到期词卡。退出学习后可从主页继续。进度保存在本机，换设备前可到「设置」扫码同步或导出备份。'],
+]
+
+export function Guide({ close }: { close: () => void }) {
+  const [step, setStep] = useState(0)
+  const [reveal, setReveal] = useState(false)
+  const [flip, setFlip] = useState(false)
+  const last = step === steps.length-1
+  return <Dialog title="新手教程" onClose={close}>
+    <div className="guide-body">
+      <div className="guide-meter"><span>{step+1} / {steps.length}</span>{steps.map(([title],i)=>
+        <button key={title} className={i<=step?'read':''} aria-label={'第'+(i+1)+'步'} aria-current={i===step?'step':undefined} onClick={()=>setStep(i)}/>)}</div>
+      <div className={'guide-demo guide-'+step} key={step}>
+        {step===0 && <><div className="guide-book"><BookOpenText size={22}/><strong>大学英语</strong><small>精 读 词 汇</small><Landscape/></div>
+          <div className="guide-file"><Upload size={19}/><b>我的词书.txt</b><span>retain　保留</span><span>recall　回忆</span><span>review　复习</span></div></>}
+        {step===1 && <div className="guide-sample"><strong lang="en">retain</strong><p lang="en">We retain more when we practice.</p>
+          <button className="ink-cover" aria-pressed={reveal} onClick={()=>setReveal(!reveal)}><Eye size={15}/>{reveal?'v. 记住，保留':'点我显示释义'}</button></div>}
+        {step===2 && <button className="guide-card" aria-pressed={flip} onClick={()=>setFlip(!flip)}>
+          <strong lang="en">retain</strong>{flip && <span>v. 记住，保留</span>}<small><FlipHorizontal2 size={15}/> {flip?'回到正面':'点我翻面'}</small>
+        </button>}
+        {step===3 && <div className="guide-curve"><MemoryChart minutes={1440} after={4320}/><small>示例 · 绿色实线代表按时复习并记得</small></div>}
+      </div>
+      <div aria-live="polite"><h3>{steps[step][0]}</h3><p>{steps[step][1]}</p></div>
+    </div>
+    <div className="dialog-actions guide-actions">
+      <button className="text-link" onClick={close}>跳过教程</button>
+      {step>0 && <button className="button secondary" onClick={()=>setStep(step-1)}><ChevronLeft size={15}/>上一步</button>}
+      <button className="button primary" onClick={()=>last?close():setStep(step+1)}>{last?'开始使用':'下一步'}{last?<Check size={16}/>:<ArrowRight size={16}/>}</button>
+    </div>
+  </Dialog>
+}

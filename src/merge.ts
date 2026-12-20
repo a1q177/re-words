@@ -64,8 +64,11 @@ export function mergeData(local: Data, remote: Data): MergeResult {
       if (JSON.stringify(x) !== JSON.stringify(y)) changed = true
       return x
     })
+    let mark = a.mark
+    if (a.mark?.note && b.mark?.note && a.mark.note !== b.mark.note) changed = true
+    else if (b.mark && (!mark || Date.parse(b.mark.changed) > Date.parse(mark.changed))) mark = b.mark
     if (changed) conflicts++
-    return { ...a, senses }
+    return { ...a, senses, ...(mark && { mark }) }
   }
   const books = union(local.books, remote.books, (a: Book, b: Book) => ({
     ...a, entries: union(a.entries, b.entries, mergeEntry),

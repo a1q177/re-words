@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlertCircle, BookOpen, Check, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2 } from 'lucide-react'
+import { AlertCircle, BookOpen, Check, CircleHelp, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2 } from 'lucide-react'
+import { Guide } from './Guide.tsx'
+import { option, remember } from './preferences.ts'
 import { BookPage } from './BookPage.tsx'
 import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
 import { EntryEditor } from './EntryEditor.tsx'
@@ -18,6 +20,7 @@ import { Empty } from './ui.tsx'
 import './style.css'
 import './deck.css'
 import './sync.css'
+import './edition.css'
 
 const navigation = [
   { key: '/', label: '学习主页', mobile: '主页', icon: House },
@@ -32,6 +35,7 @@ function App() {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
+  const [guide, setGuide] = useState(false)
   const [editing, setEditing] = useState<{ bookId: string; entry: Entry } | null>(null)
   const stateRef = useRef<Data | null>(null)
   const writes = useRef<Promise<void>>(Promise.resolve())
@@ -42,9 +46,14 @@ function App() {
   useEffect(() => {
     let active = true
     loadData(message => { if (active) setError(message) }).then((value) => {
-      if (active) { stateRef.current = value; setData(value) }
+      if (active) {
+        stateRef.current = value
+        setData(value)
+        if (getPath()==='/' && !value.session && !value.events.length && value.books.every(b=>b.demo)
+          && option('welcome', ['seen','new'] as const, 'new')==='new') setGuide(true)
+      }
     }).catch(() => { if (active) setError('无法读取浏览器中的词书库。请允许网站存储，然后重新加载。') })
-    const change = () => { setPath(getPath()); window.scrollTo(0, 0) }
+    const change = () => { setGuide(false); setPath(getPath()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', change)
     return () => { active = false; window.removeEventListener('hashchange', change); window.clearTimeout(toastTimer.current) }
   }, [])
@@ -98,6 +107,7 @@ function App() {
 
   function start(session: Session) {
     if (!session.items.length) return
+    setToast('')
     persist((previous) => ({ ...previous, session }))
     if (getPath() === '/study') window.scrollTo(0, 0)
     window.location.hash = '/study'
@@ -119,6 +129,15 @@ function App() {
   }
 
   function edit(bookId: string, entry: Entry) { setEditing({ bookId, entry }) }
+
+  function annotate(entry: Entry, mark: NonNullable<Entry['mark']>) {
+    const bookId=stateRef.current?.session?.scope?.bookId
+    if (!bookId) return
+    const edited={...entry,mark:{...mark, changed:new Date().toISOString()}}
+    persist(prior => ({ ...prior, books:prior.books.map(b=>b.id!==bookId?b:{
+      ...b,entries:b.entries.map(e=>e.id===entry.id?edited:e),
+    }) }), entry.mark?.note && entry.mark.note !== mark.note ? '编辑前' : undefined)
+  }
 
   function saveEntry(bookId: string, entry: Entry) {
     persist((previous) => {
@@ -185,7 +204,7 @@ function App() {
     if (path === '/') content = <Dashboard data={data} install={install}/>
     else if (path === '/books') content = <Library data={data} install={install}/>
     else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport} install={install}/>
-    else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate}
+    else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate} annotate={annotate}
       setPad={touchpad => persist(prior => ({ ...prior, settings: { ...prior.settings, touchpad } }))}
       undo={() => persist(undoRating)} edit={edit} setMask={(mask) => persist((prior) => ({ ...prior, settings: { ...prior.settings, mask } }))}
       toggleExtra={(sessionId, senseId) => persist((prior) => {
@@ -198,13 +217,15 @@ function App() {
     else if (path === '/settings') content = <SettingsPage data={data} update={(settings) => persist((prior) => ({ ...prior, settings }))} restore={restore} deleteBook={deleteBook}/>
     else {
       const book = data.books.find((candidate) => bookUrl(candidate).slice(1) === path)
-      content = book ? <BookPage key={book.id} book={book} edit={edit} start={start}/>
+      content = book ? <BookPage key={book.id} book={book} edit={edit} start={start}
+        resume={data.session?.scope?.bookId===book.id && data.session.position < data.session.items.length ? data.session : undefined}/>
         : !installed && path === '/books/' + collegeId ? <College install={install}/>
         : <div className="panel"><Empty title="找不到这个页面" text="词书可能已被移除。" action={<a href="#/" className="button primary">回到主页</a>}/></div>
     }
   }
   const atTable = path === '/study' && data?.session?.mode === 'cards' && data.session.position < data.session.items.length
-  return <div className={atTable ? 'app at-table' : 'app'}>
+  const inReader=path==='/study' && data?.session?.mode==='book' && data.session.position<data.session.items.length
+  return <div className={atTable ? 'app at-table' : inReader ? 'app in-reader' : 'app'}>
     <a className="skip-link" href="#main-content" onClick={(event) => {
       event.preventDefault()
       document.getElementById('main-content')?.focus()
@@ -220,16 +241,18 @@ function App() {
       <header className="topbar"><div className="topbar-inner">
         <a className="mobile-brand brand" href="#/"><span className="brand-mark"><BookOpen size={20}/></span><strong>词页</strong></a>
         <span className="top-location">{path === '/study' ? '学习' : path === '/import' ? '导入' : navigation.find(({ key }) => key === selectedNav)?.label ?? '词页'}</span>
-        <a className="button top-import" href="#/import"><Plus size={17}/> 导入词书</a>
+        <div className="top-tools"><button className="guide-help" onClick={()=>setGuide(true)} aria-label="新手教程"><CircleHelp size={17}/>新手教程</button>
+          <a className="button top-import" href="#/import"><Plus size={17}/> 导入词书</a></div>
       </div></header>
       <main className="content" id="main-content" tabIndex={-1}>
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
         {content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}
       </main>
-      <footer className="content-footer"><span>词页</span><a href="#/settings">备份与同步</a></footer>
+      <footer className="content-footer"><span>词页 v0.6</span><a href="#/settings">备份与同步</a></footer>
     </div>
     <nav aria-label="移动端导航" className="mobile-nav">{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>
+    {guide && <Guide close={()=>{remember('welcome','seen');setGuide(false)}}/>}
     {editing && <EntryEditor entry={editing.entry} save={(entry) => saveEntry(editing.bookId, entry)} close={() => setEditing(null)}/>}
     {toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
   </div>

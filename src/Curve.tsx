@@ -4,6 +4,7 @@ import { durationLabel, intervalOf, nextReview, retention, whenLabel } from './m
 import { ratingLabels, targetKey } from './model.ts'
 import type { Rating, ReviewEvent, Target } from './model.ts'
 import { Dialog } from './ui.tsx'
+import { Word } from './Word.tsx'
 
 export function useReviewClock() {
   const [now, setNow] = useState(() => new Date())
@@ -67,7 +68,7 @@ export function CurveDialog({ word, target, events, close }: {
   const after = nextReview(projection, 'known', Date.parse(next)).minutes
   return <Dialog title="记忆曲线" onClose={close}>
     <div className="curve-content">
-      <div className="curve-name"><strong>{word}</strong><span>{target.kind === 'sense' ? '例句卡' : '单词卡'} · {history.length} 次练习</span></div>
+      <div className="curve-name"><Word as="strong" text={word}/><span>{target.kind === 'sense' ? '例句卡' : '单词卡'} · {history.length} 次练习</span></div>
       <div className="curve-scenarios">
         {last && <button aria-pressed={!scenario} onClick={()=>setScenario(null)}>当前</button>}
         {(['again','hard','known'] as const).map(rating=>

@@ -58,7 +58,7 @@ function SyncDialog({ data, restore, mode, close }: Props & { mode: Mode; close:
       {step === 'verify' && <>
         <h3>两边的数字一样吗？</h3>
         <strong className="pair-digits" aria-label="核对码">{view.digits?.slice(0,3)} {view.digits?.slice(3)}</strong>
-        <p>核对无误后，在两台设备上都点同意。双方将直接交换全部词书、学习位置和作答记录。</p>
+        <p>核对无误后，在两台设备上都点同意。双方将直接交换全部词书、书签与批注、学习位置和作答记录。</p>
         <button className="button primary sync-cta" disabled={view.consent} onClick={() => pair.allow()}>
           {view.consent ? '等待对方同意…' : '数字一致，同意交换'}</button>
         <p className="sync-foot">数字不同或设备不认识，请直接关闭。</p>

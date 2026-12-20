@@ -10,6 +10,9 @@ import { PadSettings } from './Touchpad.tsx'
 import { ChartSpline } from 'lucide-react'
 import type { Target } from './model.ts'
 import { SyncPanel } from './SyncPanel.tsx'
+import { Word } from './Word.tsx'
+import { Forecast } from './Forecast.tsx'
+import { remember } from './preferences.ts'
 import { mergeData } from './merge.ts'
 import type { Restore } from './merge.ts'
 
@@ -26,6 +29,7 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
   const now = useReviewClock()
   const [expanded,setExpanded] = useState<{word:string;target:Target} | null>(null)
   const all = useMemo(() => getReviewQueue(data, 'all', now),[data,now])
+  const latest = useMemo(() => all.map(({event})=>event),[all])
   const due = all.filter(row=>Date.parse(row.event.dueAt)<=now.getTime()).sort((a,b)=>a.recall-b.recall)
   const queues = {due, hard:all.filter(row=>row.event.rating==='hard'), again:all.filter(row=>row.event.rating==='again'), all}
   const queue = queues[filter]
@@ -36,7 +40,7 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
   return <>
     <div className="page-heading"><div><h1>复习</h1><p className="page-intro">先练最容易忘的卡片，也可以挑一摞单独练。</p></div></div>
     <section className="planner">
-      <div><strong><ChartSpline size={20}/> 艾宾浩斯记忆曲线</strong>
+      <div><strong><ChartSpline size={20}/> 未来七天 · 复习计划</strong>
       <h2>{due.length ? '现在有 ' + due.length + ' 张到期' : next ? '下一次 · '+whenLabel(next.event.dueAt,now) : '从第一张词卡开始'}</h2>
       <p>{due.length && next ? '下一张将于'+whenLabel(next.event.dueAt,now)+'到期。' : '记得越稳，间隔越长。忘记的卡片会在 10 分钟后进入到期队列。'}</p></div>
       <div className="week-plan" aria-label="未来七天的复习量">{Array.from({length:7},(_,i)=>{
@@ -47,6 +51,7 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
           <span>{i===0?'今天':(day.getMonth()+1)+'/'+day.getDate()}</span></div>
       })}</div>
     </section>
+    <Forecast events={latest} now={now}/>
     <section className="panel review-panel">
       <div className="section-head"><div><h2>复习队列</h2><p>点词卡查看曲线与历史。</p></div>
         <button className="button primary" disabled={!queue.length} onClick={() => start(startReview(queue.map(({ item }) => item), selected.title))}><WalletCards size={18}/> {filter==='all'?'全部练习':'开始复习'}</button>
@@ -59,7 +64,7 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
         const book = data.books.find((candidate) => candidate.id === item.target.bookId)!
         const {word,sense} = resolveItem(book, item)
         return <button className="entry-row planned-card" key={targetKey(item.target)} onClick={()=>setExpanded({word,target:item.target})}>
-          <span className="entry-heading"><strong lang="en">{word}</strong><span>{sense ? '例句卡 · '+sense.zh : '单词卡'}</span></span>
+          <span className="entry-heading"><Word as="strong" text={word} min={14}/><span>{sense ? '例句卡 · '+sense.zh : '单词卡'}</span></span>
           <span className="entry-meaning">{book.title}</span><span className="entry-meta"><span className={`chip chip-${event.rating === 'known' ? 'blue' : 'amber'}`}>{ratingLabels[event.rating]}</span>
             <span className="due-time"><Clock3 size={15}/>{whenLabel(event.dueAt,now)}</span><ChartSpline size={17}/></span>
         </button>
@@ -109,7 +114,7 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
       <section className="panel settings-panel">
         <div className="section-head"><div><h2><Settings2 size={20}/> 学习偏好</h2><p>用于下一张卡片或下一页词条。</p></div></div>
         <label className="setting-row"><span><strong>默认遮住中文释义</strong><small>书本模式先尝试回忆，再点按揭示。</small></span>
-          <input type="checkbox" role="switch" checked={data.settings.mask} onChange={(event) => update({ ...data.settings, mask: event.target.checked })}/></label>
+          <input type="checkbox" role="switch" checked={data.settings.mask} onChange={(event) => {remember('mask-en','no');update({ ...data.settings, mask: event.target.checked })}}/></label>
         <label className="setting-row"><span><strong>显示助记内容</strong><small>谐音仅供联想，发音请参考音标和朗读。</small></span>
           <input type="checkbox" role="switch" checked={data.settings.mnemonics} onChange={(event) => update({ ...data.settings, mnemonics: event.target.checked })}/></label>
         <PadSettings mode={data.settings.touchpad ?? 'natural'} change={touchpad => update({...data.settings,touchpad})}/>

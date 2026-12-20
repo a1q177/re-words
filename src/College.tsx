@@ -4,6 +4,7 @@ import type { Book } from './model.ts'
 import { loadCollegeBook } from './storage.ts'
 import { Landscape } from './Cards.tsx'
 import { Dialog, Listen, SenseContent } from './ui.tsx'
+import { Word } from './Word.tsx'
 
 export type Install = (book: Book) => void
 const samples = ['account for', 'minute', 'retain']
@@ -51,7 +52,7 @@ export function College({ install, first = false }: { install: Install; first?: 
       <div className="dialog-body sample-page">
         <div className="sample-tabs">{samples.map((word, i) =>
           <button key={word} aria-pressed={i === index} onClick={() => setIndex(i)}>{word}</button>)}</div>
-        <div className="listen-row"><h3 lang="en">{entry.word}</h3><Listen text={entry.word} label="朗读词头"/></div>
+        <div className="listen-row"><Word as="h3" text={entry.word}/><Listen text={entry.word} label="朗读词头"/></div>
         {entry.senses.map(s => <article key={s.id}>
           <div><span className="chip chip-muted">{s.origin === 'book' ? entry.chapter : '补充义项'}</span> /{s.ipa}/</div>
           <strong>{s.pos} {s.zh}</strong>

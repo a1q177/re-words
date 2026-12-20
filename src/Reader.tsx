@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties, TouchEvent } from 'react'
+import { ArrowLeft, Bookmark, BookOpen, ChartSpline, Check, ChevronLeft, ChevronRight, Eye, EyeOff,
+  List, NotebookPen, Pencil, Rows3, Settings2, WalletCards } from 'lucide-react'
+import { CurveDialog } from './Curve.tsx'
+import { resolveItem, wordKey } from './model.ts'
+import type { Book, Data, Entry, Session, StudyItem } from './model.ts'
+import { option, remember } from './preferences.ts'
+import { PadButton, usePad } from './Touchpad.tsx'
+import type { Pad } from './Touchpad.tsx'
+import { chapterLabel, Dialog, Listen, SenseContent } from './ui.tsx'
+import { Word } from './Word.tsx'
+
+const layouts = ['精读', '词书', '速览'] as const
+const themes = ['米白', '纯白', '浅绿'] as const
+const sizes = ['小', '中', '大', '特大'] as const
+const masks = ['全显示', '遮中文', '遮英文'] as const
+type Layout = typeof layouts[number]
+type Mask = typeof masks[number]
+type Mark = NonNullable<Entry['mark']>
+const colors = [['','无'], ['gold','鹅黄'], ['mint','薄荷'], ['rose','浅粉']] as const
+const blank: Mark = { star: false, color: '', note: '', changed: '' }
+
+type Props = {
+  data: Data; book: Book; session: Session; pad: Pad
+  jump: (index: number) => void; setMask: (hidden: boolean) => void
+  toggleExtra: (id: string) => void; edit: (bookId: string, entry: Entry) => void
+  annotate: (entry: Entry, mark: Mark) => void; openCards?: () => void
+}
+
+export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, edit, annotate, openCards }: Props) {
+  const [layout, setLayout] = useState(() => option('layout', layouts, '精读'))
+  const [paper, setPaper] = useState(() => option('paper', themes, '米白'))
+  const [size, setSize] = useState(() => option('size', sizes, '中'))
+  const [english, setEnglish] = useState(() => option('mask-en', ['yes','no'] as const, 'no') === 'yes')
+  const mask: Mask = data.settings.mask ? '遮中文' : english ? '遮英文' : '全显示'
+  const [curve, setCurve] = useState<StudyItem>()
+  const [marking, setMarking] = useState<Entry>()
+  const [settings, setSettings] = useState(false)
+  const [place, setPlace] = useState(false)
+  const [reveal, setReveal] = useState<Set<string>>(new Set())
+  const finger = useRef<{ x: number; y: number } | null>(null)
+  const { position, items } = session
+  const focus = layout === '精读'
+  const perPage = focus ? 1 : layout === '词书' ? 5 : 10
+  const first = Math.floor(position / perPage) * perPage
+  const end = Math.min(first + perPage, items.length)
+  const current = items.slice(first, end)
+  const previous = () => { if (first > 0) jump(first - perPage) }
+  const next = () => jump(end)
+  const page = (left: boolean) => left ? next() : previous()
+  usePad(pad, page)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open]')) return
+      const el = event.target instanceof Element ? event.target : null
+      if (el?.closest('input,select,textarea,[contenteditable]')) return
+      if (event.key === 'Escape') { location.hash = '/'; return }
+      if (el?.closest('summary,[role="slider"]')) return
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault()
+        page(event.key === 'ArrowRight')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+  useEffect(() => { setReveal(new Set()) }, [position, layout, mask])
+  function changeLayout(value: Layout) {
+    setLayout(value)
+    remember('layout', value)
+    window.scrollTo(0, 0)
+  }
+  function changeMask(value: Mask) {
+    const hideEnglish = value === '遮英文'
+    setEnglish(hideEnglish)
+    remember('mask-en', hideEnglish ? 'yes' : 'no')
+    if (data.settings.mask !== (value === '遮中文')) setMask(value === '遮中文')
+  }
+  function uncover(id: string) {
+    setReveal(old => new Set(old).add(id))
+  }
+  function touchStart(e: TouchEvent) {
+    finger.current = null
+    if (e.touches.length !== 1 || (e.target as Element).closest('input,button,a,textarea,details,.fit-word[data-scroll]')) return
+    const point = e.touches[0]
+    finger.current = { x: point.clientX, y: point.clientY }
+  }
+  function touchEnd(e: TouchEvent) {
+    const start = finger.current
+    finger.current = null
+    if (!start || e.touches.length || window.getSelection()?.toString()) return
+    const dx = e.changedTouches[0].clientX - start.x
+    const dy = e.changedTouches[0].clientY - start.y
+    if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.8) page(dx < 0)
+  }
+  const currentWord = curve && resolveItem(book, curve).word
+  const paperClass = ['warm','white','sage'][themes.indexOf(paper)]
+  const posLabel = focus ? String(position+1) : (first+1)+'–'+end
+  return <div className={'study-shell reader '+paperClass+' layout-'+layouts.indexOf(layout)}
+    style={{ '--read-size': [15,17,20,23][sizes.indexOf(size)]+'px' } as CSSProperties}>
+    <header className="reader-head">
+      <div className="reader-top">
+        <a href="#/" className="exit-reader" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出学习</a>
+        <h1>{book.title}</h1>
+        <button className="reader-switch" onClick={()=>setSettings(true)} title="阅读设置" aria-label="阅读设置"><Settings2 size={18}/><span>阅读设置</span></button>
+        {openCards && <button className="reader-switch go-deck" onClick={openCards} aria-label="切换卡片"><WalletCards size={18}/>切换卡片</button>}
+      </div>
+      <div className="reader-tools">
+        <div className="reader-tabs" role="group" aria-label="阅读方式">{layouts.map((name,i)=>{
+          const Icon=[BookOpen,Rows3,List][i]
+          return <button key={name} aria-pressed={layout===name} onClick={()=>changeLayout(name)}><Icon size={16}/>{name}</button>
+        })}</div>
+        <div className="reader-tabs masks" role="group" aria-label="遮挡方式">{masks.map((m,i)=>
+          <button key={m} aria-pressed={m===mask} onClick={()=>changeMask(m)}>{i===0?<Eye size={15}/>:<EyeOff size={15}/>}{m}</button>)}</div>
+      </div>
+      <div className="read-progress" role="progressbar" aria-label="阅读位置" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={position+1}>
+        <i style={{ width: (position+1)/items.length*100+'%' }}/>
+      </div>
+    </header>
+    <section className="reading-paper" aria-label={layout+'模式'} onTouchStart={touchStart} onTouchEnd={touchEnd} onTouchCancel={()=>{finger.current=null}}>
+      <div className="folio"><span>{session.scope?.unit || '全部章节'}{session.scope?.letter && ' · '+session.scope.letter}</span>
+        <i/><span>{posLabel} / {items.length}</span></div>
+      {current.map((item,i)=>{
+        const { entries, word } = resolveItem(book, item)
+        const entry = entries[0]
+        if (!entry) return <p key={i}>词条已移除</p>
+        const index = first + i
+        const senses = entries.flatMap(owner=>owner.senses.filter(s=>s.origin==='book'||session.includeSupplements).map(sense=>({owner,sense})))
+        const sounds = [...new Set(senses.map(({sense})=>sense.ipa).filter(Boolean))]
+        const present = new Set(senses.map(({sense})=>sense.id))
+        const more = focus ? book.entries.filter(e=>wordKey(e.word)===wordKey(word)).flatMap(owner=>
+          owner.senses.filter(s=>!present.has(s.id)).map(sense=>({owner,sense}))) : []
+        const hiddenWord = mask === '遮英文' && !reveal.has('en:'+entry.id)
+        const hiddenMeaning = mask === '遮中文' && senses.some(({sense})=>!reveal.has('zh:'+sense.id))
+        const mark = entry.mark ?? blank
+        const head = <div className="reader-word">
+          {hiddenWord ? <button className="ink-cover" onClick={()=>uncover('en:'+entry.id)}>显示英文</button>
+            : <><Word key={size+layout} className={'big-word '+mark.color} text={word} min={focus?21:16}/><Listen text={word} label="朗读词头"/></>}
+        </div>
+        const bookmark = <button className="read-icon" aria-label={mark.star?'取消书签':'添加书签'} aria-pressed={mark.star}
+          onClick={()=>annotate(entry,{...mark,star:!mark.star})}><Bookmark size={18} fill={mark.star?'currentColor':'none'}/></button>
+        const detail = <button className="view-entry" onClick={()=>{ if(position!==index) jump(index); changeLayout('精读') }}>精读<ChevronRight size={14}/></button>
+        if (layout === '速览') return <article className="quick-row" key={entry.id}>
+          <div>{head}{!hiddenWord && sounds[0] && <p className="quick-ipa">/{sounds[0]}/</p>}</div>
+          <div>{hiddenMeaning ? <button className="ink-cover" onClick={()=>setReveal(old=>new Set([...old,...senses.map(({sense})=>'zh:'+sense.id)]))}>显示释义</button>
+            : senses.map(({sense})=><p key={sense.id}><em>{sense.pos}</em> {sense.zh || (!hiddenWord && sense.en) || '待补充'}</p>)}</div>
+          <div>{bookmark}{detail}</div>
+        </article>
+        return <article className="print-entry" key={entry.id}>
+          <div className="read-meta">
+            <span>{String(index+1).padStart(3,'0')}　{chapterLabel(entry.chapter)}</span>
+            <div>{!focus && detail}{!hiddenWord && <button className="read-icon curve-open" onClick={()=>setCurve(item)} aria-label="记忆曲线"><ChartSpline size={17}/>记忆曲线</button>}
+              <button className="read-icon" aria-label="高亮和批注" title="高亮和批注" onClick={()=>setMarking(entry)}><NotebookPen size={18}/></button>{bookmark}</div>
+          </div>
+          {head}
+          {!hiddenWord && sounds.length === 1 && <p className="phonetic">/{sounds[0]}/</p>}
+          {senses.map(({owner,sense},index)=>{
+            const hidden = mask === '遮中文' && !reveal.has('zh:'+sense.id)
+            return <section className="sense-section" key={sense.id}>
+              <div className="sense-head"><div className="tags">
+                <b className="sense-number">{index+1}</b>
+                {sense.pos && <i>{sense.pos}</i>}
+                {sense.origin==='supplement' && <span className="chip chip-muted">补充义项</span>}
+                {!hiddenWord && sounds.length>1 && sense.ipa && <span className="sense-sound">/{sense.ipa}/</span>}
+                {owner.flags.length>0 && <span className="chip chip-amber">待核对</span>}</div>
+                <button className="read-icon" aria-label={'校对第'+(index+1)+'个义项'} onClick={()=>edit(book.id,owner)}><Pencil size={15}/></button></div>
+              {hidden ? <button className="ink-cover" onClick={()=>uncover('zh:'+sense.id)}><Eye size={16}/>点击显示释义</button>
+                : <h3>{sense.zh || (sense.en ? '英文释义' : '释义待补充')}</h3>}
+              {!hiddenWord && <SenseContent sense={sense} masked={hidden} mnemonics={data.settings.mnemonics}/>}
+            </section>
+          })}
+          {!hiddenWord && !hiddenMeaning && mark.note && <button className={'margin-note '+mark.color} onClick={()=>setMarking(entry)}><NotebookPen size={16}/>{mark.note}</button>}
+          {!hiddenWord && !hiddenMeaning && more.length>0 && <details className="other-senses"><summary>其他章节与补充释义（{more.length}）</summary>
+            {more.map(({owner,sense})=><section key={sense.id} className="sense-section">
+              <div className="sense-head"><span className="chip chip-muted">{sense.origin==='supplement'?'补充义项':chapterLabel(owner.chapter)}</span>
+                <button className="icon-button" aria-label="编辑其他释义" onClick={()=>edit(book.id,owner)}><Pencil size={16}/></button></div>
+              {sense.ipa && <p className="sense-sound">{sense.pos} /{sense.ipa}/</p>}
+              <h3>{sense.zh||sense.en||'释义待补充'}</h3><SenseContent sense={sense} mnemonics={data.settings.mnemonics}/>
+              {sense.examples.some(ex=>ex.en.trim()) ? <label className="check add-sense-check"><input type="checkbox" checked={session.extraSenseIds?.includes(sense.id)??false}
+                onChange={()=>toggleExtra(sense.id)}/> 加入本轮卡片</label> : <p className="hint">补充英文例句后，可加入这一义项的卡片。</p>}
+            </section>)}</details>}
+        </article>
+      })}
+    </section>
+    <div className="read-bottom">
+      <button className="page-turn" disabled={!first} onClick={previous}><ChevronLeft size={17}/>{focus?'上一词':'上一页'}</button>
+      <button className="reader-page" onClick={()=>setPlace(true)} aria-label="跳转到指定词条">{posLabel} / {items.length}</button>
+      <button className="page-turn forward" onClick={next}>{end===items.length?'完成阅读':focus?'下一词':'下一页'}<ChevronRight size={17}/></button>
+    </div>
+    <div className="desktop-shortcuts"><kbd>←</kbd><kbd>→</kbd> 翻页 <PadButton pad={pad}/></div>
+    {curve && currentWord && <CurveDialog word={currentWord} target={curve.target} events={data.events} close={()=>setCurve(undefined)}/>}
+    {settings && <Dialog title="阅读设置" onClose={()=>setSettings(false)}>
+      <div className="dialog-body reader-settings">
+        <h3>纸张</h3><div className="reader-tabs">{themes.map((v,i)=><button key={v} aria-pressed={v===paper}
+          onClick={()=>{setPaper(v);remember('paper',v)}}><i className={'paper-dot tone-'+i}/>{v}</button>)}</div>
+        <h3>文字大小</h3><div className="reader-tabs">{sizes.map(v=><button key={v} aria-pressed={v===size}
+          onClick={()=>{setSize(v);remember('size',v)}}>{v}</button>)}</div>
+        <p className={'reader-preview '+paperClass} style={{fontSize:[15,17,20,23][sizes.indexOf(size)]}}>retain　记住，保留<br/>Reading helps us retain new words.</p>
+        <p>左右滑动或按方向键翻页。退出后，在主页点「继续学习」回到当前词条。</p>
+      </div><div className="dialog-actions"><button className="button primary" onClick={()=>setSettings(false)}>完成</button></div>
+    </Dialog>}
+    {place && <Dialog title="跳转到指定词条" onClose={()=>setPlace(false)}>
+      <form onSubmit={event=>{event.preventDefault();const n=Number(new FormData(event.currentTarget).get('pos'))
+        if(Number.isInteger(n) && n>=1 && n<=items.length){jump(n-1);setPlace(false)}}}>
+        <div className="dialog-body"><label className="control"><span>词条序号（1 至 {items.length}）</span>
+          <input name="pos" type="number" inputMode="numeric" defaultValue={position+1} min={1} max={items.length} required/></label></div>
+        <div className="dialog-actions"><button className="button primary">跳转</button></div>
+      </form></Dialog>}
+    {marking && <MarkDialog entry={marking} save={mark=>{annotate(marking,mark);setMarking(undefined)}} close={()=>setMarking(undefined)}/>}
+  </div>
+}
+
+function MarkDialog({entry, save, close}: {entry: Entry; save: (mark: Mark)=>void; close: ()=>void}) {
+  const [mark, setMark] = useState(entry.mark ?? blank)
+  return <Dialog title="高亮和批注" onClose={close}>
+    <div className="dialog-body reader-settings">
+      <Word className={'big-word '+mark.color} text={entry.word}/>
+      <h3>词头高亮</h3>
+      <div className="reader-tabs">{colors.map(([color,label])=><button key={color} aria-label={label} aria-pressed={mark.color===color}
+        onClick={()=>setMark({...mark,color})}><i className={'paper-dot '+color}/>{label}</button>)}</div>
+      <label className="control"><span>我的批注</span><textarea value={mark.note} maxLength={1000} rows={4}
+        onChange={e=>setMark({...mark,note:e.target.value})} placeholder="写下自己的例句或联想…"/></label>
+      <label className="check"><input type="checkbox" checked={mark.star} onChange={()=>setMark({...mark,star:!mark.star})}/> 加入书签</label>
+    </div>
+    <div className="dialog-actions"><button className="button secondary" onClick={close}>取消</button>
+      <button className="button primary" onClick={()=>save({...mark,note:mark.note.trim()})}><Check size={17}/>保存批注</button></div>
+  </Dialog>
+}

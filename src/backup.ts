@@ -22,6 +22,8 @@ function checkSense(value: unknown) {
 
 function checkEntry(value: unknown) {
   return record(value) && fields(value, ['id', 'word', 'chapter']) && strings(value.flags) &&
+    optional(value.mark, mark => record(mark) && typeof mark.star === 'boolean' &&
+      str(mark.color) && ['', 'mint', 'gold', 'rose'].includes(mark.color) && str(mark.note) && timestamp(mark.changed)) &&
     Array.isArray(value.senses) && value.senses.length > 0 && value.senses.every(checkSense) &&
     optional(value.source, (source) => record(source) && fields(source, ['name', 'raw']) &&
       integer(source.line) && source.line > 0)
