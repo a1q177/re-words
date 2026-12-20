@@ -10,12 +10,14 @@ import { continueAfterMiss, rateCard, undoRating, wordKey } from './model.ts'
 import type { Book, Data, Entry, Rating, Session } from './model.ts'
 import { ReviewPage, SettingsPage } from './ReviewSettings.tsx'
 import { loadData, saveData } from './storage.ts'
+import type { Guard } from './storage.ts'
 import { addCollegeBook, collegeId } from './pack.ts'
 import { College } from './College.tsx'
 import { Study } from './Study.tsx'
 import { Empty } from './ui.tsx'
 import './style.css'
 import './deck.css'
+import './sync.css'
 
 const navigation = [
   { key: '/', label: '学习主页', mobile: '主页', icon: House },
@@ -35,10 +37,11 @@ function App() {
   const writes = useRef<Promise<void>>(Promise.resolve())
   const toastTimer = useRef(0)
   const durable = useRef(true)
+  const replacing = useRef(false)
 
   useEffect(() => {
     let active = true
-    loadData().then((value) => {
+    loadData(message => { if (active) setError(message) }).then((value) => {
       if (active) { stateRef.current = value; setData(value) }
     }).catch(() => { if (active) setError('无法读取浏览器中的词书库。请允许网站存储，然后重新加载。') })
     const change = () => { setPath(getPath()); window.scrollTo(0, 0) }
@@ -57,31 +60,40 @@ function App() {
     setData(next)
   }
 
-  function persist(change: (previous: Data) => Data) {
+  function persist(change: (previous: Data) => Data, guard?: Guard) {
     const previous = stateRef.current
-    if (!previous) return
+    if (!previous || replacing.current) return
     const next = change(previous)
     if (previous === next) return
+    if (previous.session !== next.session) next.sessionUpdatedAt = new Date().toISOString()
     accept(next)
     writes.current = writes.current.then(async () => {
       try {
-        await saveData(next, durable.current ? previous : undefined)
+        await saveData(next, previous, guard, !durable.current)
         durable.current = true
         setError('')
-      } catch {
+      } catch (cause) {
         durable.current = false
-        setError('本次更改未能保存到浏览器。请先导出备份，再检查浏览器存储空间。')
+        setError(cause instanceof Error && cause.message.includes('标签页') ? cause.message :
+          '本次更改和自动备份未能保存。请立即导出备份，再检查浏览器存储空间。')
       }
     })
   }
 
-  async function restore(next: Data) {
-    await writes.current
-    await saveData(next)
-    durable.current = true
-    setError('')
-    accept(next)
-    notify('已恢复词书与学习进度')
+  async function restore(next: Data, reason: '恢复前' | '合并前' | '删除前' = '恢复前', expected = data) {
+    if (!expected || stateRef.current !== expected || replacing.current) throw new Error('本机进度已改变，请重新操作。')
+    replacing.current = true
+    try {
+      await writes.current
+      await saveData(next, expected, reason, !durable.current)
+      durable.current = true
+      setError('')
+      accept(next)
+      notify(reason === '删除前' ? '已删除词书' : reason === '合并前' ? '本机已合并学习记录' : '已恢复词书与学习进度')
+    } catch (e) {
+      if (e instanceof Error && e.message.includes('标签页')) throw e
+      throw new Error('本机保存失败，原有记录已保留。请导出备份并检查浏览器存储空间。')
+    } finally { replacing.current = false }
   }
 
   function start(session: Session) {
@@ -126,7 +138,7 @@ function App() {
         events: movesWord ? previous.events.map(updateTarget) : previous.events,
         session: previous.session && movesWord ? { ...previous.session, items: previous.session.items.map(updateTarget) } : previous.session,
       }
-    })
+    }, '编辑前')
     setEditing(null)
     notify('词条已保存')
   }
@@ -147,13 +159,14 @@ function App() {
     }
   }
 
-  function deleteBook(book: Book) {
-    persist((previous) => ({
+  async function deleteBook(book: Book) {
+    const previous = stateRef.current
+    if (!previous) return
+    await restore({
       ...previous, books: previous.books.filter(({ id }) => id !== book.id),
       events: previous.events.filter((event) => event.target.bookId !== book.id),
       session: previous.session?.items.some((item) => item.target.bookId === book.id) ? null : previous.session,
-    }))
-    notify('已删除词书')
+    }, '删除前', previous)
   }
 
   function install(book: Book) {
@@ -213,7 +226,7 @@ function App() {
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
         {content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}
       </main>
-      <footer className="content-footer"><span>词页</span><a href="#/settings">备份与迁移</a></footer>
+      <footer className="content-footer"><span>词页</span><a href="#/settings">备份与同步</a></footer>
     </div>
     <nav aria-label="移动端导航" className="mobile-nav">{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>

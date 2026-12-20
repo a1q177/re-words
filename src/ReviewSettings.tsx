@@ -9,6 +9,9 @@ import { whenLabel } from './memory.ts'
 import { PadSettings } from './Touchpad.tsx'
 import { ChartSpline } from 'lucide-react'
 import type { Target } from './model.ts'
+import { SyncPanel } from './SyncPanel.tsx'
+import { mergeData } from './merge.ts'
+import type { Restore } from './merge.ts'
 
 const filters = [
   { id: 'due', title: '到期复习', empty: '到了复习时间的卡片会显示在这里。' },
@@ -80,21 +83,28 @@ function download(data: Data) {
 }
 
 export function SettingsPage({ data, update, restore, deleteBook }: {
-  data: Data; update: (value: Settings) => void; restore: (value: Data) => Promise<void>; deleteBook: (book: Book) => void;
+  data: Data; update: (value: Settings) => void; restore: Restore; deleteBook: (book: Book) => Promise<void>;
 }) {
   const [incoming, setIncoming] = useState<Data | null>(null)
   const [remove, setRemove] = useState<Book | null>(null)
   const [error, setError] = useState('')
   const [restoring, setRestoring] = useState(false)
+  const [replace, setReplace] = useState(false)
+  function inspect(value: Data) {
+    setReplace(false)
+    setError('')
+    setIncoming(value)
+  }
   async function choose(file: File) {
     setError('')
     try {
       if (file.size > 64_000_000) throw new Error('备份超过 64 MB，无法在当前版本恢复。')
-      setIncoming(readBackup(await file.text()))
+      inspect(readBackup(await file.text()))
     } catch (cause) { setError(cause instanceof Error ? cause.message : '读取备份失败。') }
   }
   return <>
-    <div className="page-heading"><div><h1>设置与备份</h1><p className="page-intro">管理学习偏好，在设备之间迁移词书和进度。</p></div></div>
+    <div className="page-heading"><div><h1>设置与备份</h1><p className="page-intro">同步手机和电脑的进度，管理本机数据与学习偏好。</p></div></div>
+    <SyncPanel data={data} restore={restore} choose={inspect} download={download}/>
     <div className="settings-grid">
       <section className="panel settings-panel">
         <div className="section-head"><div><h2><Settings2 size={20}/> 学习偏好</h2><p>用于下一张卡片或下一页词条。</p></div></div>
@@ -112,31 +122,47 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
         <div className="actions"><button className="button primary" onClick={() => download(data)}><Download size={18}/> 导出备份</button>
           <label className="button secondary file-button"><Upload size={18}/> 导入备份<input type="file" accept=".json,application/json" aria-label="导入 JSON 备份"
             onChange={(event) => { if (event.target.files?.[0]) void choose(event.target.files[0]); event.target.value = '' }}/></label></div>
-        {error && !incoming && <p className="inline-error" role="alert"><AlertCircle size={17}/>{error}</p>}
+        {error && !incoming && !remove && <p className="inline-error" role="alert"><AlertCircle size={17}/>{error}</p>}
         <p className="hint local-note"><ShieldCheck size={16}/> 词书和进度保存在此浏览器。</p>
       </section>
     </div>
     <section className="panel entry-panel"><div className="section-head"><div><h2><Archive size={20}/> 管理词书</h2><p>删除单本词书及其学习记录。</p></div></div>
       {data.books.length ? <div className="entry-list">{data.books.map((book) => <article key={book.id} className="managed-book">
-        <strong>{book.title}</strong><button className="icon-button danger-text" aria-label={`删除 ${book.title}`} onClick={() => setRemove(book)}><Trash2 size={18}/></button>
+        <strong>{book.title}</strong><button className="icon-button danger-text" aria-label={`删除 ${book.title}`} onClick={() => { setError(''); setRemove(book) }}><Trash2 size={18}/></button>
       </article>)}</div> : <p className="muted">暂无词书。</p>}
     </section>
-    {incoming && <Dialog title="恢复备份" onClose={() => { if (!restoring) { setIncoming(null); setError('') } }}>
-      <div className="dialog-body"><p>备份有 {incoming.books.length} 本词书和 {incoming.events.length} 条学习记录。恢复会替换当前浏览器的词书和进度。</p>
+    {incoming && <Dialog title="使用备份" onClose={() => { if (!restoring) { setIncoming(null); setError('') } }}>
+      <div className="dialog-body"><p>备份有 {incoming.books.length} 本词书和 {incoming.events.length} 条学习记录。本机现有 {data.events.length} 条记录。</p>
+        <div className="segmented backup-switch">
+          <button type="button" aria-pressed={!replace} onClick={() => setReplace(false)}>合并进度</button>
+          <button type="button" aria-pressed={replace} onClick={() => setReplace(true)}>覆盖恢复</button>
+        </div>
+        <p>{replace ? '将用备份替换本机全部词书、进度和偏好。' : '合并双方作答并去重，沿用最新学习位置。词条内容不同时保留本机编辑。'}操作前自动备份。</p>
         <button className="button secondary compact" onClick={() => download(data)}><Download size={16}/> 先导出当前备份</button>
         {error && <p className="inline-error" role="alert">{error}</p>}</div>
       <div className="dialog-actions"><button className="button secondary" disabled={restoring} onClick={() => { setIncoming(null); setError('') }}>取消</button>
         <button className="button primary" disabled={restoring} onClick={async () => {
           setRestoring(true)
-          try { await restore(incoming); setIncoming(null) }
-          catch { setError('恢复失败，原有数据没有被替换。') }
+          try {
+            if (replace) await restore(incoming, '恢复前', data)
+            else await restore(mergeData(data, incoming).data, '合并前', data)
+            setIncoming(null)
+            setError('')
+          }
+          catch (e) { setError(e instanceof Error && /[\u4e00-\u9fff]/.test(e.message) ? e.message : '保存失败，原有数据没有被替换。') }
           finally { setRestoring(false) }
-        }}>{restoring ? '恢复中…' : '确认恢复'}</button></div>
+        }}>{restoring ? '保存中…' : replace ? '确认恢复' : '确认合并'}</button></div>
     </Dialog>}
-    {remove && <Dialog title="删除词书" onClose={() => setRemove(null)}>
-      <div className="dialog-body"><p>删除「{remove.title}」及其学习记录。需要保留时请先导出备份。</p></div>
-      <div className="dialog-actions"><button className="button secondary" onClick={() => setRemove(null)}>取消</button>
-        <button className="button danger" onClick={() => { deleteBook(remove); setRemove(null) }}>确认删除</button></div>
+    {remove && <Dialog title="删除词书" onClose={() => { if (!restoring) { setError(''); setRemove(null) } }}>
+      <div className="dialog-body"><p>从本机删除「{remove.title}」及其学习记录。删除前会自动备份。另一台设备仍保留这本书时，再次合并会加回来。</p>
+        {error && <p className="inline-error" role="alert">{error}</p>}</div>
+      <div className="dialog-actions"><button className="button secondary" disabled={restoring} onClick={() => { setError(''); setRemove(null) }}>取消</button>
+        <button className="button danger" disabled={restoring} onClick={async () => {
+          setRestoring(true)
+          try { await deleteBook(remove); setRemove(null); setError('') }
+          catch (e) { setError(e instanceof Error ? e.message : '备份失败，未删除词书。') }
+          finally { setRestoring(false) }
+        }}>{restoring ? '正在备份…' : '确认删除'}</button></div>
     </Dialog>}
   </>
 }

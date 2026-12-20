@@ -1,5 +1,6 @@
 import type { Book, Data, ReviewEvent, Session, Settings } from './model.ts'
-import { readBackup } from './backup.ts'
+import { compareReviews, makeId } from './model.ts'
+import { readBackup, validateData } from './backup.ts'
 import { applyPack, collegeId } from './pack.ts'
 import catalogUrl from './college.json?url'
 
@@ -19,7 +20,11 @@ export async function loadCollegeBook(): Promise<Book> {
   return template.books[0]
 }
 
-type Metadata = { key: 'app'; session: Session | null; settings: Settings }
+type Metadata = { key: 'app'; session: Session | null; settings: Settings; revision?: string; revoked?: string[]; sessionUpdatedAt?: string }
+let revision: string | undefined
+export const backupChanges = new EventTarget()
+export type Guard = '删除前' | '合并前' | '恢复前' | '编辑前' | '升级前'
+export type Snapshot = { id: string; time: string; reason: Guard | '每日备份'; books: number; reviews: number }
 let databasePromise: Promise<IDBDatabase> | undefined
 
 function database() {
@@ -48,7 +53,7 @@ function result<T>(request: IDBRequest<T>): Promise<T> {
   })
 }
 
-export async function loadData(): Promise<Data> {
+export async function loadData(onWarning?: (message: string) => void): Promise<Data> {
   const db = await database()
   const transaction = db.transaction(['books', 'reviews', 'meta'], 'readonly')
   const [books, events, metadata] = await Promise.all([
@@ -57,8 +62,10 @@ export async function loadData(): Promise<Data> {
     result<Metadata | undefined>(transaction.objectStore('meta').get('app')),
   ])
   books.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
-  const saved = metadata && { books, events, session: metadata.session, settings: metadata.settings }
+  events.sort(compareReviews)
+  revision = metadata?.revision
+  const saved = metadata && { books, events, session: metadata.session, settings: metadata.settings,
+    revoked: metadata.revoked, sessionUpdatedAt: metadata.sessionUpdatedAt }
   let data: Data = saved ?? { books: [], events: [], session: null, settings: { mask: false, mnemonics: true } }
   // Only migrate an installed first edition. New and previously deleted books stay opt-in.
   if (saved && (saved.settings.packRevision ?? 0) < 2 && books.some(book => book.id === collegeId)) {
@@ -66,7 +73,15 @@ export async function loadData(): Promise<Data> {
     const previous = document.getElementById('previous-book')?.textContent
     if (pack) data = applyPack(saved, readBackup(pack), previous ? readBackup(previous) : undefined)
   }
-  if (data !== saved) await saveData(data, saved)
+  if (data !== saved || !revision) {
+    try { await saveData(data, saved, data !== saved && saved ? '升级前' : undefined) }
+    catch (e) {
+      // A failed first checkpoint must not lock the user out of exporting existing records.
+      if (!saved) throw e
+      onWarning?.('未能创建升级备份，已打开原有进度。请先导出备份，再检查存储空间和其他标签页。')
+      return saved
+    }
+  }
   return data
 }
 
@@ -85,20 +100,66 @@ function saveRecords<T extends { id: string }>(store: IDBObjectStore, next: T[],
   for (const id of old.keys()) store.delete(id)
 }
 
-export async function saveData(next: Data, previous?: Data): Promise<void> {
+export async function snapshots(): Promise<Snapshot[]> {
+  const db = await database()
+  const index = await result(db.transaction('meta').objectStore('meta').get('backups'))
+  return index?.rows ?? []
+}
+
+export async function openSnapshot(id: string): Promise<Data> {
+  const db = await database()
+  const record = await result(db.transaction('meta').objectStore('meta').get(id))
+  if (!record?.data) throw new Error('备份已更新，请重新打开列表。')
+  return validateData(record.data)
+}
+
+function checkpoint(store: IDBObjectStore, rows: Snapshot[], next: Data, previous?: Data, guard?: Guard) {
+  const now = new Date()
+  const day = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  const fresh: Snapshot[] = []
+  function add(data: Data, id: string, reason: Snapshot['reason']) {
+    fresh.push({ id, reason, time: now.toISOString(), books: data.books.length, reviews: data.events.length })
+    store.put({ key: id, data })
+  }
+  if (next.books.length || next.events.length) add(next, 'day-' + day, '每日备份')
+  if (guard && previous && (previous.books.length || previous.events.length)) add(previous, 'guard-' + makeId(), guard)
+  let days = 0, guards = 0
+  const kept = [...fresh, ...rows.filter(row => !fresh.some(item => item.id === row.id))].filter(row => {
+    const keep = row.reason === '每日备份' ? ++days <= 7 : ++guards <= 4
+    if (!keep) store.delete(row.id)
+    return keep
+  })
+  store.put({ key: 'backups', rows: kept })
+}
+
+// One atomic transaction for the progress, its recovery point and the list shown in Settings.
+export async function saveData(next: Data, previous?: Data, guard?: Guard, rewrite = false): Promise<void> {
   const db = await database()
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(['books', 'reviews', 'meta'], 'readwrite')
-    transaction.oncomplete = () => resolve()
+    const id = makeId()
+    transaction.oncomplete = () => {
+      revision = id
+      resolve()
+      backupChanges.dispatchEvent(new Event('saved'))
+    }
     transaction.onabort = () => reject(transaction.error ?? new Error('本地保存失败'))
     transaction.onerror = () => reject(transaction.error)
-    try {
-      saveRecords(transaction.objectStore('books'), next.books, previous?.books)
-      saveRecords(transaction.objectStore('reviews'), next.events, previous?.events)
-      transaction.objectStore('meta').put({ key: 'app', session: next.session, settings: next.settings } satisfies Metadata)
-    } catch (error) {
-      transaction.abort()
-      reject(error)
+    const store = transaction.objectStore('meta')
+    const current = store.get('app')
+    const index = store.get('backups')
+    index.onsuccess = () => {
+      try {
+        if (current.result?.revision !== revision) throw new Error('其他标签页已更新记录。请先导出本页备份，刷新后再合并。')
+        saveRecords(transaction.objectStore('books'), next.books, rewrite ? undefined : previous?.books)
+        saveRecords(transaction.objectStore('reviews'), next.events, rewrite ? undefined : previous?.events)
+        store.put({ key: 'app', revision: id, session: next.session, settings: next.settings, revoked: next.revoked,
+          sessionUpdatedAt: next.sessionUpdatedAt } satisfies Metadata)
+        checkpoint(store, index.result?.rows ?? [], next, previous, guard)
+      } catch (error) {
+        transaction.abort()
+        reject(error)
+      }
     }
   })
 }

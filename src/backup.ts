@@ -55,6 +55,7 @@ function checkData(value: unknown): value is Data {
     !value.events.every((event) => record(event) && fields(event, ['id', 'sessionId']) && checkTarget(event.target) &&
       RATINGS.some((rating) => rating === event.rating) && timestamp(event.occurredAt) && timestamp(event.dueAt) &&
       (event.ruleVersion === 1 || (event.ruleVersion === 2 && integer(event.difficulty) && event.difficulty >= 1 && event.difficulty <= 10)) && integer(event.streak)) ||
+    !optional(value.revoked, strings) || !optional(value.sessionUpdatedAt, timestamp) ||
     !checkSession(value.session) || !record(value.settings) ||
     typeof value.settings.mask !== 'boolean' || typeof value.settings.mnemonics !== 'boolean' ||
     !optional(value.settings.touchpad, v => v === 'off' || v === 'natural' || v === 'reverse') ||
@@ -68,6 +69,7 @@ function checkData(value: unknown): value is Data {
   const session = data.session
   return books.size === data.books.length && new Set(entries.map(({ id }) => id)).size === entries.length &&
     new Set(senses.map(({ id }) => id)).size === senses.length && events.size === data.events.length &&
+    !data.revoked?.some(id => events.has(id)) &&
     data.events.every((event) => books.has(event.target.bookId)) &&
     (!session?.scope || books.has(session.scope.bookId)) &&
     (!session || session.items.every((item) => item.entryIds.every((id) => books.get(item.target.bookId)?.has(id)))) &&
@@ -91,4 +93,9 @@ export function readBackup(raw: string): Data {
 
 export function writeBackup(data: Data) {
   return JSON.stringify({ format: 'ci-ye-backup', version: 1, exportedAt: new Date().toISOString(), data }, null, 2)
+}
+
+export function validateData(data: Data) {
+  if (!checkData(data)) throw new Error('记录互相冲突，无法安全合并。请分别导出两端备份。')
+  return data
 }

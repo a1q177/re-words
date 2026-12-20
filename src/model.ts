@@ -56,7 +56,11 @@ export type ReviewEvent = {
   difficulty?: number
 }
 export type Settings = { mask: boolean; mnemonics: boolean; packRevision?: number; touchpad?: PadMode }
-export type Data = { books: Book[]; events: ReviewEvent[]; session: Session | null; settings: Settings }
+export type Data = {
+  books: Book[]; events: ReviewEvent[]; session: Session | null; settings: Settings
+  sessionUpdatedAt?: string
+  revoked?: string[]
+}
 export type Group = { word: string; key: string; entries: Entry[] }
 
 export function makeId(): string {
@@ -149,9 +153,13 @@ export function latestReviews(events: ReviewEvent[]) {
   for (const event of events) {
     const key = targetKey(event.target)
     const previous = latest.get(key)
-    if (!previous || previous.occurredAt <= event.occurredAt) latest.set(key, event)
+    if (!previous || compareReviews(previous, event) <= 0) latest.set(key, event)
   }
   return latest
+}
+
+export function compareReviews(a: ReviewEvent, b: ReviewEvent) {
+  return Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1)
 }
 
 export function resolveItem(book: Book, item: StudyItem) {
@@ -238,6 +246,7 @@ export function undoRating(data: Data): Data {
   const items = insertedAt == null ? session.items.slice(0,length) : session.items.filter((_,i)=>i !== insertedAt)
   return {
     ...data, events: data.events.filter((event) => event.id !== eventId),
+      revoked: [...(data.revoked ?? []), eventId],
     session: { ...session, position, items, viewingMiss:false, undo: undefined },
   }
 }
