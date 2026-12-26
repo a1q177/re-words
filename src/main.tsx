@@ -8,7 +8,7 @@ import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
 import { EntryEditor } from './EntryEditor.tsx'
 import { ImportPage } from './ImportPage.tsx'
 import { appendImport, makeBook } from './importer.ts'
-import { continueAfterMiss, pickQueuedCard, rateCard, undoRating, wordKey } from './model.ts'
+import { activateSession, continueAfterMiss, pickQueuedCard, rateCard, undoRating, wordKey } from './model.ts'
 import type { Book, Data, Entry, Rating, Session } from './model.ts'
 import { ReviewPage, SettingsPage } from './ReviewSettings.tsx'
 import { loadData, saveData } from './storage.ts'
@@ -109,7 +109,7 @@ function App() {
   function start(session: Session) {
     if (!session.items.length) return
     setToast('')
-    persist((previous) => ({ ...previous, session }))
+    persist((previous) => activateSession(previous, session))
     if (getPath() === '/study') window.scrollTo(0, 0)
     window.location.hash = '/study'
   }
@@ -158,10 +158,12 @@ function App() {
         movesWord && item.target.bookId === bookId && item.target.kind === 'word' && item.target.id === priorWord
           ? { ...item, target: { ...item.target, id: nextWord } } : item
       )
+      const paused = movesWord && previous.paused ? { ...previous.paused, items: previous.paused.items.map(updateTarget) } : previous.paused
       return {
         ...previous, books: previous.books.map((candidate) => candidate.id === bookId ? { ...candidate, entries } : candidate),
         events: movesWord ? previous.events.map(updateTarget) : previous.events,
         session: previous.session && movesWord ? { ...previous.session, items: previous.session.items.map(updateTarget) } : previous.session,
+        ...(paused ? { paused } : {}),
       }
     }, '编辑前')
     setEditing(null)
@@ -187,10 +189,14 @@ function App() {
   async function deleteBook(book: Book) {
     const previous = stateRef.current
     if (!previous) return
-    await restore({
+    const next = {
       ...previous, books: previous.books.filter(({ id }) => id !== book.id),
       events: previous.events.filter((event) => event.target.bookId !== book.id),
       session: previous.session?.items.some((item) => item.target.bookId === book.id) ? null : previous.session,
+    }
+    if (next.paused?.items.some((item) => item.target.bookId === book.id)) delete next.paused
+    await restore({
+      ...next,
     }, '删除前', previous)
   }
 
@@ -207,7 +213,8 @@ function App() {
   let content
   if (data) {
     const installed = data.books.some(book => book.id === collegeId)
-    if (path === '/') content = <Dashboard data={data} install={install}/>
+    const parked = data.paused && data.paused.position < data.paused.items.length ? data.paused : undefined
+    if (path === '/') content = <Dashboard data={data} install={install} resumePaused={parked ? () => start(parked) : undefined}/>
     else if (path === '/books') content = <Library data={data} install={install}/>
     else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport} install={install}/>
     else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate} pick={pick} annotate={annotate}
@@ -224,7 +231,8 @@ function App() {
     else {
       const book = data.books.find((candidate) => bookUrl(candidate).slice(1) === path)
       content = book ? <BookPage key={book.id} book={book} edit={edit} start={start}
-        resume={data.session?.scope?.bookId===book.id && data.session.position < data.session.items.length ? data.session : undefined}/>
+        resume={data.session?.scope?.bookId===book.id && data.session.position < data.session.items.length ? data.session : undefined}
+        paused={parked && (parked.scope?.bookId ?? parked.items[0]?.target.bookId) === book.id ? parked : undefined}/>
         : !installed && path === '/books/' + collegeId ? <College install={install}/>
         : <div className="panel"><Empty title="找不到这个页面" text="词书可能已被移除。" action={<a href="#/" className="button primary">回到主页</a>}/></div>
     }

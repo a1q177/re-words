@@ -64,6 +64,8 @@ export type ReviewEvent = {
 export type Settings = { mask: boolean; mnemonics: boolean; packRevision?: number; touchpad?: PadMode }
 export type Data = {
   books: Book[]; events: ReviewEvent[]; session: Session | null; settings: Settings
+  /** The unfinished session from the other learning mode (cards ↔ book), parked on a switch. */
+  paused?: Session
   sessionUpdatedAt?: string
   revoked?: string[]
 }
@@ -213,6 +215,25 @@ export function getReviewQueue(data: Data, filter: 'due' | 'all' | Rating, now =
 
 export function startReview(items: StudyItem[], title: string): Session {
   return { id: makeId(), title, mode: 'cards', cardStyle: 'example', includeSupplements: true, items, position: 0 }
+}
+
+/**
+ * Start/switch learning while keeping the unfinished session of the other
+ * mode. Starting a fresh session of the same mode replaces that mode's old
+ * session; activating the paused session swaps the two roles.
+ */
+export function activateSession(data: Data, next: Session): Data {
+  const current = data.session
+  if (current?.id === next.id) return data
+  const previousPause = data.paused
+  let paused: Session | undefined
+  if (previousPause?.id === next.id) {
+    if (current && current.position < current.items.length && current.mode !== next.mode) paused = current
+  } else if (current && current.position < current.items.length && current.mode !== next.mode) paused = current
+  else if (previousPause && previousPause.mode !== next.mode && previousPause.id !== next.id) paused = previousPause
+  if (paused) return { ...data, session: next, paused }
+  const { paused: _drop, ...rest } = data
+  return { ...rest, session: next }
 }
 
 export function rateCard(data: Data, sessionId: string, position: number, rating: Rating, now = new Date(), showAnswer = false): Data {

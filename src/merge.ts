@@ -13,7 +13,7 @@ export function transferPayload(data: Data) {
   }))
   return JSON.stringify({
     format: 'ci-ye-backup', version: 1,
-    data: { books, events: data.events, revoked: data.revoked, session: data.session,
+    data: { books, events: data.events, revoked: data.revoked, session: data.session, paused: data.paused,
       sessionUpdatedAt: data.sessionUpdatedAt, settings: { mask: false, mnemonics: true, packRevision: data.settings.packRevision } },
   })
 }
@@ -85,9 +85,10 @@ export function mergeData(local: Data, remote: Data): MergeResult {
       JSON.stringify(remote.session) > JSON.stringify(local.session))
   ))) ? remote : local
   const session = active.session?.undo && revoked.has(active.session.undo.eventId) ? undoRating(active).session : active.session
+  const paused = active.paused?.undo && revoked.has(active.paused.undo.eventId) ? undefined : active.paused
   const settings = { ...local.settings }
   if (remote.settings.packRevision && !settings.packRevision) settings.packRevision = remote.settings.packRevision
-  const data = validateData({ books, events, session, settings, revoked: [...revoked].sort(), sessionUpdatedAt: active.sessionUpdatedAt })
+  const data = validateData({ books, events, session, ...(paused ? { paused } : {}), settings, revoked: [...revoked].sort(), sessionUpdatedAt: active.sessionUpdatedAt })
   const withdrawn = local.events.filter(event => revoked.has(event.id)).length
   return { data, added: events.length - local.events.length + withdrawn, withdrawn, conflicts, newBooks: books.length - local.books.length }
 }

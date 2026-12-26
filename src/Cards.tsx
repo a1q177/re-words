@@ -110,7 +110,6 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const drag = useRef<{x:number;y:number;pointer:number;startedAt:number}|null>(null)
   const suppress = useRef(false)
   const committing = useRef(false)
-  const knownTimer = useRef(0)
   const miss=!!session.viewingMiss
   const turned=miss||revealed
   const previous=latestReviews(events).get(targetKey(item.target))
@@ -158,11 +157,8 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     if(choice==='again' && !turned){rate('again',true);return}
     if(choice==='known' && onKnown){
       committing.current=true
-      const begin=()=>onKnown(word,meaning)
-      if(!turned && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-        setRevealed(true)
-        knownTimer.current=window.setTimeout(begin,450)
-      } else begin()
+      if(!turned)setRevealed(true)
+      onKnown(word,meaning)
       return
     }
     fly(card.current,choice)
@@ -207,7 +203,6 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     const timer=window.setTimeout(()=>setAudioNotice(''),4500)
     return ()=>window.clearTimeout(timer)
   },[audioNotice])
-  useEffect(()=>()=>window.clearTimeout(knownTimer.current),[])
   useEffect(()=>{
     if(embeddedSpeech()||navigator.onLine===false)return
     const ahead=[session.position,session.position+1,session.position+2,session.position+3]
@@ -262,12 +257,12 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
       {transform:`translate(${tx*.8}px, ${ty*.76}px) scale(.86) rotate(-2.5deg)`,opacity:1,offset:.24},
       {transform:`translate(${tx*.36}px, ${ty*.38-18}px) scale(1.045) rotate(1.5deg)`,opacity:1,offset:.66},
       {transform:'translate(0px, 0px) scale(1) rotate(0deg)',opacity:1,offset:1},
-    ],{duration:540,easing:'cubic-bezier(.2,.75,.22,1)',fill:'forwards'})
+    ],{duration:520,easing:'cubic-bezier(.2,.75,.22,1)',fill:'forwards'})
     const dissolve=hand.animate([
       {opacity:1,transform:'translate3d(0px, 0px, 0px) scale(1)',offset:0},
       {opacity:.7,transform:'translate3d(0px, 3px, 0px) scale(.975)',offset:.38},
       {opacity:0,transform:'translate3d(0px, -10px, 0px) scale(.93)',offset:1},
-    ],{duration:360,easing:'cubic-bezier(.3,0,.35,1)',fill:'forwards'})
+    ],{duration:330,delay:130,easing:'cubic-bezier(.3,0,.35,1)',fill:'forwards'})
     const end=()=>{
       if(done)return
       done=true

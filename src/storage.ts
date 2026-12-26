@@ -20,7 +20,7 @@ export async function loadCollegeBook(): Promise<Book> {
   return template.books[0]
 }
 
-type Metadata = { key: 'app'; session: Session | null; settings: Settings; revision?: string; revoked?: string[]; sessionUpdatedAt?: string }
+type Metadata = { key: 'app'; session: Session | null; paused?: Session | null; settings: Settings; revision?: string; revoked?: string[]; sessionUpdatedAt?: string }
 let revision: string | undefined
 export const backupChanges = new EventTarget()
 export type Guard = '删除前' | '合并前' | '恢复前' | '编辑前' | '升级前'
@@ -65,6 +65,7 @@ export async function loadData(onWarning?: (message: string) => void): Promise<D
   events.sort(compareReviews)
   revision = metadata?.revision
   const saved = metadata && { books, events, session: metadata.session, settings: metadata.settings,
+    ...(metadata.paused ? { paused: metadata.paused } : {}),
     revoked: metadata.revoked, sessionUpdatedAt: metadata.sessionUpdatedAt }
   let data: Data = saved ?? { books: [], events: [], session: null, settings: { mask: false, mnemonics: true } }
   // Only migrate an installed first edition. New and previously deleted books stay opt-in.
@@ -153,7 +154,7 @@ export async function saveData(next: Data, previous?: Data, guard?: Guard, rewri
         if (current.result?.revision !== revision) throw new Error('其他标签页已更新记录。请先导出本页备份，刷新后再合并。')
         saveRecords(transaction.objectStore('books'), next.books, rewrite ? undefined : previous?.books)
         saveRecords(transaction.objectStore('reviews'), next.events, rewrite ? undefined : previous?.events)
-        store.put({ key: 'app', revision: id, session: next.session, settings: next.settings, revoked: next.revoked,
+        store.put({ key: 'app', revision: id, session: next.session, paused: next.paused ?? null, settings: next.settings, revoked: next.revoked,
           sessionUpdatedAt: next.sessionUpdatedAt } satisfies Metadata)
         checkpoint(store, index.result?.rows ?? [], next, previous, guard)
       } catch (error) {

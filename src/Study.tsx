@@ -32,8 +32,14 @@ export function Study({ data, start, move, rate, pick, undo, edit, setMask, togg
   const book = data.books.find((candidate) => candidate.id === (item?.target.bookId ?? session.scope?.bookId))
   const jump = (position: number) => move(session.id, position)
   const sessionBook = session.scope ? data.books.find(({ id }) => id === session.scope?.bookId) : undefined
-  const openCards = sessionBook && session.scope ? () => start(startCards(sessionBook, session.scope!, 'example', session.includeSupplements, session.extraSenseIds)) : undefined
+  const parked = data.paused && data.paused.position < data.paused.items.length ? data.paused : undefined
+  const parkedBookOf = (mode: Session['mode']) => parked && parked.mode === mode && sessionBook &&
+    (parked.scope?.bookId ?? parked.items[0]?.target.bookId) === sessionBook.id ? parked : undefined
+  const parkedCards = parkedBookOf('cards')
+  const parkedBook = parkedBookOf('book')
+  const openCards = sessionBook && session.scope ? () => start(parkedCards ?? startCards(sessionBook, session.scope!, 'example', session.includeSupplements, session.extraSenseIds)) : undefined
   const openBook = sessionBook && session.scope ? () => {
+    if (parkedBook) { start(parkedBook); return }
     const reading = startReading(sessionBook, session.scope!, session.includeSupplements)
     const index = reading.items.findIndex(row=>row.entryIds.some(id=>item?.entryIds.includes(id)))
     start({...reading,position:Math.max(0,index)})

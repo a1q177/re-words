@@ -65,7 +65,7 @@ function checkData(value: unknown): value is Data {
           Number.isFinite(event.stability) && event.stability > 0 && event.stability <= MAX_INTERVAL_DAYS * DAY)) &&
       integer(event.streak)) ||
     !optional(value.revoked, strings) || !optional(value.sessionUpdatedAt, timestamp) ||
-    !checkSession(value.session) || !record(value.settings) ||
+    !checkSession(value.session) || !optional(value.paused, (paused) => checkSession(paused) && paused !== null) || !record(value.settings) ||
     typeof value.settings.mask !== 'boolean' || typeof value.settings.mnemonics !== 'boolean' ||
     !optional(value.settings.touchpad, v => v === 'off' || v === 'natural' || v === 'reverse') ||
     !optional(value.settings.packRevision, integer)) return false
@@ -75,19 +75,20 @@ function checkData(value: unknown): value is Data {
   const entries = data.books.flatMap((book) => book.entries)
   const senses = entries.flatMap((entry) => entry.senses)
   const events = new Set(data.events.map(({ id }) => id))
-  const session = data.session
+  const sessions = data.session ? [data.session, ...(data.paused ? [data.paused] : [])] : []
   return books.size === data.books.length && new Set(entries.map(({ id }) => id)).size === entries.length &&
     new Set(senses.map(({ id }) => id)).size === senses.length && events.size === data.events.length &&
     !data.revoked?.some(id => events.has(id)) &&
     data.events.every((event) => books.has(event.target.bookId)) &&
-    (!session?.scope || books.has(session.scope.bookId)) &&
-    (!session || session.items.every((item) => item.entryIds.every((id) => books.get(item.target.bookId)?.has(id)))) &&
-    (!session?.viewingMiss || (session.mode === 'cards' && !!session.undo &&
-      data.events.some(event=>event.id===session.undo?.eventId && event.sessionId===session.id && event.rating==='again'))) &&
-    (!session?.undo || (events.has(session.undo.eventId) && session.undo.position < session.undo.length &&
-      (session.undo.insertedAt === undefined || (session.undo.insertedAt > session.undo.position &&
-        session.undo.insertedAt < session.items.length && session.items.length === session.undo.length + 1)) &&
-      session.undo.length <= session.items.length && session.undo.position + (session.viewingMiss ? 0 : 1) === session.position))
+    (!data.paused || (!!data.session && data.paused.id !== data.session.id)) &&
+    sessions.every((session) => (!session.scope || books.has(session.scope.bookId)) &&
+      session.items.every((item) => item.entryIds.every((id) => books.get(item.target.bookId)?.has(id))) &&
+      (!session.viewingMiss || (session.mode === 'cards' && !!session.undo &&
+        data.events.some(event=>event.id===session.undo?.eventId && event.sessionId===session.id && event.rating==='again'))) &&
+      (!session.undo || (events.has(session.undo.eventId) && session.undo.position < session.undo.length &&
+        (session.undo.insertedAt === undefined || (session.undo.insertedAt > session.undo.position &&
+          session.undo.insertedAt < session.items.length && session.items.length === session.undo.length + 1)) &&
+        session.undo.length <= session.items.length && session.undo.position + (session.viewingMiss ? 0 : 1) === session.position)))
 }
 
 export function readBackup(raw: string): Data {

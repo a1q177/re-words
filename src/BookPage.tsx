@@ -6,7 +6,7 @@ import { collegeId } from './pack.ts'
 import { chapterLabel, Empty, numberLabel, Select } from './ui.tsx'
 import { Word } from './Word.tsx'
 
-export function BookPage({ book, start, edit, resume }: { book: Book; start: (session: Session) => void; edit: (bookId: string, entry: Entry) => void; resume?: Session }) {
+export function BookPage({ book, start, edit, resume, paused }: { book: Book; start: (session: Session) => void; edit: (bookId: string, entry: Entry) => void; resume?: Session; paused?: Session }) {
   const [scope, setScope] = useState(() => emptyScope(book.id))
   const [includeSupplements, setIncludeSupplements] = useState(book.id === collegeId)
   const [cardStyle, setCardStyle] = useState<CardStyle>('word')
@@ -24,6 +24,7 @@ export function BookPage({ book, start, edit, resume }: { book: Book; start: (se
   const totalPages = Math.max(1, Math.ceil(shown.length / 25))
   const visiblePage = Math.min(page, totalPages - 1)
   const visible = shown.slice(visiblePage * 25, (visiblePage + 1) * 25)
+  const parked = paused && paused.position < paused.items.length ? paused : undefined
   return <>
     <div className="page-heading"><div><p className="context-label"><a href="#/books">我的词书</a> / 词书详情</p><h1>{book.title}</h1>
       <p className="page-intro">选择学习范围，再打开书本或卡片。</p></div>
@@ -31,6 +32,7 @@ export function BookPage({ book, start, edit, resume }: { book: Book; start: (se
         flags: [], senses: [newSense()] })}><Plus size={18}/> 添加词条</button>
     </div>
     {resume && <a className="resume-line" href="#/study"><Bookmark size={16}/>继续上次{resume.mode === 'book' ? '阅读' : '练习'}<span>{resume.position + 1} / {resume.items.length} →</span></a>}
+    {parked && <a className="resume-line parked-resume" href="#/study" onClick={(event) => { event.preventDefault(); start(parked) }}><Bookmark size={16}/>继续上次{parked.mode === 'book' ? '阅读' : '卡片'}<span>{parked.position + 1} / {parked.items.length} →</span></a>}
     <section className="panel scope-panel">
       <div className="section-head"><div><h2><Filter size={19}/> 学习范围</h2><p>已选择 {numberLabel(words)} 个词 · {numberLabel(senses)} 个义项</p></div>
         {(scope.unit || scope.letter || scope.search) && <button className="text-link" onClick={() => { setScope(emptyScope(book.id)); setPage(0) }}>清除筛选</button>}</div>

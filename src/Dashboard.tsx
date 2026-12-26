@@ -21,7 +21,7 @@ export function BookTile({ book, studied }: { book: Book; studied: number }) {
   </a>
 }
 
-export function Dashboard({ data, install }: { data: Data; install: Install }) {
+export function Dashboard({ data, install, resumePaused }: { data: Data; install: Install; resumePaused?: () => void }) {
   const current = useReviewClock()
   const due = getReviewQueue(data, 'due', current).length
   const todayReviews = data.events.filter((event) => sameDay(event.occurredAt, current)).length
@@ -44,7 +44,7 @@ export function Dashboard({ data, install }: { data: Data; install: Install }) {
         <p>{canContinue ? `已完成 ${data.session!.position} / ${data.session!.items.length}，可以接着上次的位置。` : recent[0] && !recent[0].demo ? `${numberLabel(recent[0].entries.length)} 条记录 · 按章节或字母学习` : '选一个章节，像翻书一样读词，再用卡片检验记忆。'}</p>
         <div className="hero-actions"><a className="button primary" href={mainHref}>
           <BookOpen size={18}/> {canContinue ? '继续学习' : (recent.length ? '开始学习' : '导入词书')}
-        </a>{(recent.length > 0 || canContinue) && <a className="button secondary hero-secondary" href="#/import"><Upload size={17}/> 导入词汇</a>}</div>
+        </a>{resumePaused&&data.paused&&<button className="button secondary" onClick={resumePaused}><BookOpen size={18}/> 继续上次{data.paused.mode==='book'?'阅读':'卡片'}</button>}{(recent.length > 0 || canContinue) && <a className="button secondary hero-secondary" href="#/import"><Upload size={17}/> 导入词汇</a>}</div>
       </div>
       <div className="hero-art" aria-hidden="true"><span className="art-orbit orbit-one"/><span className="art-orbit orbit-two"/>
         <span className="art-flare flare-one">✦</span><span className="art-flare flare-two">✧</span>
