@@ -12,3 +12,6 @@ export function option<T extends string>(name: string, values: readonly T[], fal
 export function remember(name: string, choice: string) {
   try { localStorage.setItem(key(name), choice) } catch { /* Still usable in memory. */ }
 }
+export function recall(name: string, fallback = '') {
+  try { return localStorage.getItem(key(name)) ?? fallback } catch { return fallback }
+}

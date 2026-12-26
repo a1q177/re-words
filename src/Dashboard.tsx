@@ -1,10 +1,11 @@
-import { BookOpen, BookOpenText, CalendarDays, CheckCheck, Layers3, Plus, RotateCcw, Upload, WalletCards } from 'lucide-react'
+import { BookOpen, BookOpenText, CalendarDays, CheckCheck, Plus, RotateCcw, WalletCards } from 'lucide-react'
 import type { Book, Data } from './model.ts'
 import { getReviewQueue, groupEntries } from './model.ts'
 import { dateLabel, numberLabel, sameDay } from './ui.tsx'
 import { useReviewClock } from './Curve.tsx'
 import { College, type Install } from './College.tsx'
 import { collegeId } from './pack.ts'
+import { recall } from './preferences.ts'
 
 export function bookUrl(book: Book) { return `#/books/${encodeURIComponent(book.id)}` }
 
@@ -21,16 +22,21 @@ export function BookTile({ book, studied }: { book: Book; studied: number }) {
   </a>
 }
 
-export function Dashboard({ data, install, resumePaused }: { data: Data; install: Install; resumePaused?: () => void }) {
+export function Dashboard({ data, install, resumeCards }: { data: Data; install: Install; resumeCards?: () => void }) {
   const current = useReviewClock()
   const due = getReviewQueue(data, 'due', current).length
   const todayReviews = data.events.filter((event) => sameDay(event.occurredAt, current)).length
-  const allWords = data.books.reduce((total, book) => total + groupEntries(book.entries).length, 0)
   const recent = [...data.books].reverse()
-  const canContinue = data.session && data.session.position < data.session.items.length
+  const cards = [data.session, data.paused].find(session => session?.mode === 'cards' && session.position < session.items.length)
+  const anySession = Boolean(data.session || data.paused)
   const offer = !recent.some(book => book.id === collegeId)
-  const first = offer && !canContinue && recent.every(book => book.demo) && !data.events.length
-  const mainHref = canContinue ? '#/study' : (recent[0] ? bookUrl(recent[0]) : '#/import')
+  const first = offer && !anySession && recent.every(book => book.demo) && !data.events.length
+  const savedBook = recall('last-book')
+  const fallbackBookId = (cards?.scope?.bookId ?? cards?.items[0]?.target.bookId ??
+    data.session?.scope?.bookId ?? data.session?.items[0]?.target.bookId ?? recent[0]?.id)
+  const lastBook = data.books.find(book => book.id === savedBook) ?? data.books.find(book => book.id === fallbackBookId) ?? recent[0]
+  const showCards = Boolean(cards && resumeCards)
+  const bookClass = showCards ? 'button secondary' : 'button primary'
   return <>
     <section className="dashboard-heading">
       <p className="today"><CalendarDays size={15}/> {dateLabel(current)} · 学习主页</p>
@@ -39,12 +45,13 @@ export function Dashboard({ data, install, resumePaused }: { data: Data; install
     </section>
     {first ? <College install={install} first/> : <section className="hero">
       <div className="hero-copy">
-        <span className="hero-kicker"><BookOpenText size={16}/> {canContinue ? '上次学习' : '你的词汇书'}</span>
-        <h2>{canContinue ? data.session!.title : recent[0]?.title || '从一本词书开始'}</h2>
-        <p>{canContinue ? `已完成 ${data.session!.position} / ${data.session!.items.length}，可以接着上次的位置。` : recent[0] && !recent[0].demo ? `${numberLabel(recent[0].entries.length)} 条记录 · 按章节或字母学习` : '选一个章节，像翻书一样读词，再用卡片检验记忆。'}</p>
-        <div className="hero-actions"><a className="button primary" href={mainHref}>
-          <BookOpen size={18}/> {canContinue ? '继续学习' : (recent.length ? '开始学习' : '导入词书')}
-        </a>{resumePaused&&data.paused&&<button className="button secondary" onClick={resumePaused}><BookOpen size={18}/> 继续上次{data.paused.mode==='book'?'阅读':'卡片'}</button>}{(recent.length > 0 || canContinue) && <a className="button secondary hero-secondary" href="#/import"><Upload size={17}/> 导入词汇</a>}</div>
+        <span className="hero-kicker"><BookOpenText size={16}/> {showCards ? '记忆卡片' : '你的词书'}</span>
+        <h2>{cards?.title ?? lastBook?.title ?? '从一本词书开始'}</h2>
+        <p>{cards ? `上次背单词进度：已完成 ${cards.position} / ${cards.items.length}，可以接着上次的位置。` : lastBook ? '还没有未完成的记忆卡片。可以进入词书阅读，或用卡片检验记忆。' : '选一本词书，开始阅读或记忆卡片。'}</p>
+        <div className="hero-actions">
+          {showCards && <button type="button" className="button primary" onClick={resumeCards}><WalletCards size={18}/>继续背单词<span className="hero-progress">{cards!.position} / {cards!.items.length}</span></button>}
+          {lastBook && <a className={bookClass} href={bookUrl(lastBook)} title={`进入上次词书：${lastBook.title}`} aria-label={`进入上次词书：${lastBook.title}`}><BookOpen size={18}/>进入上次词书</a>}
+        </div>
       </div>
       <div className="hero-art" aria-hidden="true"><span className="art-orbit orbit-one"/><span className="art-orbit orbit-two"/>
         <span className="art-flare flare-one">✦</span><span className="art-flare flare-two">✧</span>
@@ -58,9 +65,6 @@ export function Dashboard({ data, install, resumePaused }: { data: Data; install
       <a className="metric" href="#/review"><span className="metric-icon green"><CheckCheck size={21}/></span>
         <span><span className="metric-label">今日练习</span><strong>{numberLabel(todayReviews)} <small>次</small></strong></span>
       </a>
-      <a className="metric" href="#/books"><span className="metric-icon violet"><Layers3 size={20}/></span>
-        <span><span className="metric-label">词书收藏</span><strong>{numberLabel(allWords)} <small>个词</small></strong></span>
-      </a>
     </div>}
     {offer && !first && <College install={install}/>}
     {!recent.length ? <div className="first-routines">
@@ -69,9 +73,7 @@ export function Dashboard({ data, install, resumePaused }: { data: Data; install
     </div> : <div className="panel-grid">
       <section className="panel shelf-panel">
         <div className="section-head"><div><h2>我的词书</h2><p>按章节或字母，选你今天想学的词。</p></div><a className="text-link" href="#/books">查看全部</a></div>
-        <div className="book-list">{recent.slice(0, 2).map((book) => <BookTile key={book.id} book={book} studied={studiedWords(data, book)}/>)}
-          <a href="#/import" className="add-book"><Plus size={19}/> 导入自己的词书</a>
-        </div>
+        <div className="book-list">{recent.slice(0, 2).map((book) => <BookTile key={book.id} book={book} studied={studiedWords(data, book)}/>)}</div>
       </section>
       <section className="panel routine-panel">
         <div className="section-head"><div><h2>用词书学习</h2><p>两种练习，随时切换。</p></div></div>

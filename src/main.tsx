@@ -117,6 +117,7 @@ function App() {
 
   function start(session: Session) {
     if (!session.items.length) return
+    if (session.scope?.bookId) remember('last-book', session.scope.bookId)
     setToast('')
     persist((previous) => activateSession(previous, session))
     if (getPath() === '/study') window.scrollTo(0, 0)
@@ -223,7 +224,8 @@ function App() {
   if (data) {
     const installed = data.books.some(book => book.id === collegeId)
     const parked = data.paused && data.paused.position < data.paused.items.length ? data.paused : undefined
-    if (path === '/') content = <Dashboard data={data} install={install} resumePaused={parked ? () => start(parked) : undefined}/>
+    const resumeCards = [data.session, parked].find(session => session?.mode === 'cards' && session.position < session.items.length)
+    if (path === '/') content = <Dashboard data={data} install={install} resumeCards={resumeCards ? () => start(resumeCards) : undefined}/>
     else if (path === '/books') content = <Library data={data} install={install}/>
     else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport} install={install}/>
     else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate} pick={pick} annotate={annotate}

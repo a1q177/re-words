@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BookOpenText, Bookmark, Filter, Pencil, Plus, Search, WalletCards } from 'lucide-react'
 import { emptyScope, filterEntries, groupEntries, makeId, newSense, startCards, startReading } from './model.ts'
 import type { Book, CardStyle, Entry, Session } from './model.ts'
 import { collegeId } from './pack.ts'
 import { chapterLabel, Empty, numberLabel, Select } from './ui.tsx'
 import { Word } from './Word.tsx'
+import { remember } from './preferences.ts'
 
 export function BookPage({ book, start, edit, resume, paused }: { book: Book; start: (session: Session) => void; edit: (bookId: string, entry: Entry) => void; resume?: Session; paused?: Session }) {
   const [scope, setScope] = useState(() => emptyScope(book.id))
@@ -25,6 +26,7 @@ export function BookPage({ book, start, edit, resume, paused }: { book: Book; st
   const visiblePage = Math.min(page, totalPages - 1)
   const visible = shown.slice(visiblePage * 25, (visiblePage + 1) * 25)
   const parked = paused && paused.position < paused.items.length ? paused : undefined
+  useEffect(() => { remember('last-book', book.id) }, [book.id])
   return <>
     <div className="page-heading"><div><p className="context-label"><a href="#/books">我的词书</a> / 词书详情</p><h1>{book.title}</h1>
       <p className="page-intro">选择学习范围，再打开书本或卡片。</p></div>
