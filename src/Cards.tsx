@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, ChartSpline, Check, ChevronRight, FlipHorizontal2, Pencil, RotateCcw, Undo2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, ChartSpline, Check, ChevronRight, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, X } from 'lucide-react'
 import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
 import { latestReviews, resolveItem, targetKey } from './model.ts'
 import type { Book, Entry, Rating, ReviewEvent, Session, StudyItem } from './model.ts'
@@ -93,6 +93,13 @@ type Props = {
   pick: (position: number, index: number) => void
 }
 
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null
+  webkitFullscreenEnabled?: boolean
+  webkitExitFullscreen?: () => Promise<void> | void
+}
+type FullscreenRoot = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
+
 export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,onReclaimKnown,pick}: Props) {
   const {entries,word,sense}=resolveItem(book,item)
   const now = useReviewClock()
@@ -101,6 +108,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const [curve,setCurve]=useState(false)
   const [dragSide,setDragSide]=useState<'left'|'right'|null>(null)
   const [dragHint,setDragHint]=useState<'left'|'right'|null>(null)
+  const [fullscreen,setFullscreen]=useState(false)
   const [audioNotice,setAudioNotice]=useState('')
   const [picker,setPicker]=useState<{dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -150,6 +158,19 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     const hint=Math.abs(value)>14?side:null
     setDragSide(previous=>previous===side?previous:side)
     setDragHint(previous=>previous===hint?previous:hint)
+  }
+  async function toggleFullscreen(){
+    const doc=document as FullscreenDocument
+    const root=doc.documentElement as FullscreenRoot
+    try {
+      if(doc.fullscreenElement||doc.webkitFullscreenElement){
+        if(doc.exitFullscreen)await doc.exitFullscreen()
+        else await doc.webkitExitFullscreen?.()
+      }else if(root.requestFullscreen)await root.requestFullscreen()
+      else if(root.webkitRequestFullscreen)await root.webkitRequestFullscreen()
+    }catch{
+      setAudioNotice('浏览器暂时没有进入全屏，请再试一次，或检查全屏权限。')
+    }
   }
   function choose(choice: Rating){
     if(miss||committing.current||picking) return
@@ -203,6 +224,17 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     const timer=window.setTimeout(()=>setAudioNotice(''),4500)
     return ()=>window.clearTimeout(timer)
   },[audioNotice])
+  useEffect(()=>{
+    const doc=document as FullscreenDocument
+    const update=()=>setFullscreen(Boolean(doc.fullscreenElement||doc.webkitFullscreenElement))
+    update()
+    doc.addEventListener('fullscreenchange',update)
+    doc.addEventListener('webkitfullscreenchange',update)
+    return ()=>{
+      doc.removeEventListener('fullscreenchange',update)
+      doc.removeEventListener('webkitfullscreenchange',update)
+    }
+  },[])
   useEffect(()=>{
     if(embeddedSpeech()||navigator.onLine===false)return
     const ahead=[session.position,session.position+1,session.position+2,session.position+3]
@@ -341,6 +373,8 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const extraQueued = session.undo?.insertedAt
   const answerClick = () => { if(!miss)flip() }
   const fanSpread=Math.max(50,Math.min(82,(typeof window==='undefined'?390:window.innerWidth)*.18))
+  const fullscreenSupported=typeof document!=='undefined'&&(document as FullscreenDocument).fullscreenEnabled!==false&&
+    Boolean((document.documentElement as FullscreenRoot).requestFullscreen||(document.documentElement as FullscreenRoot).webkitRequestFullscreen)
   return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}>
     <div className="table-top">
       <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
@@ -355,7 +389,10 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
       <div className="table-options">
         <button type="button" disabled={picking} onClick={()=>setCurve(true)} aria-label="记忆曲线" title="记忆曲线"><ChartSpline size={18}/><span>记忆曲线</span></button>
         {openBook&&<button disabled={picking} onClick={openBook} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
-        <button disabled={!session.undo||picking} aria-label="撤销" title="撤销上次评分" onClick={goBack}><Undo2 size={18}/><span>撤销</span></button>
+        <button type="button" disabled={!fullscreenSupported||picking} aria-label={fullscreen?'退出全屏':'进入全屏'} aria-pressed={fullscreen}
+          title={!fullscreenSupported?'当前浏览器不支持网页全屏':fullscreen?'退出全屏':'全屏'} onClick={()=>{void toggleFullscreen()}}>
+          {fullscreen?<Minimize2 size={18}/>:<Maximize2 size={18}/>}<span>{fullscreen?'退出全屏':'全屏'}</span>
+        </button>
       </div>
     </div>
     <div className="felt">

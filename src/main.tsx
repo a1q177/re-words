@@ -58,6 +58,15 @@ function App() {
     window.addEventListener('hashchange', change)
     return () => { active = false; window.removeEventListener('hashchange', change); window.clearTimeout(toastTimer.current) }
   }, [])
+  useEffect(() => {
+    if (path === '/study') return
+    const doc = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void }
+    if (!doc.fullscreenElement && !doc.webkitFullscreenElement) return
+    try {
+      const result = doc.exitFullscreen ? doc.exitFullscreen() : doc.webkitExitFullscreen?.()
+      if (result) void result.catch(() => undefined)
+    } catch { /* The browser may already have left fullscreen. */ }
+  }, [path])
 
   function notify(text: string) {
     setToast(text)
