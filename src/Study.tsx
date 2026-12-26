@@ -12,10 +12,11 @@ import type { KnownPeekInfo } from './KnownPeek.tsx'
 
 type Edit = (bookId: string, entry: Entry) => void
 
-export function Study({ data, start, move, rate, undo, edit, setMask, toggleExtra, setPad, annotate }: {
+export function Study({ data, start, move, rate, pick, undo, edit, setMask, toggleExtra, setPad, annotate }: {
   annotate: (entry: Entry, mark: NonNullable<Entry['mark']>) => void; setPad: (mode: PadMode) => void
   data: Data; start: (session: Session) => void; move: (sessionId: string, position: number) => void;
   rate: (sessionId: string, position: number, rating: Rating | "continue", showAnswer?: boolean) => void; undo: () => void; edit: Edit; setMask: (mask: boolean) => void;
+  pick: (sessionId: string, position: number, index: number) => void;
   toggleExtra: (sessionId: string, senseId: string) => void;
 }) {
   const [gesture] = useState(() => new Swipe())
@@ -47,12 +48,13 @@ export function Study({ data, start, move, rate, undo, edit, setMask, toggleExtr
   const progress = session.items.length ? Math.min(100, session.position / session.items.length * 100) : 0
   if (session.mode === 'cards' && item && book && resolveItem(book, item).entries.length) {
     const visiblePeek = knownPeek?.sessionId === session.id ? knownPeek : null
-    return <Cards key={session.id + '-' + session.position} book={book} item={item} session={session} events={data.events} pad={pad}
+    return <Cards key={session.id + '-' + session.position + '-' + (session.pickSeq ?? 0)} book={book} item={item} session={session} events={data.events} pad={pad}
       showMnemonic={data.settings.mnemonics} openBook={openBook} hand={hand} setHand={changeHand}
       knownPeek={visiblePeek}
       onKnown={(word,meaning)=>setKnownPeek({id:++peekId.current,sessionId:session.id,word,meaning,fresh:true})}
       onKnownDealt={()=>setKnownPeek(current=>current?{...current,fresh:false}:current)}
       onReclaimKnown={()=>{setKnownPeek(null);undo()}}
+      pick={(position,index)=>{setKnownPeek(null);pick(session.id,position,index)}}
       rate={(rating,show) => { if(rating!=='known')setKnownPeek(null); rate(session.id, session.position, rating,show) }}
       undo={()=>{setKnownPeek(null);undo()}} edit={edit}/>
   }

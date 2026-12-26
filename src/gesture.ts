@@ -10,8 +10,8 @@ export function resistedDrag(dx: number, limit: number) {
 
 export function swipeCommit(dx: number, dy: number, width: number, elapsed: number) {
   const ax = Math.abs(dx), ay = Math.abs(dy)
-  if (!ax || ax <= ay * 1.45) return false
-  const distance = Math.min(118, Math.max(88, width * .3))
+  if (!ax || ax <= ay * 1.2) return false
+  const distance = Math.min(92, Math.max(68, width * .22))
   const speed = ax / Math.max(1, elapsed)
-  return ax >= distance || (ax >= distance * .72 && speed >= .5)
+  return ax >= distance || (ax >= distance * .62 && speed >= .45)
 }

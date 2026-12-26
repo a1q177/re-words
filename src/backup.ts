@@ -50,6 +50,7 @@ function checkSession(value: unknown) {
     optional(value.extraSenseIds, strings) &&
     optional(value.scope, (scope) => record(scope) && fields(scope, ['bookId', 'unit', 'letter', 'search'])) &&
     optional(value.viewingMiss, (flag) => typeof flag === 'boolean') &&
+    optional(value.pickSeq, integer) &&
     optional(value.undo, (undo) => record(undo) && str(undo.eventId) && integer(undo.length) && integer(undo.position) && optional(undo.insertedAt, integer)))
 }
 

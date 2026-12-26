@@ -144,3 +144,108 @@
 @media (max-width: 370px) {
   .browse-title small { display: none; }
 }
+
+/* v0.8: optional picker knob + tentative card fan. */
+@media (min-width: 701px) {
+  .table-view .felt {
+    --air: clamp(18px, 2.8vh, 38px);
+    --card-h: clamp(340px, min(53vh, calc(100dvh - 390px)), 520px);
+    padding-top: 14px; padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+}
+.card-picker {
+  position: relative; flex: none; width: min(360px, 100%); display: flex; flex-direction: column; align-items: center;
+  margin-top: 4px; color: #d7e9e0; user-select: none; -webkit-user-select: none;
+}
+.pick-caption {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px 8px;
+  min-height: 23px; max-width: 100%; color: #b9d8cc; font-size: .76rem; line-height: 1.45;
+  letter-spacing: .015em; text-align: center;
+}
+.pick-caption b { color: #ffe0a1; font-size: .9rem; overflow-wrap: anywhere; }
+.pick-caption i { margin: 0 2px; font-style: normal; opacity: .55; }
+.pick-count { color: #9fc8b9; font-size: .72rem; font-variant-numeric: tabular-nums; }
+.pick-hint { color: #ffd18b; font-size: .74rem; font-weight: 650; }
+.card-picker.is-ready .pick-hint { color: #fff2b8; }
+.card-picker.is-disabled .pick-caption { color: #86a99c; }
+.pick-track {
+  position: relative; flex: none; width: min(360px, 100%); height: 50px;
+  display: flex; align-items: center; justify-content: center;
+}
+.pick-rail {
+  position: absolute; left: 9px; right: 9px; top: 50%; height: 9px; transform: translateY(-50%); border-radius: 999px;
+  background: linear-gradient(#00181366, #ffffff0d); box-shadow: inset 0 2px 5px #001b1866, 0 1px 0 #ffffff1f;
+  transition: background .2s ease, box-shadow .2s ease;
+}
+.pick-mid {
+  position: absolute; left: 50%; top: 50%; width: 3px; height: 19px; transform: translate(-50%, -50%); border-radius: 4px;
+  background: #ffe3a3a8; box-shadow: 0 0 7px #ffd87a55; pointer-events: none; transition: opacity .15s ease;
+}
+.pick-knob {
+  position: absolute; left: 50%; top: 50%; z-index: 2; width: 78px; height: 44px; padding: 0; border-radius: 17px;
+  display: grid; place-items: center; cursor: grab; touch-action: none; outline: none;
+  border: 1px solid #fff2ce; color: #5a3c12; background: linear-gradient(145deg, #ffecb4, #dcb267);
+  box-shadow: 0 3px 0 #9c7b43, 0 7px 14px #001b1566, 0 0 0 4px #ffd6871c;
+  transform: translate(-50%, -50%) translate(var(--pick-x, 0px), var(--pick-y, 0px)); will-change: transform;
+  transition: transform .58s cubic-bezier(.2, 1.45, .3, 1), box-shadow .16s ease, filter .16s ease;
+}
+.pick-knob:hover:not(:disabled) { filter: brightness(1.04); }
+.pick-knob:disabled { opacity: .33; filter: saturate(.45); cursor: not-allowed; }
+.pick-knob:focus-visible { outline: 2px solid #ffe7a3; outline-offset: 3px; }
+.card-picker.is-picking .pick-knob {
+  transition: none; cursor: grabbing; filter: brightness(1.07);
+  box-shadow: 0 2px 0 #9c7b43, 0 5px 12px #001b1566, 0 0 0 6px #ffd68732, 0 0 24px #ffd68755;
+}
+.card-picker.is-ready .pick-knob {
+  background: linear-gradient(145deg, #fff3c3, #f0ca79);
+  box-shadow: 0 3px 0 #9c7b43, 0 0 0 6px #ffe5a03b, 0 0 28px #ffe09088;
+}
+.pick-grip { display: flex; gap: 5px; pointer-events: none; }
+.pick-grip i {
+  display: block; width: 4px; height: 20px; border-radius: 3px; background: #79551e; opacity: .55;
+  box-shadow: inset 0 1px 0 #fff2c8aa;
+}
+.card-picker.is-picking .pick-rail { background: linear-gradient(90deg, #ffd88930, #ffe6ae99, #ffd88930); }
+.card-picker.is-picking .pick-mid { opacity: .35; }
+.table-view .commands { transition: opacity .16s ease; }
+.table-view .commands.is-picking { opacity: 0; pointer-events: none; }
+
+.picker-fan { position: relative; width: 100%; height: var(--card-h); perspective: 1350px; pointer-events: none; }
+.picker-slot { position: absolute; inset: 0; transform-origin: 50% 88%; pointer-events: none; will-change: transform; }
+.picker-slot .picker-card {
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; pointer-events: none; cursor: default;
+  box-shadow: 0 2px 0 #d4c9aa, 0 5px 0 #efe3c8, 0 18px 33px #001e183d, 0 3px 12px #0c211941;
+}
+.picker-card .paper-center { min-height: 0; }
+
+/* A repeated "again" card keeps its place in the real queue but gets a distinct warm paper face. */
+.flashcard.relearning { background-color: #fff6ec; background-image: linear-gradient(115deg, #fffaf3, #ffe9d8); border-color: #ffe4cf; }
+.flashcard.relearning::before { border-color: #d3a088; }
+.relearn-mark {
+  display: inline-flex; align-items: center; margin-right: 6px; padding: 1px 7px 2px; border-radius: 99px;
+  background: #b85e42; color: #fff7ed; font: 700 .65rem/1.4 "Segoe UI", sans-serif; letter-spacing: .08em;
+  vertical-align: middle;
+}
+
+@media (max-width: 700px) {
+  .table-view .felt {
+    --air: clamp(16px, 2.4dvh, 23px);
+    --card-h: clamp(292px, min(54dvh, calc(100dvh - 392px)), 480px);
+    padding-top: 12px; padding-bottom: max(9px, env(safe-area-inset-bottom));
+  }
+  .table-view .commands .deck-guide { margin-top: 10px; }
+  .card-picker { margin-top: 4px; }
+  .pick-caption { min-height: 21px; font-size: .74rem; gap: 1px 6px; }
+  .pick-caption b { font-size: .86rem; }
+  .pick-hint { font-size: .71rem; }
+  .pick-track { height: 46px; }
+  .pick-knob { width: 70px; height: 41px; border-radius: 15px; }
+  .pick-grip i { height: 18px; }
+}
+@media (max-width: 700px) and (max-height: 670px) {
+  .table-view .felt { --card-h: clamp(274px, min(49dvh, calc(100dvh - 370px)), 330px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pick-knob { transition: none !important; }
+  .table-view .commands { transition: none !important; }
+}

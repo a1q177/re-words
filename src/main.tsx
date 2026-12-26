@@ -8,7 +8,7 @@ import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
 import { EntryEditor } from './EntryEditor.tsx'
 import { ImportPage } from './ImportPage.tsx'
 import { appendImport, makeBook } from './importer.ts'
-import { continueAfterMiss, rateCard, undoRating, wordKey } from './model.ts'
+import { continueAfterMiss, pickQueuedCard, rateCard, undoRating, wordKey } from './model.ts'
 import type { Book, Data, Entry, Rating, Session } from './model.ts'
 import { ReviewPage, SettingsPage } from './ReviewSettings.tsx'
 import { loadData, saveData } from './storage.ts'
@@ -129,6 +129,11 @@ function App() {
     window.scrollTo(0, 0)
   }
 
+  function pick(id: string, position: number, index: number) {
+    persist((previous) => pickQueuedCard(previous, id, position, index))
+    window.scrollTo(0, 0)
+  }
+
   function edit(bookId: string, entry: Entry) { setEditing({ bookId, entry }) }
 
   function annotate(entry: Entry, mark: NonNullable<Entry['mark']>) {
@@ -205,7 +210,7 @@ function App() {
     if (path === '/') content = <Dashboard data={data} install={install}/>
     else if (path === '/books') content = <Library data={data} install={install}/>
     else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport} install={install}/>
-    else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate} annotate={annotate}
+    else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate} pick={pick} annotate={annotate}
       setPad={touchpad => persist(prior => ({ ...prior, settings: { ...prior.settings, touchpad } }))}
       undo={() => persist(undoRating)} edit={edit} setMask={(mask) => persist((prior) => ({ ...prior, settings: { ...prior.settings, mask } }))}
       toggleExtra={(sessionId, senseId) => persist((prior) => {
@@ -249,7 +254,7 @@ function App() {
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
         {content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}
       </main>
-      <footer className="content-footer"><span>词页 v0.7</span><a href="#/settings">备份与同步</a></footer>
+      <footer className="content-footer"><span>词页 v0.8</span><a href="#/settings">备份与同步</a></footer>
     </div>
     <nav aria-label="移动端导航" className="mobile-nav">{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>

@@ -11,6 +11,7 @@ import { PadButton, usePad, type Pad } from './Touchpad.tsx'
 import { resistedDrag, swipeCommit } from './gesture.ts'
 import { KnownPeek, type KnownPeekInfo } from './KnownPeek.tsx'
 import { prefetchPronunciations } from './audioCache.ts'
+import { PICK_UP_THRESHOLD, pickerDelta, pickerKnobOffset, pickerMaxSteps, pickerTarget, pickerWindow } from './picker.ts'
 
 export function Landscape() {
   return <svg className="print-scene" viewBox="0 0 180 94" aria-hidden="true">
@@ -60,6 +61,25 @@ function fly(el: HTMLElement | null, rating: Rating) {
   animation.onfinish = animation.oncancel = () => slip.remove()
 }
 
+// Front-only preview used while the picker is fanning the remaining queue.
+// It has no audio controls or buttons; only text that already exists on the real card.
+function PickerPreview({book,item,includeSupplements,place,relearn}:{
+  book:Book;item:StudyItem;includeSupplements:boolean;place:number;relearn:boolean
+}) {
+  const {sense,word,entries}=resolveItem(book,item)
+  const prompt=sense?.examples.find(ex=>ex.en.trim())
+  const answers=sense?[sense]:entries.flatMap(entry=>entry.senses.filter(s=>s.origin==='book'||includeSupplements))
+  return <div className={'flashcard question picker-card'+(relearn?' relearning':'')}>
+    <div className="stamp-row"><span>{relearn&&<span className="relearn-mark">再看</span>}№ {String(place).padStart(3,'0')}</span><i>✦</i></div>
+    <div className="paper-center">
+      <Landscape/>
+      <Word className="face-word" text={word} min={21}/>
+      {answers.length>1&&<span className="sense-count">共 {answers.length} 个义项</span>}
+      {prompt&&<div className="prompt-line"><p lang="en">{prompt.en}</p></div>}
+    </div>
+  </div>
+}
+
 type Props = {
   pad: Pad
   hand: Handedness; setHand: (hand: Handedness) => void
@@ -70,9 +90,10 @@ type Props = {
   onKnown?: (word: string, meaning: string) => void
   onKnownDealt?: () => void
   onReclaimKnown?: () => void
+  pick: (position: number, index: number) => void
 }
 
-export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,onReclaimKnown}: Props) {
+export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,onReclaimKnown,pick}: Props) {
   const {entries,word,sense}=resolveItem(book,item)
   const now = useReviewClock()
   const [revealed,setRevealed]=useState(false)
@@ -80,7 +101,11 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const [curve,setCurve]=useState(false)
   const [shift,setShift]=useState(0)
   const [audioNotice,setAudioNotice]=useState('')
+  const [picker,setPicker]=useState<{dx:number;dy:number;delta:number;maxKnob:number;maxSteps:number}|null>(null)
   const card = useRef<HTMLDivElement>(null)
+  const knob = useRef<HTMLButtonElement>(null)
+  const pickTrack = useRef<HTMLDivElement>(null)
+  const pickDrag = useRef<{pointer:number;startX:number;startY:number;dx:number;dy:number;delta:number;maxKnob:number;maxSteps:number}|null>(null)
   const drag = useRef<{x:number;y:number;pointer:number;startedAt:number}|null>(null)
   const suppress = useRef(false)
   const committing = useRef(false)
@@ -89,7 +114,15 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const turned=miss||revealed
   const previous=latestReviews(events).get(targetKey(item.target))
   const totals={known:0,hard:0,again:0}
-  for(const review of latestReviews(events.filter(e=>e.sessionId===session.id)).values()) totals[review.rating]++
+  const roundReviews=latestReviews(events.filter(e=>e.sessionId===session.id))
+  for(const review of roundReviews.values()) totals[review.rating]++
+  const relearning=!miss && roundReviews.get(targetKey(item.target))?.rating==='again'
+  const remaining=session.items.slice(session.position)
+  const picking=!!picker
+  const pickAvailable=!miss && !knownPeek?.fresh && !committing.current && remaining.length>1
+  const pickIndex=picker?pickerTarget(remaining.length,picker.delta):0
+  const pickWord=picker&&remaining[pickIndex]?resolveItem(book,remaining[pickIndex]).word:''
+  const pickArmed=!!picker&&picker.dy<=-PICK_UP_THRESHOLD
   const prompt=sense?.examples.find(ex=>ex.en.trim())
   const answers=sense?[sense]:entries.flatMap(entry=>entry.senses.filter(s=>s.origin==='book'||session.includeSupplements))
   const multiple=answers.length>1
@@ -99,11 +132,11 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const place = String(session.position+1).padStart(3,'0')
   const progress=(session.position+(miss?1:0))/session.items.length
   function flip(){
-    if(committing.current)return
+    if(committing.current||picking)return
     if (!miss) setRevealed(value=>!value)
   }
   function choose(choice: Rating){
-    if(miss||committing.current) return
+    if(miss||committing.current||picking) return
     if(choice==='hard' && !turned){flip();return}
     if(choice==='again' && !turned){rate('again',true);return}
     if(choice==='known' && onKnown){
@@ -119,10 +152,10 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     rate(choice)
   }
   function advance(){
-    if(miss){fly(card.current,'again');rate('continue')}
+    if(miss&&!picking){fly(card.current,'again');rate('continue')}
   }
   function goBack(){
-    if(committing.current)return
+    if(committing.current||picking)return
     document.querySelector('.flying-slip')?.remove()
     if(miss) setRevealed(false)
     undo()
@@ -132,6 +165,10 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
       if(event.repeat || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]'))return
       const target=event.target instanceof Element?event.target:null
       if(target?.closest('input, select, textarea, [contenteditable]'))return
+      if(picking){
+        if(event.key==='Escape'){event.preventDefault();cancelPick()}
+        return
+      }
       if(event.key==='Escape'){ window.location.hash='/'; return }
       if(event.key==='Backspace' && session.undo){event.preventDefault();goBack();return}
       if(event.code==='Space'|| event.key==='Enter'){
@@ -161,6 +198,11 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     prefetchPronunciations(ahead)
   },[book,session.id,session.position,session.items])
   useEffect(()=>{
+    if(!pickWord||embeddedSpeech()||navigator.onLine===false)return
+    const timer=window.setTimeout(()=>prefetchPronunciations([pickWord]),120)
+    return ()=>window.clearTimeout(timer)
+  },[pickWord])
+  useEffect(()=>{
     if(!knownPeek?.fresh)return
     const finish=()=>{ onKnownDealt?.(); rate('known') }
     const hand=card.current
@@ -180,6 +222,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     return ()=>{if(!done){animation.onfinish=null;animation.cancel()}}
   },[knownPeek?.id,knownPeek?.fresh])
   function swipe(left:boolean) {
+    if(picking)return
     if(miss)advance()
     else if(left)choose('again')
     else choose(turned?'hard':'known')
@@ -196,12 +239,48 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     if(!swipeCommit(dx,dy,event.currentTarget.clientWidth,performance.now()-start.startedAt))return
     swipe(dx<0)
   }
+  function cancelPick(){
+    pickDrag.current=null
+    setPicker(null)
+  }
+  function startPick(event:PointerEvent<HTMLButtonElement>){
+    if(!pickAvailable||committing.current||pickDrag.current||!event.isPrimary||event.button!==0)return
+    event.preventDefault()
+    const maxSteps=pickerMaxSteps(remaining.length)
+    if(maxSteps<1)return
+    const trackWidth=pickTrack.current?.clientWidth||320
+    const knobWidth=knob.current?.offsetWidth||70
+    const maxKnob=Math.max(36,(trackWidth-knobWidth)/2-10)
+    pickDrag.current={pointer:event.pointerId,startX:event.clientX,startY:event.clientY,dx:0,dy:0,delta:0,maxKnob,maxSteps}
+    setPicker({dx:0,dy:0,delta:0,maxKnob,maxSteps})
+    try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* pointer capture is optional */ }
+  }
+  function movePick(event:PointerEvent<HTMLButtonElement>){
+    const start=pickDrag.current
+    if(!start||event.pointerId!==start.pointer)return
+    const dx=event.clientX-start.startX
+    const dy=event.clientY-start.startY
+    start.dx=dx; start.dy=dy
+    start.delta=pickerDelta(dx,start.maxKnob,start.maxSteps)
+    setPicker({dx,dy,delta:start.delta,maxKnob:start.maxKnob,maxSteps:start.maxSteps})
+  }
+  function endPick(event:PointerEvent<HTMLButtonElement>){
+    const start=pickDrag.current
+    if(!start||event.pointerId!==start.pointer)return
+    pickDrag.current=null
+    const dy=event.clientY-start.startY
+    const relative=pickerTarget(remaining.length,start.delta)
+    setPicker(null)
+    // Upward movement only arms the choice. Lifting the finger commits it.
+    if(dy<=-PICK_UP_THRESHOLD&&relative>0) pick(session.position,session.position+relative)
+  }
   const slide = shift ? shift < 0 ? 'left' : 'right' : ''
   const hint = miss?'下一张':shift<0?turned?'记错了':'不记得':turned?'待强化':'确定记得'
   const interval=(id:Rating)=>durationLabel(nextReview(previous,id,now.getTime()).minutes)
   const extraQueued = session.undo?.insertedAt
   const answerClick = () => { if(!miss)flip() }
-  return <div className={'table-view hand-'+hand+(knownPeek?' has-peek':'')}>
+  const fanSpread=Math.max(50,Math.min(82,(typeof window==='undefined'?390:window.innerWidth)*.18))
+  return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}>
     <div className="table-top">
       <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
         <div><h1>{session.title}</h1><span>{prompt?'例句提示':'只看单词'} · {header}</span></div>
@@ -213,19 +292,33 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
         <HandToggle hand={hand} onChange={setHand}/>
       </div>
       <div className="table-options">
-        <button type="button" onClick={()=>setCurve(true)} aria-label="记忆曲线" title="记忆曲线"><ChartSpline size={18}/><span>记忆曲线</span></button>
-        {openBook&&<button onClick={openBook} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
-        <button disabled={!session.undo} aria-label="撤销" title="撤销上次评分" onClick={goBack}><Undo2 size={18}/><span>撤销</span></button>
+        <button type="button" disabled={picking} onClick={()=>setCurve(true)} aria-label="记忆曲线" title="记忆曲线"><ChartSpline size={18}/><span>记忆曲线</span></button>
+        {openBook&&<button disabled={picking} onClick={openBook} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
+        <button disabled={!session.undo||picking} aria-label="撤销" title="撤销上次评分" onClick={goBack}><Undo2 size={18}/><span>撤销</span></button>
       </div>
     </div>
     <div className="felt">
       <div className="piles" aria-label="本轮分堆">
         {options.map(({id,name,icon:Icon})=><span key={id} className={'pile pile-'+id}><i><Icon size={12} strokeWidth={2.5}/></i>{name}<b>{totals[id]}</b></span>)}
       </div>
-      {knownPeek&&<KnownPeek peek={knownPeek} onUndo={()=>onReclaimKnown?.()}/>}
+      {knownPeek&&!picking&&<KnownPeek peek={knownPeek} onUndo={()=>onReclaimKnown?.()}/>}
       <div className="stack">
         <div className="sleeve saffron" aria-hidden="true"/><div className="sleeve pine" aria-hidden="true"/>
-        <div className={'hand '+slide} ref={card} style={{'--drag':shift+'px','--tilt':shift*.068+'deg'} as CSSProperties}
+        {picking?<div className="picker-fan" aria-hidden="true">
+          {pickerWindow(remaining.length,picker.delta).map(({index,rel})=>{
+            const preview=remaining[index]
+            const distance=Math.abs(rel)
+            const style={
+              transform:`translate(${(rel*fanSpread).toFixed(2)}px, ${(distance*distance*2.15).toFixed(2)}px) rotate(${(rel*4.8).toFixed(2)}deg) scale(${Math.max(.68,1-distance*.075).toFixed(3)})`,
+              zIndex:Math.round(100-distance*12),
+              opacity:Math.max(.28,1-Math.max(0,distance-2.6)*.28),
+            }
+            return <div className="picker-slot" key={index} style={style}>
+              <PickerPreview book={book} item={preview} includeSupplements={session.includeSupplements}
+                place={session.position+index+1} relearn={roundReviews.get(targetKey(preview.target))?.rating==='again'}/>
+            </div>
+          })}
+        </div>:<div className={'hand '+slide} ref={card} style={{'--drag':shift+'px','--tilt':shift*.068+'deg'} as CSSProperties}
           onPointerDown={e=>{
             suppress.current=false
             if(committing.current || !e.isPrimary || e.button!==0 || (e.target as Element).closest('button,a,summary,details'))return
@@ -236,7 +329,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
             if(!drag.current || e.pointerId!==drag.current.pointer)return
             const dx=e.clientX-drag.current.x
             const dy=e.clientY-drag.current.y
-            if(Math.abs(dx)<Math.abs(dy) && Math.abs(dy)>12){drag.current=null;suppress.current=true;setShift(0);return}
+            if(Math.abs(dy)>Math.abs(dx)*1.2 && Math.abs(dy)>12){drag.current=null;suppress.current=true;setShift(0);return}
             setShift(resistedDrag(dx,108))
           }}
           onPointerCancel={()=>{drag.current=null;suppress.current=true;setShift(0)}}
@@ -247,8 +340,8 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
             suppress.current=false
           }}>
           <div className={'turner'+(turned?' turned':'')}>
-            <div className="flashcard question" inert={turned}>
-              <div className="stamp-row"><span>№ {place}</span><i>✦</i></div>
+            <div className={'flashcard question'+(relearning?' relearning':'')} inert={turned}>
+              <div className="stamp-row"><span>{relearning&&<span className="relearn-mark">再看</span>}№ {place}</span><i>✦</i></div>
               <div className="paper-center">
                 <Landscape/>
                 <Word className="face-word" text={word} min={21}/>
@@ -257,9 +350,9 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
               </div>
               <button className="flip-mark" onClick={flip}><FlipHorizontal2 size={16}/>点按翻面</button>
             </div>
-            <div className="flashcard solution" inert={!turned}>
+            <div className={'flashcard solution'+(relearning?' relearning':'')} inert={!turned}>
               {turned&&<>
-                <div className="stamp-row"><span>{miss?'需重学':'核对答案'}</span>
+                <div className="stamp-row"><span>{relearning&&<span className="relearn-mark">再看</span>}{miss?'需重学':'核对答案'}</span>
                   <button className="icon-button" aria-label="校对词条" title="校对词条" onClick={()=>edit(book.id,entries[0])}><Pencil size={17}/></button>
                 </div>
                 <div className="answer-center">
@@ -281,12 +374,13 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
               </>}
             </div>
           </div>
-          {Math.abs(shift)>22 && <div className="ink-stamp">{hint}</div>}
+          {Math.abs(shift)>14 && <div className="ink-stamp">{hint}</div>}
         </div>
-        {!turned&&<Listen text={word} label="朗读词头" className="thumb-listen" notify={setAudioNotice} preload/>}
+        }
+        {!turned&&!picking&&<Listen text={word} label="朗读词头" className="thumb-listen" notify={setAudioNotice} preload/>}
         {audioNotice&&<div className="audio-notice" role="status">{audioNotice}</div>}
       </div>
-      <div className="commands">
+      <div className={'commands'+(picking?' is-picking':'')} inert={picking}>
         {miss?<div className="miss-note">
           <div role="status"><strong>已放入需重学</strong>
             <span>{extraQueued!=null?'本轮再练一次 · ':''}{previous&&whenLabel(previous.dueAt,now)} 复习</span></div>
@@ -308,6 +402,27 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
           <span className="touch-tip">点按翻面</span>
           <span>{turned?'核对后正确':'确定记得'}<ArrowRight size={14}/></span>
         </>}<PadButton pad={pad}/></div>
+      </div>
+      <div className={'card-picker'+(picking?' is-picking':'')+(pickArmed?' is-ready':'')+(pickAvailable?'':' is-disabled')}>
+        <div className="pick-caption" id={'pick-caption-'+session.id} aria-live="polite">
+          {picker?<>
+            <span className="pick-choice">正在选牌 · <b>{pickWord}</b></span>
+            <span className="pick-count">{pickIndex+1} / {remaining.length}</span>
+            <span className="pick-hint">{pickArmed?'松开手确认使用':'继续上滑确认 · 松手返回原卡'}</span>
+          </>:<span>{remaining.length<2?'本轮已到最后一张':miss?'先确认当前这张':<>按住滑钮左右选牌 <i>·</i> 上滑后松手确认</>}</span>}
+        </div>
+        <div className="pick-track" ref={pickTrack}>
+          <span className="pick-rail" aria-hidden="true"/><span className="pick-mid" aria-hidden="true"/>
+          <button type="button" ref={knob} className="pick-knob" disabled={!pickAvailable}
+            aria-label="按住左右拖动选牌，继续向上滑后松开手指确认使用；中途松手回到原来的卡牌"
+            aria-describedby={'pick-caption-'+session.id}
+            style={{'--pick-x':(picker?pickerKnobOffset(picker.dx,picker.maxKnob):0)+'px',
+              '--pick-y':(picker?Math.min(0,picker.dy)*.5:0)+'px'} as CSSProperties}
+            onPointerDown={startPick} onPointerMove={movePick} onPointerUp={endPick} onPointerCancel={cancelPick}
+            onLostPointerCapture={event=>{if(pickDrag.current?.pointer===event.pointerId)cancelPick()}}>
+            <span className="pick-grip" aria-hidden="true"><i/><i/><i/></span>
+          </button>
+        </div>
       </div>
     </div>
     {curve&&<CurveDialog word={word} target={item.target} events={events} close={()=>setCurve(false)}/>}

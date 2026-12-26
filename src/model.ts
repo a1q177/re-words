@@ -1,5 +1,6 @@
 import { estimatedRecall, nextReview, RULE_VERSION } from './memory.ts'
 import type { PadMode } from './swipe.ts'
+import { rotateToFront } from './picker.ts'
 
 export const RATINGS = ['known', 'hard', 'again'] as const
 export type Rating = typeof RATINGS[number]
@@ -43,6 +44,8 @@ export type Session = {
   items: StudyItem[]
   position: number
   viewingMiss?: boolean
+  /** Bumped when the picker rotates the remaining queue; used to reset the card UI. */
+  pickSeq?: number
   undo?: { eventId: string; position: number; length: number; insertedAt?: number }
 }
 export type ReviewEvent = {
@@ -233,6 +236,29 @@ export function rateCard(data: Data, sessionId: string, position: number, rating
     ...data, events: [...data.events, event],
     session: { ...session, items, viewingMiss, position: viewingMiss ? position : position + 1,
       undo: { eventId: event.id, position, length: session.items.length, ...(insert ? { insertedAt: index } : {}) } },
+  }
+}
+
+/**
+ * Optional picker: rotate the not-yet-completed part of the queue so the
+ * chosen card becomes current. No event, due date or completed history is
+ * invented here; rating the chosen card still goes through rateCard as usual.
+ */
+export function pickQueuedCard(data: Data, sessionId: string, position: number, index: number): Data {
+  const session = data.session
+  if (!session || session.id !== sessionId || session.mode !== 'cards' || session.position !== position || session.viewingMiss) return data
+  if (!Number.isInteger(index) || index < position || index >= session.items.length) return data
+  if (index === position) return data
+  const remaining = rotateToFront(session.items.slice(position), index - position)
+  const { undo: _oldUndo, ...withoutUndo } = session
+  return {
+    ...data,
+    session: {
+      ...withoutUndo,
+      items: [...session.items.slice(0, position), ...remaining],
+      viewingMiss: false,
+      pickSeq: (session.pickSeq ?? 0) + 1,
+    },
   }
 }
 
