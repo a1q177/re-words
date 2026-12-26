@@ -207,7 +207,11 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     if(embeddedSpeech()||navigator.onLine===false)return
     const ahead=[session.position,session.position+1,session.position+2,session.position+3]
       .map(index=>session.items[index]).filter(Boolean).map(next=>resolveItem(book,next).word)
-    prefetchPronunciations(ahead)
+    // Example sentences were the cold-start gap: Baidu needs the no-referrer
+    // fetch cache path, and the slow/unsupported backup made the old fallback
+    // fail. Warm the examples this card can show alongside the next headwords.
+    const examples=[...new Set(answers.flatMap(answer=>answer.examples.slice(0,1).map(example=>example.en).filter(Boolean)))]
+    prefetchPronunciations([...ahead,...examples])
   },[book,session.id,session.position,session.items])
   useEffect(()=>{
     if(!pickWord||embeddedSpeech()||navigator.onLine===false)return

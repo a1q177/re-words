@@ -153,35 +153,64 @@ export function Listen({ text, label, className, notify, preload = false }: { te
     let cancelled = false
     let player: HTMLAudioElement | null = null
     let timer = 0
+    let attempt = 0
     const stop = begin(() => {
       cancelled = true
+      attempt += 1
       window.clearTimeout(timer)
       if (!player) return
       player.onplaying = player.onended = player.onerror = null
       player.pause()
+      player = null
     })
     const next = () => {
       if (cancelled) return
       const source = sources.shift()
       if (!source) { stop(); speakLocally(); return }
-      const audio = acquireAudio(source.url, source.referrerPolicy)
-      player = audio
-      try { audio.currentTime = 0 } catch { /* A freshly loading clip starts at zero anyway. */ }
-      let settled = false
+      const mine = ++attempt
+      let startedThis = false
+      let failed = false
       const giveUp = () => {
-        if (settled || cancelled) return
-        settled = true
+        if (failed || cancelled || mine !== attempt) return
+        failed = true
         window.clearTimeout(timer)
-        audio.onplaying = audio.onended = audio.onerror = null
-        audio.pause()
-        forgetAudio(source.url, audio)
+        if (player) {
+          player.onplaying = player.onended = player.onerror = null
+          player.pause()
+          player = null
+        }
         next()
       }
-      audio.onplaying = () => { if (cancelled) return; settled = true; window.clearTimeout(timer); started(); rememberPronunciationSource(source) }
-      audio.onended = () => { if (!cancelled) stop() }
-      audio.onerror = () => { if (cancelled) return; if (settled) { stop(); report('朗读中断，请重试。') } else giveUp() }
-      timer = window.setTimeout(giveUp, 5000)
-      void audio.play().catch(giveUp)
+      // A cold clip must be fetched with no Referer before the media element is
+      // created; wait for that preparation here, then play from the cached clip.
+      timer = window.setTimeout(giveUp, 8000)
+      void acquireAudio(source).then(audio => {
+        if (cancelled || failed || mine !== attempt) { audio?.pause(); return }
+        if (!audio) { giveUp(); return }
+        player = audio
+        try { audio.currentTime = 0 } catch { /* A freshly loading clip starts at zero anyway. */ }
+        audio.onplaying = () => {
+          if (cancelled || mine !== attempt) return
+          startedThis = true
+          window.clearTimeout(timer)
+          started()
+          rememberPronunciationSource(source)
+        }
+        audio.onended = () => { if (!cancelled && mine === attempt) stop() }
+        audio.onerror = () => {
+          if (cancelled || mine !== attempt) return
+          if (startedThis) { stop(); report('朗读中断，请重试。') }
+          else { forgetAudio(source.url, audio); giveUp() }
+        }
+        void audio.play().catch(error => {
+          if (cancelled || mine !== attempt || failed) return
+          if (startedThis) { stop(); report('朗读中断，请重试。') }
+          else {
+            if (error instanceof DOMException && error.name === 'NotSupportedError') forgetAudio(source.url, audio)
+            giveUp()
+          }
+        })
+      }).catch(giveUp)
     }
     next()
     }
