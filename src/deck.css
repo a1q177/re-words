@@ -40,7 +40,7 @@
 .sleeve::before,.flying-slip::before {content:'';position:absolute;inset:5px;border-radius:16px;border:2px solid #fff3d2b8;
  background:repeating-linear-gradient(45deg,transparent 0 6px,#fff9db59 6px 7px),repeating-linear-gradient(-45deg,transparent 0 6px,#fff9db59 6px 7px)}
 .sleeve::after {content:'';position:absolute;inset:10px;border:1px solid #fff2cf99;border-radius:13px}
-.hand {position:relative;transform:translateX(var(--drag)) rotate(var(--tilt));transform-origin:50% 92%;transform-style:preserve-3d;transition:transform .23s cubic-bezier(.25,.85,.4,1.2);touch-action:pan-y;user-select:none;-webkit-user-select:none;box-shadow:0 2px 0 #d4c9aa,0 5px 0 #efe3c8,0 18px 33px #001e183d,0 3px 12px #0c211941}
+.hand {position:relative;transform:translate3d(var(--drag,0px),0,0) rotate(var(--tilt,0deg));transform-origin:50% 92%;transform-style:preserve-3d;transition:transform .23s cubic-bezier(.25,.85,.4,1.2);touch-action:pan-y;user-select:none;-webkit-user-select:none;will-change:transform;box-shadow:0 2px 0 #d4c9aa,0 5px 0 #efe3c8,0 18px 33px #001e183d,0 3px 12px #0c211941}
 .hand:is(.left,.right) {transition:none;cursor:grabbing}
 .turner {transform-style:preserve-3d;transition:transform .43s cubic-bezier(.25,.8,.2,1);min-height:var(--card-h)}
 .turner.turned {transform:rotateY(-180deg)}

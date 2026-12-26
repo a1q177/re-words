@@ -99,7 +99,8 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const [revealed,setRevealed]=useState(false)
   const [phonics,setPhonics]=useState(false)
   const [curve,setCurve]=useState(false)
-  const [shift,setShift]=useState(0)
+  const [dragSide,setDragSide]=useState<'left'|'right'|null>(null)
+  const [dragHint,setDragHint]=useState<'left'|'right'|null>(null)
   const [audioNotice,setAudioNotice]=useState('')
   const [picker,setPicker]=useState<{dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -137,6 +138,19 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   function flip(){
     if(committing.current||picking)return
     if (!miss) setRevealed(value=>!value)
+  }
+  // Drag updates go straight to CSS variables (no React render per pointer move).
+  // Only the side class and the threshold stamp need a state change.
+  function applyShift(value:number){
+    const node=card.current
+    if(node){
+      node.style.setProperty('--drag',value+'px')
+      node.style.setProperty('--tilt',value*.068+'deg')
+    }
+    const side=value===0?null:value<0?'left':'right'
+    const hint=Math.abs(value)>14?side:null
+    setDragSide(previous=>previous===side?previous:side)
+    setDragHint(previous=>previous===hint?previous:hint)
   }
   function choose(choice: Rating){
     if(miss||committing.current||picking) return
@@ -233,32 +247,57 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     const finish=()=>{ onKnownDealt?.(); rate('known') }
     const hand=card.current
     const target=document.querySelector<HTMLElement>('.known-peek')
-    if(!hand||!target||!hand.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
+    if(!hand||!target||!target.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
     const from=hand.getBoundingClientRect(),to=target.getBoundingClientRect()
     if(from.width<1||from.height<1||to.width<1||to.height<1){finish();return}
-    const dx=to.left+to.width/2-(from.left+from.width/2),dy=to.top+to.height/2-(from.top+from.height/2)
-    const sx=to.width/from.width,sy=to.height/from.height
+    // FLIP the compact saved-answer card out of the middle of the big card.
+    // It keeps its final proportions (never a squeezed full answer card) and
+    // settles in the corner while the detailed card dissolves behind it.
+    const tx=from.left+from.width/2-(to.left+to.width/2)
+    const ty=from.top+from.height*.54-(to.top+to.height/2)
     let done=false
-    const animation=hand.animate([
-      {transform:'translate(0px, 0px) scale(1, 1) rotate(0deg)',offset:0},
-      {transform:`translate(${dx*.58}px, ${dy*.16}px) scale(${sx+(1-sx)*.52}, ${sy+(1-sy)*.52}) rotate(5deg)`,offset:.55},
-      {transform:`translate(${dx}px, ${dy}px) scale(${sx}, ${sy}) rotate(0deg)`,offset:1},
-    ],{duration:560,easing:'cubic-bezier(.22,.72,.2,1)',fill:'forwards'})
-    animation.onfinish=()=>{done=true;finish()}
-    return ()=>{if(!done){animation.onfinish=null;animation.cancel()}}
+    target.style.visibility='visible'
+    const flight=target.animate([
+      {transform:`translate(${tx}px, ${ty}px) scale(.42) rotate(-7deg)`,opacity:0,offset:0},
+      {transform:`translate(${tx*.8}px, ${ty*.76}px) scale(.86) rotate(-2.5deg)`,opacity:1,offset:.24},
+      {transform:`translate(${tx*.36}px, ${ty*.38-18}px) scale(1.045) rotate(1.5deg)`,opacity:1,offset:.66},
+      {transform:'translate(0px, 0px) scale(1) rotate(0deg)',opacity:1,offset:1},
+    ],{duration:540,easing:'cubic-bezier(.2,.75,.22,1)',fill:'forwards'})
+    const dissolve=hand.animate([
+      {opacity:1,transform:'translate3d(0px, 0px, 0px) scale(1)',offset:0},
+      {opacity:.7,transform:'translate3d(0px, 3px, 0px) scale(.975)',offset:.38},
+      {opacity:0,transform:'translate3d(0px, -10px, 0px) scale(.93)',offset:1},
+    ],{duration:360,easing:'cubic-bezier(.3,0,.35,1)',fill:'forwards'})
+    const end=()=>{
+      if(done)return
+      done=true
+      try { flight.cancel(); dissolve.cancel() } catch { /* already settled */ }
+      target.style.removeProperty('visibility')
+      finish()
+    }
+    flight.onfinish=end
+    return ()=>{
+      flight.onfinish=null
+      if(!done){
+        done=true
+        flight.cancel(); dissolve.cancel()
+        target.style.removeProperty('visibility')
+      }
+    }
   },[knownPeek?.id,knownPeek?.fresh])
   function swipe(left:boolean) {
     if(picking)return
+    applyShift(0)
     if(miss)advance()
     else if(left)choose('again')
     else choose(turned?'hard':'known')
   }
-  usePad(pad,swipe,setShift,()=>!!drag.current)
+  usePad(pad,swipe,applyShift,()=>!!drag.current)
   function pointerEnd(event:PointerEvent<HTMLDivElement>){
     const start=drag.current
     if(!start || event.pointerId!==start.pointer)return
     drag.current=null
-    setShift(0)
+    applyShift(0)
     const dx=event.clientX-start.x
     const dy=event.clientY-start.y
     suppress.current=Math.abs(dx)>6||Math.abs(dy)>6
@@ -297,8 +336,8 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     // Upward movement only arms the choice. Lifting the finger commits it.
     if(dy<=-PICK_UP_THRESHOLD&&relative>0) pick(session.position,session.position+relative)
   }
-  const slide = shift ? shift < 0 ? 'left' : 'right' : ''
-  const hint = miss?'下一张':shift<0?turned?'记错了':'不记得':turned?'待强化':'确定记得'
+  const slide = dragSide ?? ''
+  const hint = miss?'下一张':dragHint==='left'?turned?'记错了':'不记得':turned?'待强化':'确定记得'
   const interval=(id:Rating)=>durationLabel(nextReview(previous,id,now.getTime()).minutes)
   const extraQueued = session.undo?.insertedAt
   const answerClick = () => { if(!miss)flip() }
@@ -341,7 +380,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
                 place={session.position+index+1} relearn={roundReviews.get(targetKey(preview.target))?.rating==='again'}/>
             </div>
           })}
-        </div>:<div className={'hand '+slide} ref={card} style={{'--drag':shift+'px','--tilt':shift*.068+'deg'} as CSSProperties}
+        </div>:<div className={'hand '+slide} ref={card}
           onPointerDown={e=>{
             suppress.current=false
             if(committing.current || !e.isPrimary || e.button!==0 || (e.target as Element).closest('button,a,summary,details'))return
@@ -352,10 +391,10 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
             if(!drag.current || e.pointerId!==drag.current.pointer)return
             const dx=e.clientX-drag.current.x
             const dy=e.clientY-drag.current.y
-            if(Math.abs(dy)>Math.abs(dx)*1.2 && Math.abs(dy)>12){drag.current=null;suppress.current=true;setShift(0);return}
-            setShift(resistedDrag(dx,108))
+            if(Math.abs(dy)>Math.abs(dx)*1.2 && Math.abs(dy)>12){drag.current=null;suppress.current=true;applyShift(0);return}
+            applyShift(resistedDrag(dx,108))
           }}
-          onPointerCancel={()=>{drag.current=null;suppress.current=true;setShift(0)}}
+          onPointerCancel={()=>{drag.current=null;suppress.current=true;applyShift(0)}}
           onPointerUp={pointerEnd}
           onClick={event=>{
             if((event.target as Element).closest('button,a,summary,details'))return
@@ -397,7 +436,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
               </>}
             </div>
           </div>
-          {Math.abs(shift)>14 && <div className="ink-stamp">{hint}</div>}
+          {dragHint && <div className="ink-stamp">{hint}</div>}
         </div>
         }
         {!turned&&!picking&&<Listen text={word} label="朗读词头" className="thumb-listen" notify={setAudioNotice} preload/>}

@@ -5,7 +5,7 @@ export const DRAG_DEAD_ZONE = 12
 export function resistedDrag(dx: number, limit: number) {
   const over = Math.max(0, Math.abs(dx) - DRAG_DEAD_ZONE)
   if (!over || limit <= 0) return 0
-  return Math.sign(dx) * limit * (1 - Math.exp(-.55 * over / limit))
+  return Math.sign(dx) * limit * (1 - Math.exp(-.65 * over / limit))
 }
 
 export function swipeCommit(dx: number, dy: number, width: number, elapsed: number) {

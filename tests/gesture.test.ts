@@ -4,7 +4,7 @@ import { DRAG_DEAD_ZONE, resistedDrag, swipeCommit } from '../src/gesture.ts'
 
 test('small uncertain dragging barely moves the card and needs a deliberate release', () => {
   assert.equal(resistedDrag(DRAG_DEAD_ZONE, 108), 0)
-  assert.ok(resistedDrag(30, 108) > 0 && resistedDrag(30, 108) < 10)
+  assert.ok(resistedDrag(30, 108) > 0 && resistedDrag(30, 108) < 12)
   assert.ok(resistedDrag(80, 108) < 80)
   assert.ok(resistedDrag(80, 108) > resistedDrag(30, 108))
   assert.ok(Math.abs(resistedDrag(400, 108)) < 108)
