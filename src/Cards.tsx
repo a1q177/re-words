@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, ChartSpline, Check, ChevronRight, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, X } from 'lucide-react'
 import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
 import { latestReviews, resolveItem, targetKey } from './model.ts'
 import type { Book, Entry, Rating, ReviewEvent, Session, StudyItem } from './model.ts'
-import { CurveDialog, useReviewClock } from './Curve.tsx'
+import { useReviewClock } from './Curve.tsx'
 import { Word } from './Word.tsx'
 import { durationLabel, nextReview, whenLabel } from './memory.ts'
 import { PadButton, usePad, type Pad } from './Touchpad.tsx'
@@ -105,7 +105,6 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const now = useReviewClock()
   const [revealed,setRevealed]=useState(false)
   const [phonics,setPhonics]=useState(false)
-  const [curve,setCurve]=useState(false)
   const [dragSide,setDragSide]=useState<'left'|'right'|null>(null)
   const [dragHint,setDragHint]=useState<'left'|'right'|null>(null)
   const [fullscreen,setFullscreen]=useState(false)
@@ -387,7 +386,6 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
         <HandToggle hand={hand} onChange={setHand}/>
       </div>
       <div className="table-options">
-        <button type="button" disabled={picking} onClick={()=>setCurve(true)} aria-label="记忆曲线" title="记忆曲线"><ChartSpline size={18}/><span>记忆曲线</span></button>
         {openBook&&<button disabled={picking} onClick={openBook} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
         <button type="button" disabled={!fullscreenSupported||picking} aria-label={fullscreen?'退出全屏':'进入全屏'} aria-pressed={fullscreen}
           title={!fullscreenSupported?'当前浏览器不支持网页全屏':fullscreen?'退出全屏':'全屏'} onClick={()=>{void toggleFullscreen()}}>
@@ -523,6 +521,5 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
         </div>
       </div>
     </div>
-    {curve&&<CurveDialog word={word} target={item.target} events={events} close={()=>setCurve(false)}/>}
   </div>
 }
