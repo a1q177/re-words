@@ -1,5 +1,6 @@
 import { RATINGS } from './model.ts'
 import type { Data } from './model.ts'
+import { DAY, MAX_INTERVAL_DAYS } from './memory.ts'
 
 type RecordValue = Record<string, unknown>
 const record = (value: unknown): value is RecordValue => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -56,7 +57,12 @@ function checkData(value: unknown): value is Data {
   if (!record(value) || !Array.isArray(value.books) || !value.books.every(checkBook) || !Array.isArray(value.events) ||
     !value.events.every((event) => record(event) && fields(event, ['id', 'sessionId']) && checkTarget(event.target) &&
       RATINGS.some((rating) => rating === event.rating) && timestamp(event.occurredAt) && timestamp(event.dueAt) &&
-      (event.ruleVersion === 1 || (event.ruleVersion === 2 && integer(event.difficulty) && event.difficulty >= 1 && event.difficulty <= 10)) && integer(event.streak)) ||
+      (event.ruleVersion === 1 ||
+        (event.ruleVersion === 2 && integer(event.difficulty) && event.difficulty >= 1 && event.difficulty <= 10) ||
+        (event.ruleVersion === 3 && typeof event.difficulty === 'number' && Number.isFinite(event.difficulty) &&
+          event.difficulty >= 1 && event.difficulty <= 10 && typeof event.stability === 'number' &&
+          Number.isFinite(event.stability) && event.stability > 0 && event.stability <= MAX_INTERVAL_DAYS * DAY)) &&
+      integer(event.streak)) ||
     !optional(value.revoked, strings) || !optional(value.sessionUpdatedAt, timestamp) ||
     !checkSession(value.session) || !record(value.settings) ||
     typeof value.settings.mask !== 'boolean' || typeof value.settings.mnemonics !== 'boolean' ||

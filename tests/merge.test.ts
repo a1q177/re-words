@@ -26,11 +26,32 @@ test('independent answers for the same card both count and produce the same revi
   const expected = nextReview(a.events[0], 'known', now + 600000)
   assert.equal(ab.data.events[1].dueAt, expected.dueAt)
   assert.equal(ab.data.events[1].difficulty, expected.difficulty)
+  assert.equal(ab.data.events[1].stability, expected.stability)
+  assert.equal(ab.data.events[1].ruleVersion, 3)
   assert.equal(ab.data.session?.id, b.session?.id)
   assert.equal(getReviewQueue(ab.data, 'all')[0].event.id, b.events[0].id)
   assert.deepEqual(mergeData(ab.data, a).data.events, ab.data.events)
   assert.equal(mergeData(b, ab.data).added, 1)
   assert.equal(mergeData(ab.data, ba.data).added, 0)
+})
+
+test('replaying a v3 history rebuilds stability, difficulty and deadlines after merging', () => {
+  const base = rated('hard'), first = base.events[0]
+  const at1 = Date.parse(first.dueAt)
+  const second = nextReview(first, 'known', at1)
+  const e2 = { ...first, id: 'second', rating: 'known' as const, occurredAt: new Date(at1).toISOString(),
+    dueAt: second.dueAt, difficulty: second.difficulty, streak: second.streak, stability: second.stability }
+  const at2 = Date.parse(second.dueAt)
+  const third = nextReview(e2, 'again', at2)
+  const e3 = { ...e2, id: 'third', rating: 'again' as const, occurredAt: new Date(at2).toISOString(),
+    dueAt: third.dueAt, difficulty: third.difficulty, streak: third.streak, stability: third.stability }
+  const full = { ...base, events: [first, e2, e3] }
+  const partial = { ...base, events: [first, e3] }
+  const merged = mergeData(full, partial).data
+  assert.deepEqual(merged.events, [first, e2, e3])
+  assert.deepEqual(mergeData(partial, full).data.events, [first, e2, e3])
+  assert.deepEqual(readBackup(writeBackup(merged)).events, [first, e2, e3])
+  assert.equal(merged.events[2].stability, third.stability)
 })
 
 test('same millisecond answers survive, older rule deadlines and per-device settings stay intact', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeInitialData, demoBook } from '../src/demo.ts'
-import { nextReview, retention, intervalOf, MINUTE, DAY } from '../src/memory.ts'
+import { nextReview, nextReviewV2, retention, intervalOf, memoryOf, MINUTE, DAY, RULE_VERSION } from '../src/memory.ts'
 import { readBackup, writeBackup } from '../src/backup.ts'
 import { rateCard, undoRating, emptyScope, startCards, continueAfterMiss, getReviewQueue } from '../src/model.ts'
 import type { Data, ReviewEvent } from '../src/model.ts'
@@ -46,41 +46,73 @@ test('one-card miss stays for reading, finishes, scheduled 10 minutes later',()=
  assert.equal(getReviewQueue(done,'due',new Date(now+9*MINUTE)).length,0)
  assert.equal(getReviewQueue(done,'due',new Date(now+10*MINUTE)).length,1)
 })
-test('curve declines, reaches 90% at the planned interval and differentiates recall histories',()=>{
+test('FSRS-6 curve reaches 90% at stability and differentiates recall histories',()=>{
  assert.equal(retention(0,10),1)
  assert.ok(Math.abs(retention(10,10)-.9)<1e-10)
  assert.ok(retention(1,10)>retention(15,10))
  const miss=entry('again'), hard=entry('hard'),known=entry('known')
  assert.equal(intervalOf(miss),10)
- assert.equal(intervalOf(hard),720)
- assert.equal(intervalOf(known),2*DAY)
+ assert.equal(intervalOf(hard),1860)
+ assert.equal(intervalOf(known),3600)
+ assert.equal(miss.ruleVersion,RULE_VERSION)
+ assert.ok(miss.stability! < hard.stability! && hard.stability! < known.stability!)
+ assert.ok(miss.difficulty! > hard.difficulty! && hard.difficulty! > known.difficulty!)
+ assert.deepEqual(memoryOf(known),{stability:known.stability,difficulty:known.difficulty})
  assert.equal(nextReview(miss,'known',now+2*MINUTE).dueAt,miss.dueAt)
- assert.equal(nextReview(miss,'known',now+10*MINUTE).minutes,360)
+ assert.equal(nextReview(miss,'known',now+10*MINUTE).minutes,345)
+ assert.equal(nextReview(miss,'hard',now+10*MINUTE).minutes,330)
  const due=Date.parse(known.dueAt)
- assert.ok(nextReview(known,'known',due).minutes>intervalOf(known))
- assert.ok(nextReview(known,'hard',due).minutes<intervalOf(known))
+ assert.equal(nextReview(known,'known',due).minutes,18000)
+ assert.ok(nextReview(known,'hard',due).minutes<nextReview(known,'known',due).minutes)
  assert.ok(nextReview({...known,difficulty:9},'known',due).minutes<nextReview(known,'known',due).minutes)
  assert.ok(nextReview(known,'known',due+MINUTE*DAY).minutes>nextReview(known,'known',due).minutes)
  assert.equal(nextReview(known,'again',due).minutes,10)
+})
+test('a lapse keeps residual stability and mature cards recover faster than a first miss',()=>{
+ const first=entry('known')
+ const rememberedAt=Date.parse(first.dueAt)
+ const remembered={...first,occurredAt:first.dueAt,...nextReview(first,'known',rememberedAt)}
+ const lapseAt=Date.parse(remembered.dueAt)
+ const lapse=nextReview(remembered,'again',lapseAt)
+ assert.equal(lapse.minutes,10)
+ assert.ok(lapse.stability! < remembered.stability! && lapse.stability! > entry('again').stability!)
+ const lapseEvent={...remembered,occurredAt:new Date(lapseAt).toISOString(),...lapse}
+ const recovered=nextReview(lapseEvent,'known',lapseAt+10*MINUTE)
+ assert.equal(recovered.minutes,2400)
+ assert.ok(recovered.minutes>nextReview(entry('again'),'known',now+10*MINUTE).minutes)
+ const twice=nextReview({...entry('again'),occurredAt:new Date(now+10*MINUTE).toISOString(),
+   ...nextReview(entry('again'),'again',now+10*MINUTE)},'known',now+20*MINUTE)
+ assert.equal(twice.minutes,120)
 })
 test('earlier backups keep old deadlines until the next rating',()=>{
  const orig=initial()
  const event=entry('known')
  event.ruleVersion=1
  delete event.difficulty
+ delete event.stability
  event.dueAt=new Date(now+3*DAY*MINUTE).toISOString()
  orig.events=[event]
  const restored=readBackup(writeBackup(orig))
  assert.deepEqual(restored,orig)
  const graded=rateCard(restored,restored.session!.id,0,'known',new Date(event.dueAt))
- assert.equal(graded.events[1].ruleVersion,2)
+ assert.equal(graded.events[1].ruleVersion,RULE_VERSION)
  assert.ok(intervalOf(graded.events[1])>3*DAY)
  assert.deepEqual(undoRating(graded).events,orig.events)
 })
+test('the v2 rule stays frozen for replaying old sync records',()=>{
+ assert.deepEqual(nextReviewV2(undefined,'again',now),{minutes:10,difficulty:7,streak:0,dueAt:new Date(now+10*MINUTE).toISOString()})
+ assert.deepEqual(nextReviewV2(undefined,'hard',now),{minutes:720,difficulty:6,streak:0,dueAt:new Date(now+720*MINUTE).toISOString()})
+ const known=nextReviewV2(undefined,'known',now)
+ assert.equal(known.minutes,2*DAY)
+ assert.equal(known.difficulty,4)
+ const event={...entry('known'),ruleVersion:2 as const,difficulty:known.difficulty,streak:known.streak,dueAt:known.dueAt}
+ delete event.stability
+ assert.equal(nextReviewV2(event,'known',now+2*DAY*MINUTE).minutes,7920)
+})
 test('highest forgetting risk is first even when another card has been overdue longer',()=>{
  const data=initial()
- const easy=entry('known',now-3*DAY*MINUTE)
- const recentMiss=entry('again',now-60*MINUTE)
+ const easy=entry('known',now-4*DAY*MINUTE)
+ const recentMiss=entry('again',now-12*60*MINUTE)
  recentMiss.target=data.session!.items[1].target
  data.events=[easy,recentMiss]
  const due=getReviewQueue(data,'due',new Date(now))

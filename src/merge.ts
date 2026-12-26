@@ -1,6 +1,6 @@
 import { compareReviews, targetKey, undoRating, wordKey } from './model.ts'
 import type { Book, Data, Entry, ReviewEvent } from './model.ts'
-import { nextReview } from './memory.ts'
+import { nextReview, nextReviewV2 } from './memory.ts'
 import { validateData } from './backup.ts'
 
 export type MergeResult = { data: Data; added: number; withdrawn: number; conflicts: number; newBooks: number }
@@ -41,8 +41,11 @@ function replay(local: ReviewEvent[], remote: ReviewEvent[], revoked: Set<string
   return history.map(event => {
     const key = targetKey(event.target)
     if (event.ruleVersion === 2) {
-      const { dueAt, difficulty, streak } = nextReview(latest.get(key), event.rating, Date.parse(event.occurredAt))
+      const { dueAt, difficulty, streak } = nextReviewV2(latest.get(key), event.rating, Date.parse(event.occurredAt))
       event = { ...event, dueAt, difficulty, streak }
+    } else if (event.ruleVersion === 3) {
+      const { dueAt, difficulty, streak, stability } = nextReview(latest.get(key), event.rating, Date.parse(event.occurredAt))
+      event = { ...event, dueAt, difficulty, streak, stability }
     }
     latest.set(key, event)
     return event
@@ -88,4 +91,3 @@ export function mergeData(local: Data, remote: Data): MergeResult {
   const withdrawn = local.events.filter(event => revoked.has(event.id)).length
   return { data, added: events.length - local.events.length + withdrawn, withdrawn, conflicts, newBooks: books.length - local.books.length }
 }
-

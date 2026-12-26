@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { BookOpenText, CheckCircle2, Undo2, WalletCards } from 'lucide-react'
 import { Cards } from './Cards.tsx'
 import { Swipe, type PadMode } from './swipe.ts'
@@ -6,7 +6,9 @@ import { Reader } from './Reader.tsx'
 import { ratingLabels, resolveItem, startCards, startReading, targetKey } from './model.ts'
 import type { Book, Data, Entry, Rating, Session } from './model.ts'
 import { bookUrl } from './Dashboard.tsx'
-import { Empty } from './ui.tsx'
+import { option, remember } from './preferences.ts'
+import { Empty, type Handedness } from './ui.tsx'
+import type { KnownPeekInfo } from './KnownPeek.tsx'
 
 type Edit = (bookId: string, entry: Entry) => void
 
@@ -17,6 +19,10 @@ export function Study({ data, start, move, rate, undo, edit, setMask, toggleExtr
   toggleExtra: (sessionId: string, senseId: string) => void;
 }) {
   const [gesture] = useState(() => new Swipe())
+  const [hand, setHandState] = useState<Handedness>(() => option('hand', ['left', 'right'] as const, 'right'))
+  const changeHand = (value: Handedness) => { setHandState(value); remember('hand', value) }
+  const [knownPeek, setKnownPeek] = useState<KnownPeekInfo | null>(null)
+  const peekId = useRef(0)
   const pad = { gesture, mode: data.settings.touchpad ?? 'natural', change: setPad }
   const session = data.session
   if (!session) return <div className="panel"><Empty icon={<BookOpenText size={24}/>} title="还没有学习任务" text="先在词书中选一个章节或字母范围。"
@@ -34,14 +40,21 @@ export function Study({ data, start, move, rate, undo, edit, setMask, toggleExtr
   const back = sessionBook ? bookUrl(sessionBook) : '#/review'
   if (session.mode === 'book' && item && book) {
     return <Reader key={session.id} data={data} book={book} session={session} pad={pad} jump={jump}
-      edit={edit} setMask={setMask} toggleExtra={id=>toggleExtra(session.id,id)} annotate={annotate} openCards={openCards}/>
+      edit={edit} setMask={setMask} toggleExtra={id=>toggleExtra(session.id,id)} annotate={annotate} openCards={openCards}
+      hand={hand} setHand={changeHand}/>
   }
   const showing = Math.min(session.items.length, session.position + 1)
   const progress = session.items.length ? Math.min(100, session.position / session.items.length * 100) : 0
   if (session.mode === 'cards' && item && book && resolveItem(book, item).entries.length) {
+    const visiblePeek = knownPeek?.sessionId === session.id ? knownPeek : null
     return <Cards key={session.id + '-' + session.position} book={book} item={item} session={session} events={data.events} pad={pad}
-      showMnemonic={data.settings.mnemonics} openBook={openBook}
-      rate={(rating,show) => rate(session.id, session.position, rating,show)} undo={undo} edit={edit}/>
+      showMnemonic={data.settings.mnemonics} openBook={openBook} hand={hand} setHand={changeHand}
+      knownPeek={visiblePeek}
+      onKnown={(word,meaning)=>setKnownPeek({id:++peekId.current,sessionId:session.id,word,meaning,fresh:true})}
+      onKnownDealt={()=>setKnownPeek(current=>current?{...current,fresh:false}:current)}
+      onReclaimKnown={()=>{setKnownPeek(null);undo()}}
+      rate={(rating,show) => { if(rating!=='known')setKnownPeek(null); rate(session.id, session.position, rating,show) }}
+      undo={()=>{setKnownPeek(null);undo()}} edit={edit}/>
   }
   return <div className="study-shell">
     <div className="study-top"><div><p className="context-label"><a href={back}>{session.scope ? '词书详情' : '复习'}</a> / {session.mode === 'book' ? '书本学习' : '记忆卡片'}</p>
@@ -74,4 +87,3 @@ function Finish({ data, session, back, openCards, undo }: { data: Data; session:
         : <a className="button primary" href="#/review">查看复习</a>}</div>
   </section>
 }
-

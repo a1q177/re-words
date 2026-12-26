@@ -21,6 +21,7 @@ import './style.css'
 import './deck.css'
 import './sync.css'
 import './edition.css'
+import './cards-ux.css'
 
 const navigation = [
   { key: '/', label: '学习主页', mobile: '主页', icon: House },
@@ -248,7 +249,7 @@ function App() {
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
         {content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}
       </main>
-      <footer className="content-footer"><span>词页 v0.6</span><a href="#/settings">备份与同步</a></footer>
+      <footer className="content-footer"><span>词页 v0.7</span><a href="#/settings">备份与同步</a></footer>
     </div>
     <nav aria-label="移动端导航" className="mobile-nav">{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>

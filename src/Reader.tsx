@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, TouchEvent } from 'react'
 import { ArrowLeft, Bookmark, BookOpen, ChartSpline, Check, ChevronLeft, ChevronRight, Eye, EyeOff,
-  List, NotebookPen, Pencil, Rows3, Settings2, WalletCards } from 'lucide-react'
+  Layers, List, NotebookPen, Pencil, Rows3, Settings2, WalletCards } from 'lucide-react'
+import { BrowseCards } from './BrowseCards.tsx'
 import { CurveDialog } from './Curve.tsx'
 import { resolveItem, wordKey } from './model.ts'
 import type { Book, Data, Entry, Session, StudyItem } from './model.ts'
 import { option, remember } from './preferences.ts'
+import { prefetchPronunciations } from './audioCache.ts'
 import { PadButton, usePad } from './Touchpad.tsx'
 import type { Pad } from './Touchpad.tsx'
-import { chapterLabel, Dialog, Listen, SenseContent } from './ui.tsx'
+import { chapterLabel, Dialog, embeddedSpeech, Listen, SenseContent, type Handedness } from './ui.tsx'
 import { Word } from './Word.tsx'
 
-const layouts = ['精读', '词书', '速览'] as const
+const layouts = ['精读', '词书', '速览', '卡片'] as const
 const themes = ['米白', '纯白', '浅绿'] as const
 const sizes = ['小', '中', '大', '特大'] as const
 const masks = ['全显示', '遮中文', '遮英文'] as const
@@ -23,12 +25,13 @@ const blank: Mark = { star: false, color: '', note: '', changed: '' }
 
 type Props = {
   data: Data; book: Book; session: Session; pad: Pad
+  hand: Handedness; setHand: (hand: Handedness) => void
   jump: (index: number) => void; setMask: (hidden: boolean) => void
   toggleExtra: (id: string) => void; edit: (bookId: string, entry: Entry) => void
   annotate: (entry: Entry, mark: Mark) => void; openCards?: () => void
 }
 
-export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, edit, annotate, openCards }: Props) {
+export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, edit, annotate, openCards, hand, setHand }: Props) {
   const [layout, setLayout] = useState(() => option('layout', layouts, '精读'))
   const [paper, setPaper] = useState(() => option('paper', themes, '米白'))
   const [size, setSize] = useState(() => option('size', sizes, '中'))
@@ -42,7 +45,8 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
   const finger = useRef<{ x: number; y: number } | null>(null)
   const { position, items } = session
   const focus = layout === '精读'
-  const perPage = focus ? 1 : layout === '词书' ? 5 : 10
+  const single = focus || layout === '卡片'
+  const perPage = single ? 1 : layout === '词书' ? 5 : 10
   const first = Math.floor(position / perPage) * perPage
   const end = Math.min(first + perPage, items.length)
   const current = items.slice(first, end)
@@ -66,6 +70,11 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
     return () => window.removeEventListener('keydown', onKey)
   })
   useEffect(() => { setReveal(new Set()) }, [position, layout, mask])
+  useEffect(() => {
+    if (embeddedSpeech() || navigator.onLine === false) return
+    const ahead = items.slice(first, end).concat(items.slice(end, end + 3)).map(item => resolveItem(book, item).word)
+    prefetchPronunciations(ahead)
+  }, [book, items, first, end])
   function changeLayout(value: Layout) {
     setLayout(value)
     remember('layout', value)
@@ -96,7 +105,7 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
   }
   const currentWord = curve && resolveItem(book, curve).word
   const paperClass = ['warm','white','sage'][themes.indexOf(paper)]
-  const posLabel = focus ? String(position+1) : (first+1)+'–'+end
+  const posLabel = single ? String(position+1) : (first+1)+'–'+end
   return <div className={'study-shell reader '+paperClass+' layout-'+layouts.indexOf(layout)}
     style={{ '--read-size': [15,17,20,23][sizes.indexOf(size)]+'px' } as CSSProperties}>
     <header className="reader-head">
@@ -104,20 +113,21 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
         <a href="#/" className="exit-reader" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出学习</a>
         <h1>{book.title}</h1>
         <button className="reader-switch" onClick={()=>setSettings(true)} title="阅读设置" aria-label="阅读设置"><Settings2 size={18}/><span>阅读设置</span></button>
-        {openCards && <button className="reader-switch go-deck" onClick={openCards} aria-label="切换卡片"><WalletCards size={18}/>切换卡片</button>}
+        {openCards && <button className="reader-switch go-deck" onClick={openCards} aria-label="自测卡片"><WalletCards size={18}/>自测卡片</button>}
       </div>
       <div className="reader-tools">
         <div className="reader-tabs" role="group" aria-label="阅读方式">{layouts.map((name,i)=>{
-          const Icon=[BookOpen,Rows3,List][i]
+          const Icon=[BookOpen,Rows3,List,Layers][i]
           return <button key={name} aria-pressed={layout===name} onClick={()=>changeLayout(name)}><Icon size={16}/>{name}</button>
         })}</div>
-        <div className="reader-tabs masks" role="group" aria-label="遮挡方式">{masks.map((m,i)=>
-          <button key={m} aria-pressed={m===mask} onClick={()=>changeMask(m)}>{i===0?<Eye size={15}/>:<EyeOff size={15}/>}{m}</button>)}</div>
+        {layout !== '卡片' && <div className="reader-tabs masks" role="group" aria-label="遮挡方式">{masks.map((m,i)=>
+          <button key={m} aria-pressed={m===mask} onClick={()=>changeMask(m)}>{i===0?<Eye size={15}/>:<EyeOff size={15}/>}{m}</button>)}</div>}
       </div>
       <div className="read-progress" role="progressbar" aria-label="阅读位置" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={position+1}>
         <i style={{ width: (position+1)/items.length*100+'%' }}/>
       </div>
     </header>
+    {layout === '卡片' ? <BrowseCards data={data} book={book} session={session} jump={jump} edit={edit} hand={hand} setHand={setHand}/> :
     <section className="reading-paper" aria-label={layout+'模式'} onTouchStart={touchStart} onTouchEnd={touchEnd} onTouchCancel={()=>{finger.current=null}}>
       <div className="folio"><span>{session.scope?.unit || '全部章节'}{session.scope?.letter && ' · '+session.scope.letter}</span>
         <i/><span>{posLabel} / {items.length}</span></div>
@@ -182,11 +192,11 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
             </section>)}</details>}
         </article>
       })}
-    </section>
+    </section>}
     <div className="read-bottom">
-      <button className="page-turn" disabled={!first} onClick={previous}><ChevronLeft size={17}/>{focus?'上一词':'上一页'}</button>
+      <button className="page-turn" disabled={!first} onClick={previous}><ChevronLeft size={17}/>{single?'上一词':'上一页'}</button>
       <button className="reader-page" onClick={()=>setPlace(true)} aria-label="跳转到指定词条">{posLabel} / {items.length}</button>
-      <button className="page-turn forward" onClick={next}>{end===items.length?'完成阅读':focus?'下一词':'下一页'}<ChevronRight size={17}/></button>
+      <button className="page-turn forward" onClick={next}>{end===items.length?'完成阅读':single?'下一词':'下一页'}<ChevronRight size={17}/></button>
     </div>
     <div className="desktop-shortcuts"><kbd>←</kbd><kbd>→</kbd> 翻页 <PadButton pad={pad}/></div>
     {curve && currentWord && <CurveDialog word={currentWord} target={curve.target} events={data.events} close={()=>setCurve(undefined)}/>}
@@ -197,7 +207,7 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
         <h3>文字大小</h3><div className="reader-tabs">{sizes.map(v=><button key={v} aria-pressed={v===size}
           onClick={()=>{setSize(v);remember('size',v)}}>{v}</button>)}</div>
         <p className={'reader-preview '+paperClass} style={{fontSize:[15,17,20,23][sizes.indexOf(size)]}}>retain　记住，保留<br/>Reading helps us retain new words.</p>
-        <p>左右滑动或按方向键翻页。退出后，在主页点「继续学习」回到当前词条。</p>
+        <p>「卡片」布局可直接左右滑动完整词卡，其余布局左右滑动或按方向键翻页。退出后，在主页点「继续学习」回到当前词条。</p>
       </div><div className="dialog-actions"><button className="button primary" onClick={()=>setSettings(false)}>完成</button></div>
     </Dialog>}
     {place && <Dialog title="跳转到指定词条" onClose={()=>setPlace(false)}>

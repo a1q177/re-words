@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, ChartSpline, Check, ChevronRight, FlipHorizontal2, Pencil, RotateCcw, Undo2, X } from 'lucide-react'
-import { chapterLabel, Listen } from './ui.tsx'
+import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
 import { latestReviews, resolveItem, targetKey } from './model.ts'
 import type { Book, Entry, Rating, ReviewEvent, Session, StudyItem } from './model.ts'
 import { CurveDialog, useReviewClock } from './Curve.tsx'
 import { Word } from './Word.tsx'
 import { durationLabel, nextReview, whenLabel } from './memory.ts'
 import { PadButton, usePad, type Pad } from './Touchpad.tsx'
+import { resistedDrag, swipeCommit } from './gesture.ts'
+import { KnownPeek, type KnownPeekInfo } from './KnownPeek.tsx'
+import { prefetchPronunciations } from './audioCache.ts'
 
 export function Landscape() {
   return <svg className="print-scene" viewBox="0 0 180 94" aria-hidden="true">
@@ -59,21 +62,29 @@ function fly(el: HTMLElement | null, rating: Rating) {
 
 type Props = {
   pad: Pad
+  hand: Handedness; setHand: (hand: Handedness) => void
   book: Book; item: StudyItem; session: Session; events: ReviewEvent[]; showMnemonic: boolean
   rate: (rating: Rating | 'continue', stay?: boolean) => void; undo: () => void
   edit: (bookId: string, entry: Entry) => void; openBook?: () => void
+  knownPeek?: KnownPeekInfo | null
+  onKnown?: (word: string, meaning: string) => void
+  onKnownDealt?: () => void
+  onReclaimKnown?: () => void
 }
 
-export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,pad}: Props) {
+export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,onReclaimKnown}: Props) {
   const {entries,word,sense}=resolveItem(book,item)
   const now = useReviewClock()
   const [revealed,setRevealed]=useState(false)
   const [phonics,setPhonics]=useState(false)
   const [curve,setCurve]=useState(false)
   const [shift,setShift]=useState(0)
+  const [audioNotice,setAudioNotice]=useState('')
   const card = useRef<HTMLDivElement>(null)
-  const drag = useRef<{x:number;y:number;pointer:number}|null>(null)
+  const drag = useRef<{x:number;y:number;pointer:number;startedAt:number}|null>(null)
   const suppress = useRef(false)
+  const committing = useRef(false)
+  const knownTimer = useRef(0)
   const miss=!!session.viewingMiss
   const turned=miss||revealed
   const previous=latestReviews(events).get(targetKey(item.target))
@@ -81,17 +92,29 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   for(const review of latestReviews(events.filter(e=>e.sessionId===session.id)).values()) totals[review.rating]++
   const prompt=sense?.examples.find(ex=>ex.en.trim())
   const answers=sense?[sense]:entries.flatMap(entry=>entry.senses.filter(s=>s.origin==='book'||session.includeSupplements))
+  const multiple=answers.length>1
+  const meaning=answers.map(a=>a.zh||a.en).filter(Boolean).join('；')||'—'
   const isLast=session.position===session.items.length-1
   const header = [...new Set(entries.map(e=>chapterLabel(e.chapter)))].join(' / ')
   const place = String(session.position+1).padStart(3,'0')
   const progress=(session.position+(miss?1:0))/session.items.length
   function flip(){
+    if(committing.current)return
     if (!miss) setRevealed(value=>!value)
   }
   function choose(choice: Rating){
-    if(miss) return
+    if(miss||committing.current) return
     if(choice==='hard' && !turned){flip();return}
     if(choice==='again' && !turned){rate('again',true);return}
+    if(choice==='known' && onKnown){
+      committing.current=true
+      const begin=()=>onKnown(word,meaning)
+      if(!turned && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        setRevealed(true)
+        knownTimer.current=window.setTimeout(begin,450)
+      } else begin()
+      return
+    }
     fly(card.current,choice)
     rate(choice)
   }
@@ -99,6 +122,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     if(miss){fly(card.current,'again');rate('continue')}
   }
   function goBack(){
+    if(committing.current)return
     document.querySelector('.flying-slip')?.remove()
     if(miss) setRevealed(false)
     undo()
@@ -124,6 +148,37 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     window.addEventListener('keydown',key)
     return ()=>window.removeEventListener('keydown',key)
   })
+  useEffect(()=>{
+    if(!audioNotice)return
+    const timer=window.setTimeout(()=>setAudioNotice(''),4500)
+    return ()=>window.clearTimeout(timer)
+  },[audioNotice])
+  useEffect(()=>()=>window.clearTimeout(knownTimer.current),[])
+  useEffect(()=>{
+    if(embeddedSpeech()||navigator.onLine===false)return
+    const ahead=[session.position,session.position+1,session.position+2,session.position+3]
+      .map(index=>session.items[index]).filter(Boolean).map(next=>resolveItem(book,next).word)
+    prefetchPronunciations(ahead)
+  },[book,session.id,session.position,session.items])
+  useEffect(()=>{
+    if(!knownPeek?.fresh)return
+    const finish=()=>{ onKnownDealt?.(); rate('known') }
+    const hand=card.current
+    const target=document.querySelector<HTMLElement>('.known-peek')
+    if(!hand||!target||!hand.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
+    const from=hand.getBoundingClientRect(),to=target.getBoundingClientRect()
+    if(from.width<1||from.height<1||to.width<1||to.height<1){finish();return}
+    const dx=to.left+to.width/2-(from.left+from.width/2),dy=to.top+to.height/2-(from.top+from.height/2)
+    const sx=to.width/from.width,sy=to.height/from.height
+    let done=false
+    const animation=hand.animate([
+      {transform:'translate(0px, 0px) scale(1, 1) rotate(0deg)',offset:0},
+      {transform:`translate(${dx*.58}px, ${dy*.16}px) scale(${sx+(1-sx)*.52}, ${sy+(1-sy)*.52}) rotate(5deg)`,offset:.55},
+      {transform:`translate(${dx}px, ${dy}px) scale(${sx}, ${sy}) rotate(0deg)`,offset:1},
+    ],{duration:560,easing:'cubic-bezier(.22,.72,.2,1)',fill:'forwards'})
+    animation.onfinish=()=>{done=true;finish()}
+    return ()=>{if(!done){animation.onfinish=null;animation.cancel()}}
+  },[knownPeek?.id,knownPeek?.fresh])
   function swipe(left:boolean) {
     if(miss)advance()
     else if(left)choose('again')
@@ -137,8 +192,8 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     setShift(0)
     const dx=event.clientX-start.x
     const dy=event.clientY-start.y
-    suppress.current=Math.abs(dx)>10||Math.abs(dy)>10
-    if(Math.abs(dx)<Math.min(70,event.currentTarget.clientWidth*.19) || Math.abs(dx)<Math.abs(dy)*1.25)return
+    suppress.current=Math.abs(dx)>6||Math.abs(dy)>6
+    if(!swipeCommit(dx,dy,event.currentTarget.clientWidth,performance.now()-start.startedAt))return
     swipe(dx<0)
   }
   const slide = shift ? shift < 0 ? 'left' : 'right' : ''
@@ -146,7 +201,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const interval=(id:Rating)=>durationLabel(nextReview(previous,id,now.getTime()).minutes)
   const extraQueued = session.undo?.insertedAt
   const answerClick = () => { if(!miss)flip() }
-  return <div className="table-view">
+  return <div className={'table-view hand-'+hand+(knownPeek?' has-peek':'')}>
     <div className="table-top">
       <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
         <div><h1>{session.title}</h1><span>{prompt?'例句提示':'只看单词'} · {header}</span></div>
@@ -155,6 +210,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
         <div role="progressbar" aria-label="本轮进度" aria-valuemin={0} aria-valuemax={session.items.length} aria-valuenow={session.position+(miss?1:0)}>
           <i style={{width:progress*100+'%'}}/></div>
         <span>{session.position+1} / {session.items.length}</span>
+        <HandToggle hand={hand} onChange={setHand}/>
       </div>
       <div className="table-options">
         <button type="button" onClick={()=>setCurve(true)} aria-label="记忆曲线" title="记忆曲线"><ChartSpline size={18}/><span>记忆曲线</span></button>
@@ -166,13 +222,14 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
       <div className="piles" aria-label="本轮分堆">
         {options.map(({id,name,icon:Icon})=><span key={id} className={'pile pile-'+id}><i><Icon size={12} strokeWidth={2.5}/></i>{name}<b>{totals[id]}</b></span>)}
       </div>
+      {knownPeek&&<KnownPeek peek={knownPeek} onUndo={()=>onReclaimKnown?.()}/>}
       <div className="stack">
         <div className="sleeve saffron" aria-hidden="true"/><div className="sleeve pine" aria-hidden="true"/>
         <div className={'hand '+slide} ref={card} style={{'--drag':shift+'px','--tilt':shift*.068+'deg'} as CSSProperties}
           onPointerDown={e=>{
             suppress.current=false
-            if(!e.isPrimary || e.button!==0 || (e.target as Element).closest('button,a,summary,details'))return
-            drag.current={x:e.clientX,y:e.clientY,pointer:e.pointerId}
+            if(committing.current || !e.isPrimary || e.button!==0 || (e.target as Element).closest('button,a,summary,details'))return
+            drag.current={x:e.clientX,y:e.clientY,pointer:e.pointerId,startedAt:performance.now()}
             e.currentTarget.setPointerCapture(e.pointerId)
           }}
           onPointerMove={e=>{
@@ -180,7 +237,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
             const dx=e.clientX-drag.current.x
             const dy=e.clientY-drag.current.y
             if(Math.abs(dx)<Math.abs(dy) && Math.abs(dy)>12){drag.current=null;suppress.current=true;setShift(0);return}
-            if(Math.abs(dx)>6)setShift(Math.max(-108,Math.min(108,dx*.68)))
+            setShift(resistedDrag(dx,108))
           }}
           onPointerCancel={()=>{drag.current=null;suppress.current=true;setShift(0)}}
           onPointerUp={pointerEnd}
@@ -191,11 +248,12 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
           }}>
           <div className={'turner'+(turned?' turned':'')}>
             <div className="flashcard question" inert={turned}>
-              <div className="stamp-row"><span>№ {place}</span><i>✦</i><Listen text={word} label="朗读词头"/></div>
+              <div className="stamp-row"><span>№ {place}</span><i>✦</i></div>
               <div className="paper-center">
                 <Landscape/>
                 <Word className="face-word" text={word} min={21}/>
-                {prompt&&<div className="prompt-line"><p lang="en">{prompt.en}</p><Listen text={prompt.en} label="朗读例句"/></div>}
+                {multiple&&<span className="sense-count">共 {answers.length} 个义项</span>}
+                {prompt&&<div className="prompt-line"><p lang="en">{prompt.en}</p><Listen text={prompt.en} label="朗读例句" notify={setAudioNotice}/></div>}
               </div>
               <button className="flip-mark" onClick={flip}><FlipHorizontal2 size={16}/>点按翻面</button>
             </div>
@@ -205,12 +263,13 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
                   <button className="icon-button" aria-label="校对词条" title="校对词条" onClick={()=>edit(book.id,entries[0])}><Pencil size={17}/></button>
                 </div>
                 <div className="answer-center">
-                  <div className="word-speech"><Word className="face-word" text={word}/><Listen text={word} label="朗读词头"/></div>
-                  {answers.map(a=><div key={a.id} className="card-answer">
+                  <div className="word-speech"><Word className="face-word" text={word}/><Listen text={word} label="朗读词头" notify={setAudioNotice} preload/></div>
+                  {answers.map((a,index)=><div key={a.id} className={'card-answer'+(multiple?' multiple':'')}>
+                    {multiple&&<div className="card-sense-head"><b className="card-sense-number">{index+1}</b>{a.origin==='supplement'&&<span className="card-sense-origin">补充</span>}</div>}
                     {a.ipa&&<span className="ipa">/{a.ipa}/</span>}
                     <strong>{a.pos&&<em>{a.pos} </em>}{a.zh||a.en||'释义待补充'}</strong>
                     {a.examples.slice(0,1).map(ex=><div className="ex-lines" key={ex.en}><div><p lang="en">{ex.en}</p>
-                      <Listen text={ex.en} label="朗读例句"/></div>{ex.zh&&<p>{ex.zh}</p>}</div>)}
+                      <Listen text={ex.en} label="朗读例句" notify={setAudioNotice}/></div>{ex.zh&&<p>{ex.zh}</p>}</div>)}
                     {showMnemonic && a.mnemonic && <p className="ink-note">助记 · {a.mnemonic}</p>}
                     {showMnemonic && phonics && a.soundHint && <p className="ink-note">近音 · {a.soundHint}（仅供联想）</p>}
                   </div>)}
@@ -224,6 +283,8 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
           </div>
           {Math.abs(shift)>22 && <div className="ink-stamp">{hint}</div>}
         </div>
+        {!turned&&<Listen text={word} label="朗读词头" className="thumb-listen" notify={setAudioNotice} preload/>}
+        {audioNotice&&<div className="audio-notice" role="status">{audioNotice}</div>}
       </div>
       <div className="commands">
         {miss?<div className="miss-note">

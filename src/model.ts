@@ -1,4 +1,4 @@
-import { estimatedRecall, nextReview } from './memory.ts'
+import { estimatedRecall, nextReview, RULE_VERSION } from './memory.ts'
 import type { PadMode } from './swipe.ts'
 
 export const RATINGS = ['known', 'hard', 'again'] as const
@@ -53,8 +53,10 @@ export type ReviewEvent = {
   occurredAt: string
   dueAt: string
   streak: number
-  ruleVersion: 1 | 2
+  ruleVersion: 1 | 2 | 3
   difficulty?: number
+  /** v3 memory state: minutes until recall is estimated at 90%. */
+  stability?: number
 }
 export type Settings = { mask: boolean; mnemonics: boolean; packRevision?: number; touchpad?: PadMode }
 export type Data = {
@@ -217,10 +219,10 @@ export function rateCard(data: Data, sessionId: string, position: number, rating
   if (!item || session.viewingMiss) return data
   const key = targetKey(item.target)
   const previous = latestReviews(data.events).get(key)
-  const { dueAt, difficulty, streak } = nextReview(previous, rating, now.getTime())
+  const { dueAt, difficulty, streak, stability } = nextReview(previous, rating, now.getTime())
   const event: ReviewEvent = {
     id: makeId(), sessionId, target: item.target, rating, occurredAt: now.toISOString(),
-    dueAt, difficulty, streak, ruleVersion: 2,
+    dueAt, difficulty, streak, stability, ruleVersion: RULE_VERSION,
   }
   const alreadyReturned = data.events.some((entry) => entry.sessionId === sessionId && entry.rating === 'again' && targetKey(entry.target) === key)
   const insert = rating === 'again' && !alreadyReturned && position + 1 < session.items.length

@@ -1,0 +1,146 @@
+/* Mobile card ergonomics, handedness and the full-content browse deck. */
+@keyframes listen-spin { to { transform: rotate(360deg); } }
+.listen-loading { animation: listen-spin .8s linear infinite; }
+.listen .icon-button[aria-busy="true"] { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .listen-loading { animation-duration: 1.8s; } }
+
+/* Shared hand switch (review deck progress row on phones, browse deck toolbar). */
+.hand-toggle, .table-view .hand-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 30px; padding: 4px 9px; border: 1px solid #ffffff3d; border-radius: 999px;
+  background: #ffffff12; color: #edf8f1; font-size: .76rem; font-weight: 620; line-height: 1.2;
+  white-space: nowrap; transition: background .15s ease;
+}
+.hand-toggle:hover, .table-view .hand-toggle:hover { background: #ffffff24; }
+
+/* The primary pronunciation button sits in the thumb zone on the chosen side. */
+.thumb-listen { display: inline-flex; position: absolute; z-index: 6; bottom: -9px; }
+.hand-right .thumb-listen { right: 12px; }
+.hand-left .thumb-listen { left: 12px; }
+.thumb-listen .icon-button {
+  width: 46px; height: 46px; border-radius: 50%; display: inline-grid; place-items: center;
+  color: #175c4b; background: #e8f3e9; border: 1px solid #ffffffd9;
+  box-shadow: 0 3px 0 #b9c6b0, 0 6px 13px #041e1852;
+  transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
+}
+.thumb-listen .icon-button:hover { background: #f4faf3; color: #0f4d3e; }
+.thumb-listen .icon-button:active { transform: translateY(2px); box-shadow: 0 1px 0 #b9c6b0, 0 3px 9px #041e1852; }
+
+.audio-notice {
+  position: absolute; z-index: 9; left: 50%; bottom: 64px; transform: translateX(-50%);
+  width: max-content; max-width: min(80%, 310px); padding: 8px 12px; border-radius: 11px;
+  background: #3b2816f2; color: #fff0d6; font-size: .77rem; line-height: 1.5; text-align: center;
+  box-shadow: 0 6px 18px #001e1852; pointer-events: none;
+}
+
+/* Left-handed mode mirrors inline sentence audio to the thumb side. */
+.hand-left .ex-lines > div, .hand-left .prompt-line, .hand-left .word-speech { flex-direction: row-reverse; }
+
+/* Distinct, numbered meanings on multi-sense cards. */
+.sense-count {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+  background: #eaf2e7; color: #3b6a58; font-size: .76rem; line-height: 1.45; letter-spacing: .02em;
+}
+.card-sense-head { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 23px; }
+.card-sense-number {
+  display: inline-grid; place-items: center; width: 23px; height: 23px; border-radius: 50%;
+  background: #dcefe3; color: #155946; font: 700 .78rem/1 "Segoe UI", sans-serif; font-variant-numeric: tabular-nums;
+}
+.card-sense-origin {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px;
+  background: #f4ead0; color: #7b5c24; font-size: .68rem; font-weight: 600; line-height: 1.5;
+}
+.card-sense-origin.warn { background: #fce8c9; color: #a35c12; }
+.card-answer.multiple { gap: 7px; }
+
+/* Full-content reading cards. They reuse the review deck's paper, sleeves and type. */
+.reader.layout-3 { max-width: 860px; }
+.reader.layout-3 .reader-tools .reader-tabs { flex: 1; }
+.table-view.browse-stage {
+  --card-w: 440px; --card-h: clamp(460px, 64dvh, 650px);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  width: 100%; max-width: 780px; min-height: 0; margin: 0 auto; padding: 12px 12px 18px;
+  border-radius: 22px; box-shadow: 0 18px 36px -22px #051f1b88;
+}
+.browse-bar {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 3px 6px 0; color: #eaf5ee; font-size: .79rem;
+}
+.browse-title { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; min-width: 0; }
+.browse-title strong { color: #fbe7ba; font-weight: 650; letter-spacing: .04em; }
+.browse-title small { color: #a8c9bd; font-size: .72rem; }
+.browse-bar .hand-toggle { flex: none; }
+.browse-stack { width: min(var(--card-w), 100% - 30px); margin: 14px 0 18px; }
+.browse-hand { touch-action: pan-y; cursor: grab; }
+.browse-hand.drag { transition: none !important; cursor: grabbing; }
+.browse-hand.entering { transition: none !important; }
+.browse-card {
+  height: var(--card-h); min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px 24px 22px; text-align: center; cursor: inherit; scrollbar-width: thin; scrollbar-color: #c5bda7 transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.browse-card .browse-answer { flex: 1 0 auto; align-items: stretch; justify-content: flex-start; gap: 15px; padding: 8px 0 12px; }
+.browse-card .word-speech { justify-content: center; }
+.browse-sense { gap: 7px; }
+.browse-sense .ex-lines + .ex-lines { margin-top: 6px; }
+.browse-sense .ex-lines cite { display: block; margin-top: 2px; font-size: .72rem; font-style: normal; color: #7a836f; }
+.browse-sense .ink-note { margin-top: 1px; }
+.browse-note {
+  margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #f8ecd0; color: #6e5321;
+  font-size: .82rem; line-height: 1.55; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.browse-watermark { display: flex; justify-content: center; margin-top: 10px; opacity: .48; }
+.browse-watermark .print-scene { width: 82px; }
+
+/* A "确定记得" answer parks in the upper-right corner as a small undo card. */
+.table-view .felt { position: relative; }
+.felt .known-peek {
+  position: absolute; z-index: 14; top: 8px; right: clamp(12px, 3.4vw, 44px);
+  display: grid; gap: 2px; justify-items: start; text-align: left;
+  width: max-content; max-width: min(42vw, 190px); min-width: 104px;
+  padding: 9px 13px 10px; border: 1px solid #fbf5e3; border-radius: 12px;
+  color: #174537; background: linear-gradient(140deg, #fffef8, #f7f0d9);
+  box-shadow: 0 3px 0 #d4c9aa, 0 5px 0 #efe3c8, 0 12px 22px #001e1852;
+  cursor: pointer; transform-origin: 50% 50%; transition: transform .15s ease, filter .15s ease;
+}
+.felt .known-peek:hover { transform: translateY(-1px); filter: brightness(1.03); }
+.felt .known-peek:active { transform: translateY(1px); }
+.felt .known-peek small {
+  max-width: 100%; color: #536e61; font: 500 .78rem/1.2 Georgia, "Times New Roman", serif;
+  letter-spacing: .01em; overflow-wrap: anywhere;
+}
+.felt .known-peek strong {
+  max-width: 100%; color: #173f35; font-size: 1.08rem; line-height: 1.3; font-weight: 720;
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* Phones: taller card, anchored lower in the free space, audio moved to the thumb side. */
+@media (max-width: 700px) {
+  .felt {
+    --air: clamp(23px, 3.6dvh, 36px);
+    --card-h: clamp(334px, 54dvh, 512px);
+    justify-content: flex-start;
+    padding: 14px 13px max(15px, env(safe-area-inset-bottom));
+  }
+  .felt > .piles { margin-top: auto; }
+  .table-view.has-peek .piles { transform: translateX(-30px); transition: transform .22s ease; }
+  .felt .known-peek { top: 4px; right: 10px; max-width: min(45vw, 168px); padding: 8px 11px 9px; border-radius: 11px; }
+  .felt .known-peek strong { font-size: 1.04rem; }
+  .table-view:not(.browse-stage) .flashcard.question { padding-bottom: 32px; }
+  .deck-progress .hand-toggle { min-height: 26px; padding: 3px 8px; font-size: .72rem; }
+  .browse-stage { --card-h: clamp(430px, 64dvh, 620px); padding: 10px 9px 16px; border-radius: 20px; }
+  .browse-bar { padding-inline: 4px; }
+  .browse-stack { width: min(var(--card-w), 100% - 20px); }
+  .browse-card { padding: 14px 18px 20px; }
+  .browse-answer .face-word { font-size: clamp(2.1rem, 8vw, 2.8rem); }
+}
+@media (max-width: 700px) and (max-height: 670px) {
+  .felt { --air: 20px; --card-h: clamp(285px, 52dvh, 342px); padding-top: 10px; }
+  .browse-stage { --card-h: clamp(390px, 62dvh, 520px); }
+}
+@media (min-width: 701px) {
+  .deck-progress .hand-toggle { display: none; }
+}
+@media (max-width: 370px) {
+  .browse-title small { display: none; }
+}

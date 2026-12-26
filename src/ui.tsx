@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BookOpen, ChevronDown, Square, Volume2, X } from 'lucide-react'
+import { BookOpen, ChevronDown, Hand as HandIcon, LoaderCircle, Square, Volume2, X } from 'lucide-react'
 import type { Sense } from './model.ts'
+import { pronunciationSources } from './pronunciation.ts'
+import type { PronunciationSource } from './pronunciation.ts'
+import { acquireAudio, forgetAudio, isAudioCached, prewarmPronunciation, rememberPronunciationSource } from './audioCache.ts'
 
 export const chapterLabel = (value: string) => value || '未分组'
 export const numberLabel = (value: number) => new Intl.NumberFormat('zh-CN').format(value)
@@ -55,64 +58,144 @@ function lookupTrack(text: string) {
   return bank.get(text)
 }
 
-export function Listen({ text, label }: { text: string; label: string }) {
+export type Handedness = 'left' | 'right'
+
+export function HandToggle({ hand, onChange }: { hand: Handedness; onChange: (hand: Handedness) => void }) {
+  const next = hand === 'right' ? 'left' : 'right'
+  return <button type="button" className="hand-toggle" onClick={() => onChange(next)}
+    aria-label={`惯用手：${hand === 'right' ? '右手' : '左手'}，点按切换为${next === 'right' ? '右手' : '左手'}`}
+    title={`切换为${next === 'right' ? '右手' : '左手'}`}>
+    <HandIcon size={15} aria-hidden/><span>{hand === 'right' ? '右手' : '左手'}</span>
+  </button>
+}
+
+export function Listen({ text, label, className, notify, preload = false }: { text: string; label: string; className?: string; notify?: (message: string) => void; preload?: boolean }) {
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
+  const [loading, setLoading] = useState(false)
   const current = useRef<(() => void) | null>(null)
   useEffect(() => { window.speechSynthesis?.getVoices() }, [])
   useEffect(() => () => {
     current.current?.()
   }, [text])
+  useEffect(() => {
+    if (!preload || lookupTrack(text)) return
+    prewarmPronunciation(text)
+  }, [text, preload])
   function speak() {
     if (current.current) { current.current(); return }
     stopPlayback?.()
     setError('')
+    notify?.('')
+    const report = (message: string) => { if (notify) notify(message); else setError(message) }
     const track = lookupTrack(text)
+    let markStarted: (() => void) | null = null
     const begin = (cancel: () => void) => {
       const stop = () => {
         if (current.current !== stop) return
         current.current = null
         stopPlayback = undefined
+        markStarted = null
         setPlaying(false)
+        setLoading(false)
         cancel()
       }
       current.current = stopPlayback = stop
-      setPlaying(true)
+      setPlaying(false)
+      setLoading(true)
+      markStarted = () => { if (current.current === stop) { setLoading(false); setPlaying(true) } }
       return stop
     }
+    const started = () => markStarted?.()
     if (track) {
       const audio = new Audio('data:audio/mpeg;base64,' + track)
-      const stop = begin(() => { audio.pause(); audio.onended = null })
+      const stop = begin(() => { audio.pause(); audio.onended = null; audio.onplaying = null; audio.onerror = null })
+      audio.onplaying = started
       audio.onended = stop
+      audio.onerror = () => { if (current.current === stop) { stop(); report('无法播放，请检查浏览器的音频权限。') } }
       void audio.play().catch(() => {
-        if (current.current === stop) { stop(); setError('无法播放，请检查浏览器的音频权限。') }
+        if (current.current === stop) { stop(); report('无法播放，请检查浏览器的音频权限。') }
       })
       return
     }
-    const synth = window.speechSynthesis
-    const voices = synth?.getVoices().filter(v => v.localService && /^en[-_]/i.test(v.lang))
-    const voice = voices?.find(v => v.lang === 'en-GB') ?? voices?.[0]
-    if (!voice) {
-      setError('未找到本机英语语音，请稍后再试，或在系统中安装英语语音。')
-      return
+    const speakLocally = () => {
+      const synth = window.speechSynthesis
+      const voices = synth?.getVoices().filter(v => v.localService && /^en[-_]/i.test(v.lang))
+      const voice = voices?.find(v => v.lang === 'en-GB') ?? voices?.[0]
+      if (!voice) {
+        report('暂时无法播放发音，请检查网络后重试，或在系统中安装英语语音。')
+        return
+      }
+      const utterance = new SpeechSynthesisUtterance(text.replace(/\bsb\./g, 'somebody').replace(/\bsth\./g, 'something'))
+      const stop = begin(() => {
+        utterance.onend = null
+        utterance.onerror = null
+        utterance.onstart = null
+        synth.cancel()
+      })
+      utterance.voice = voice
+      utterance.lang = voice.lang
+      utterance.rate = 0.9
+      utterance.onstart = started
+      utterance.onerror = event => {
+        if (!['interrupted','canceled'].includes(event.error)) report('朗读未成功，请检查系统英语语音。')
+        stop()
+      }
+      utterance.onend = stop
+      synth.speak(utterance)
     }
-    const utterance = new SpeechSynthesisUtterance(text.replace(/\bsb\./g, 'somebody').replace(/\bsth\./g, 'something'))
+
+    // Public builds have no embedded dictionary audio. Cached clips are tried even
+    // offline; uncached online sources are tried when a connection is available.
+    const available = pronunciationSources(text)
+    if (!available.length) { speakLocally(); return }
+    const playSources = (sources: PronunciationSource[]) => {
+    let cancelled = false
+    let player: HTMLAudioElement | null = null
+    let timer = 0
     const stop = begin(() => {
-      utterance.onend = null
-      utterance.onerror = null
-      synth.cancel()
+      cancelled = true
+      window.clearTimeout(timer)
+      if (!player) return
+      player.onplaying = player.onended = player.onerror = null
+      player.pause()
     })
-    utterance.voice = voice
-    utterance.lang = voice.lang
-    utterance.rate = 0.9
-    utterance.onerror = event => {
-      if (!['interrupted','canceled'].includes(event.error)) setError('朗读未成功，请检查系统英语语音。')
-      stop()
+    const next = () => {
+      if (cancelled) return
+      const source = sources.shift()
+      if (!source) { stop(); speakLocally(); return }
+      const audio = acquireAudio(source.url, source.referrerPolicy)
+      player = audio
+      try { audio.currentTime = 0 } catch { /* A freshly loading clip starts at zero anyway. */ }
+      let settled = false
+      const giveUp = () => {
+        if (settled || cancelled) return
+        settled = true
+        window.clearTimeout(timer)
+        audio.onplaying = audio.onended = audio.onerror = null
+        audio.pause()
+        forgetAudio(source.url, audio)
+        next()
+      }
+      audio.onplaying = () => { if (cancelled) return; settled = true; window.clearTimeout(timer); started(); rememberPronunciationSource(source) }
+      audio.onended = () => { if (!cancelled) stop() }
+      audio.onerror = () => { if (cancelled) return; if (settled) { stop(); report('朗读中断，请重试。') } else giveUp() }
+      timer = window.setTimeout(giveUp, 5000)
+      void audio.play().catch(giveUp)
     }
-    utterance.onend = stop
-    synth.speak(utterance)
+    next()
+    }
+    if (navigator.onLine === false) {
+      void Promise.all(available.map(async source => await isAudioCached(source.url) ? source : null)).then(hits => {
+        if (current.current || stopPlayback) return
+        const cached = hits.filter((source): source is PronunciationSource => Boolean(source))
+        if (cached.length) playSources(cached)
+        else speakLocally()
+      })
+    } else playSources(available)
   }
-  return <span className="listen"><button className="icon-button" aria-label={playing ? '停止朗读' : label} title={playing ? '停止朗读' : label} onClick={speak}>{playing ? <Square size={14} fill="currentColor"/> : <Volume2 size={18}/>}</button>
+  const hint = playing ? '停止朗读' : loading ? '正在准备发音' : label
+  return <span className={'listen' + (className ? ' ' + className : '')}><button className="icon-button" aria-label={hint} title={hint} aria-busy={loading} onClick={speak}>{playing ? <Square size={14} fill="currentColor"/> : loading ? <LoaderCircle size={17} className="listen-loading"/> : <Volume2 size={18}/>}</button>
     {error && <small role="status">{error}</small>}</span>
 }
 

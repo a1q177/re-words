@@ -1,4 +1,4 @@
-import { estimatedRecall, MINUTE, nextReview } from './memory.ts'
+import { estimatedRecall, MINUTE, nextReview, RULE_VERSION } from './memory.ts'
 import type { ReviewEvent } from './model.ts'
 
 export const sampleCount = 96
@@ -8,7 +8,7 @@ export type WindowDays = 1 | 7 | 30
 export function forecast(latest: ReviewEvent[], now: number, days: WindowDays) {
   const history: ReviewEvent[] = latest.length ? latest : [{
     id: 'example', sessionId: 'example', target: { bookId: 'example', kind: 'word', id: 'retain' },
-    rating: 'known', occurredAt: new Date(now).toISOString(), ruleVersion: 2,
+    rating: 'known', occurredAt: new Date(now).toISOString(), ruleVersion: RULE_VERSION,
     ...nextReview(undefined, 'known', now),
   }]
   const simulated = history.slice()
@@ -20,8 +20,8 @@ export function forecast(latest: ReviewEvent[], now: number, days: WindowDays) {
       if (i) {
         let due = Math.max(now, Date.parse(event.dueAt))
         while (due <= at) {
-          const { dueAt, streak, difficulty } = nextReview(event,'known',due)
-          event = { ...event, occurredAt: new Date(due).toISOString(), rating:'known', dueAt, streak, difficulty, ruleVersion:2 }
+          const { dueAt, streak, difficulty, stability } = nextReview(event,'known',due)
+          event = { ...event, occurredAt: new Date(due).toISOString(), rating:'known', dueAt, streak, difficulty, stability, ruleVersion: RULE_VERSION }
           due = Date.parse(dueAt)
         }
         simulated[j] = event

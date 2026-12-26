@@ -97,4 +97,10 @@ test('backup round trips progress and rejects invalid JSON or dangling session e
   const parsed = JSON.parse(writeBackup(data)) as { data: Data }
   parsed.data.session!.items[0].entryIds = ['bad']
   assert.throws(() => readBackup(JSON.stringify(parsed)), /不完整/)
+  const badStability = JSON.parse(writeBackup(data)) as { data: Data }
+  badStability.data.events[0].stability = -1
+  assert.throws(() => readBackup(JSON.stringify(badStability)), /不完整/)
+  const missingState = JSON.parse(writeBackup(data)) as { data: Data }
+  delete missingState.data.events[0].stability
+  assert.throws(() => readBackup(JSON.stringify(missingState)), /不完整/)
 })

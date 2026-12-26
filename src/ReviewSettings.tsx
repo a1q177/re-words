@@ -42,7 +42,7 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
     <section className="planner">
       <div><strong><ChartSpline size={20}/> 未来七天 · 复习计划</strong>
       <h2>{due.length ? '现在有 ' + due.length + ' 张到期' : next ? '下一次 · '+whenLabel(next.event.dueAt,now) : '从第一张词卡开始'}</h2>
-      <p>{due.length && next ? '下一张将于'+whenLabel(next.event.dueAt,now)+'到期。' : '记得越稳，间隔越长。忘记的卡片会在 10 分钟后进入到期队列。'}</p></div>
+      <p>{due.length && next ? '下一张将于'+whenLabel(next.event.dueAt,now)+'到期。' : '记得越稳，间隔越长。忘记的卡片会在 10 分钟后进入到期队列，已有的记忆强度不会清零。'}</p></div>
       <div className="week-plan" aria-label="未来七天的复习量">{Array.from({length:7},(_,i)=>{
         const day = new Date(now)
         day.setDate(day.getDate()+i)

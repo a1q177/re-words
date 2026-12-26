@@ -23,7 +23,7 @@ export function Forecast({ events, now }: { events: ReviewEvent[]; now: Date }) 
   return <section className="panel forecast" aria-label="记忆曲线预测">
     <div className="forecast-title"><div><h2><ChartSpline size={21}/>记忆曲线
       <button className="read-icon" aria-label="查看曲线说明" aria-expanded={help} onClick={()=>setHelp(!help)}><CircleHelp size={17}/></button></h2>
-      <p>{events.length ? '基于 '+events.length+' 张词卡最近一次评分的估算' : '示例 · 首次选择「确定记得」，两天后复习'}</p></div>
+      <p>{events.length ? '基于 '+events.length+' 张词卡最近一次评分的估算' : '示例 · 首次选择「确定记得」后的预测'}</p></div>
       <div className="reader-tabs" role="group" aria-label="预测范围">{([1,7,30] as const).map(d=>
         <button key={d} aria-pressed={d===days} onClick={()=>{setDays(d);setPoint(sampleCount)}}>{d===1?'24 小时':d+' 天'}</button>)}</div>
     </div>
