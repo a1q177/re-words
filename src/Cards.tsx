@@ -11,7 +11,7 @@ import { PadButton, usePad, type Pad } from './Touchpad.tsx'
 import { resistedDrag, swipeCommit } from './gesture.ts'
 import { KnownPeek, type KnownPeekInfo } from './KnownPeek.tsx'
 import { prefetchPronunciations } from './audioCache.ts'
-import { PICK_UP_THRESHOLD, pickerDelta, pickerKnobOffset, pickerMaxSteps, pickerTarget, pickerWindow } from './picker.ts'
+import { PICK_UP_THRESHOLD, pickerKnobOffset, pickerSpeed, pickerTarget, pickerWindow } from './picker.ts'
 
 export function Landscape() {
   return <svg className="print-scene" viewBox="0 0 180 94" aria-hidden="true">
@@ -101,11 +101,11 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const [curve,setCurve]=useState(false)
   const [shift,setShift]=useState(0)
   const [audioNotice,setAudioNotice]=useState('')
-  const [picker,setPicker]=useState<{dx:number;dy:number;delta:number;maxKnob:number;maxSteps:number}|null>(null)
+  const [picker,setPicker]=useState<{dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
   const card = useRef<HTMLDivElement>(null)
   const knob = useRef<HTMLButtonElement>(null)
   const pickTrack = useRef<HTMLDivElement>(null)
-  const pickDrag = useRef<{pointer:number;startX:number;startY:number;dx:number;dy:number;delta:number;maxKnob:number;maxSteps:number}|null>(null)
+  const pickDrag = useRef<{pointer:number;startX:number;startY:number;dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
   const drag = useRef<{x:number;y:number;pointer:number;startedAt:number}|null>(null)
   const suppress = useRef(false)
   const committing = useRef(false)
@@ -120,9 +120,12 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const remaining=session.items.slice(session.position)
   const picking=!!picker
   const pickAvailable=!miss && !knownPeek?.fresh && !committing.current && remaining.length>1
-  const pickIndex=picker?pickerTarget(remaining.length,picker.delta):0
+  const pickIndex=picker?pickerTarget(remaining.length,picker.cursor):0
   const pickWord=picker&&remaining[pickIndex]?resolveItem(book,remaining[pickIndex]).word:''
   const pickArmed=!!picker&&picker.dy<=-PICK_UP_THRESHOLD
+  const pickVelocity=picker?pickerSpeed(picker.dx,picker.maxKnob):0
+  const pickAtStart=!!picker&&picker.cursor<=1e-6&&pickVelocity<0
+  const pickAtEnd=!!picker&&picker.cursor>=remaining.length-1-1e-6&&pickVelocity>0
   const prompt=sense?.examples.find(ex=>ex.en.trim())
   const answers=sense?[sense]:entries.flatMap(entry=>entry.senses.filter(s=>s.origin==='book'||session.includeSupplements))
   const multiple=answers.length>1
@@ -203,6 +206,29 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     return ()=>window.clearTimeout(timer)
   },[pickWord])
   useEffect(()=>{
+    if(!picking)return
+    let frame=0
+    let last=performance.now()
+    const tick=(now:number)=>{
+      const start=pickDrag.current
+      if(!start)return
+      const elapsed=Math.min(64,Math.max(0,now-last))
+      last=now
+      // The knob is a joystick: its distance from centre sets signed scroll speed.
+      const velocity=pickerSpeed(start.dx,start.maxKnob)
+      if(velocity){
+        const cursor=Math.max(0,Math.min(remaining.length-1,start.cursor+velocity*elapsed/1000))
+        if(cursor!==start.cursor){
+          start.cursor=cursor
+          setPicker(current=>current?{...current,cursor}:current)
+        }
+      }
+      frame=window.requestAnimationFrame(tick)
+    }
+    frame=window.requestAnimationFrame(tick)
+    return ()=>window.cancelAnimationFrame(frame)
+  },[picking,remaining.length])
+  useEffect(()=>{
     if(!knownPeek?.fresh)return
     const finish=()=>{ onKnownDealt?.(); rate('known') }
     const hand=card.current
@@ -246,13 +272,11 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   function startPick(event:PointerEvent<HTMLButtonElement>){
     if(!pickAvailable||committing.current||pickDrag.current||!event.isPrimary||event.button!==0)return
     event.preventDefault()
-    const maxSteps=pickerMaxSteps(remaining.length)
-    if(maxSteps<1)return
     const trackWidth=pickTrack.current?.clientWidth||320
     const knobWidth=knob.current?.offsetWidth||70
     const maxKnob=Math.max(36,(trackWidth-knobWidth)/2-10)
-    pickDrag.current={pointer:event.pointerId,startX:event.clientX,startY:event.clientY,dx:0,dy:0,delta:0,maxKnob,maxSteps}
-    setPicker({dx:0,dy:0,delta:0,maxKnob,maxSteps})
+    pickDrag.current={pointer:event.pointerId,startX:event.clientX,startY:event.clientY,dx:0,dy:0,cursor:0,maxKnob}
+    setPicker({dx:0,dy:0,cursor:0,maxKnob})
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* pointer capture is optional */ }
   }
   function movePick(event:PointerEvent<HTMLButtonElement>){
@@ -261,15 +285,14 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     const dx=event.clientX-start.startX
     const dy=event.clientY-start.startY
     start.dx=dx; start.dy=dy
-    start.delta=pickerDelta(dx,start.maxKnob,start.maxSteps)
-    setPicker({dx,dy,delta:start.delta,maxKnob:start.maxKnob,maxSteps:start.maxSteps})
+    setPicker({dx,dy,cursor:start.cursor,maxKnob:start.maxKnob})
   }
   function endPick(event:PointerEvent<HTMLButtonElement>){
     const start=pickDrag.current
     if(!start||event.pointerId!==start.pointer)return
     pickDrag.current=null
     const dy=event.clientY-start.startY
-    const relative=pickerTarget(remaining.length,start.delta)
+    const relative=pickerTarget(remaining.length,start.cursor)
     setPicker(null)
     // Upward movement only arms the choice. Lifting the finger commits it.
     if(dy<=-PICK_UP_THRESHOLD&&relative>0) pick(session.position,session.position+relative)
@@ -303,9 +326,9 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
       </div>
       {knownPeek&&!picking&&<KnownPeek peek={knownPeek} onUndo={()=>onReclaimKnown?.()}/>}
       <div className="stack">
-        <div className="sleeve saffron" aria-hidden="true"/><div className="sleeve pine" aria-hidden="true"/>
+        {!picking&&<><div className="sleeve saffron" aria-hidden="true"/><div className="sleeve pine" aria-hidden="true"/></>}
         {picking?<div className="picker-fan" aria-hidden="true">
-          {pickerWindow(remaining.length,picker.delta).map(({index,rel})=>{
+          {pickerWindow(remaining.length,picker.cursor).map(({index,rel})=>{
             const preview=remaining[index]
             const distance=Math.abs(rel)
             const style={
@@ -313,7 +336,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
               zIndex:Math.round(100-distance*12),
               opacity:Math.max(.28,1-Math.max(0,distance-2.6)*.28),
             }
-            return <div className="picker-slot" key={index} style={style}>
+            return <div className="picker-slot" key={index} data-index={index} style={style}>
               <PickerPreview book={book} item={preview} includeSupplements={session.includeSupplements}
                 place={session.position+index+1} relearn={roundReviews.get(targetKey(preview.target))?.rating==='again'}/>
             </div>
@@ -408,13 +431,13 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
           {picker?<>
             <span className="pick-choice">正在选牌 · <b>{pickWord}</b></span>
             <span className="pick-count">{pickIndex+1} / {remaining.length}</span>
-            <span className="pick-hint">{pickArmed?'松开手确认使用':'继续上滑确认 · 松手返回原卡'}</span>
-          </>:<span>{remaining.length<2?'本轮已到最后一张':miss?'先确认当前这张':<>按住滑钮左右选牌 <i>·</i> 上滑后松手确认</>}</span>}
+            <span className="pick-hint">{pickArmed?'松开手确认使用':pickAtStart?'已到第一张 · 向右拖前进':pickAtEnd?'已到最后一张 · 向左拖返回':'继续上滑确认 · 松手返回原卡'}</span>
+          </>:<span>{remaining.length<2?'本轮已到最后一张':miss?'先确认当前这张':<>按住滑钮左右拖 <i>·</i> 越远滑得越快 <i>·</i> 上滑后松手确认</>}</span>}
         </div>
         <div className="pick-track" ref={pickTrack}>
           <span className="pick-rail" aria-hidden="true"/><span className="pick-mid" aria-hidden="true"/>
           <button type="button" ref={knob} className="pick-knob" disabled={!pickAvailable}
-            aria-label="按住左右拖动选牌，继续向上滑后松开手指确认使用；中途松手回到原来的卡牌"
+            aria-label="按住左右推动选牌滑钮，越远滑得越快；继续向上滑后松开手指确认使用；中途松手回到原来的卡牌"
             aria-describedby={'pick-caption-'+session.id}
             style={{'--pick-x':(picker?pickerKnobOffset(picker.dx,picker.maxKnob):0)+'px',
               '--pick-y':(picker?Math.min(0,picker.dy)*.5:0)+'px'} as CSSProperties}

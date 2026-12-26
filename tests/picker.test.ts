@@ -1,16 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PICK_UP_THRESHOLD, pickerDelta, pickerKnobOffset, pickerMaxSteps, pickerTarget, pickerWindow, positiveMod, rotateToFront } from '../src/picker.ts'
+import { PICK_MAX_SPEED, PICK_SPEED_DEAD_ZONE, PICK_UP_THRESHOLD, pickerKnobOffset, pickerSpeed, pickerTarget, pickerWindow, positiveMod, rotateToFront } from '../src/picker.ts'
 import { emptyScope, pickQueuedCard, rateCard, startCards, undoRating } from '../src/model.ts'
 import { demoBook, makeInitialData } from '../src/demo.ts'
 import { readBackup, writeBackup } from '../src/backup.ts'
 
-test('picker is circular, symmetric and reaches every queued card', () => {
-  assert.equal(pickerMaxSteps(1), 0)
-  assert.equal(pickerMaxSteps(2), 1)
-  assert.equal(pickerMaxSteps(7), 3)
-  assert.equal(pickerMaxSteps(8), 4)
-  assert.equal(pickerMaxSteps(71), 35)
+test('knob distance controls signed scroll speed, not absolute card position', () => {
   assert.equal(positiveMod(-1, 8), 7)
 
   assert.equal(pickerKnobOffset(40, 120), 40)
@@ -19,34 +14,51 @@ test('picker is circular, symmetric and reaches every queued card', () => {
   assert.equal(pickerKnobOffset(-80, 120), -80)
   assert.equal(pickerKnobOffset(20, 0), 0)
 
-  assert.equal(pickerDelta(0, 120, 4), 0)
-  assert.equal(pickerDelta(120, 120, 4), 4)
-  assert.equal(pickerDelta(-60, 120, 4), -2)
-  assert.equal(pickerDelta(-999, 120, 4), -4)
-  assert.equal(pickerDelta(999, 120, 4), 4)
-  for (let i = 0; i < 8; i++) {
-    const reached = new Set(Array.from({ length: 401 }, (_, n) => pickerTarget(8, (n - 200) / 50)))
-    assert.equal(reached.size, 8, 'a full sweep can preview every card in an eight-card queue')
-  }
-  assert.equal(pickerTarget(8, -1), 7)
-  assert.equal(pickerTarget(8, 4.4), 4)
-  assert.equal(pickerTarget(8, 4.6), 5)
-  assert.equal(pickerTarget(1, 999), 0)
+  assert.equal(pickerSpeed(0, 120), 0)
+  assert.equal(pickerSpeed(PICK_SPEED_DEAD_ZONE, 120), 0)
+  assert.equal(pickerSpeed(-PICK_SPEED_DEAD_ZONE, 120), 0)
+  assert.equal(pickerSpeed(120, 120), PICK_MAX_SPEED)
+  assert.equal(pickerSpeed(-120, 120), -PICK_MAX_SPEED)
+  assert.equal(pickerSpeed(400, 120), PICK_MAX_SPEED, 'rubber-band overshoot never exceeds full speed')
+  assert.ok(pickerSpeed(10, 120) > 0 && pickerSpeed(10, 120) < pickerSpeed(30, 120))
+  assert.ok(pickerSpeed(30, 120) < pickerSpeed(60, 120) && pickerSpeed(60, 120) < pickerSpeed(120, 120))
+  assert.equal(pickerSpeed(-60, 120), -pickerSpeed(60, 120))
+  assert.equal(pickerSpeed(50, 0), 0)
 })
 
-test('picker window has unique nearby cards with continuous circular offsets', () => {
+test('selection moves with a clamped cursor inside the real queue, never wraps', () => {
+  for (let i = 0; i < 8; i++) {
+    const reached = new Set(Array.from({ length: 801 }, (_, n) => pickerTarget(8, n / 100)))
+    assert.equal(reached.size, 8, 'the cursor can reach every queued card')
+  }
+  assert.equal(pickerTarget(8, -1), 0)
+  assert.equal(pickerTarget(8, 0), 0)
+  assert.equal(pickerTarget(8, 4.4), 4)
+  assert.equal(pickerTarget(8, 4.6), 5)
+  assert.equal(pickerTarget(8, 999), 7)
+  assert.equal(pickerTarget(1, 999), 0)
+  assert.equal(pickerTarget(0, 3), 0)
+})
+
+test('picker window is linear: at either end only the inward side is shown', () => {
   const rest = pickerWindow(8, 0)
-  assert.deepEqual(rest.map(({ index }) => index), [0, 1, 2, 3, 4, 5, 6, 7])
-  assert.deepEqual(rest.map(({ rel }) => rel), [0, 1, 2, 3, 4, -3, -2, -1])
+  assert.deepEqual(rest.map(({ index }) => index), [0, 1, 2, 3, 4])
+  assert.deepEqual(rest.map(({ rel }) => rel), [0, 1, 2, 3, 4])
+  const end = pickerWindow(8, 7)
+  assert.deepEqual(end.map(({ index }) => index), [3, 4, 5, 6, 7])
+  assert.deepEqual(end.map(({ rel }) => rel), [-4, -3, -2, -1, 0])
+  assert.ok(!end.some(({ index }) => index === 0), 'the first card does not wrap to the right of the last card')
   const half = pickerWindow(8, .5)
   assert.equal(half.find(({ index }) => index === 0)?.rel, -.5)
   assert.equal(half.find(({ index }) => index === 1)?.rel, .5)
   assert.equal(new Set(half.map(({ index }) => index)).size, half.length)
-  assert.ok(half.every(({ rel }) => Math.abs(rel) <= 4.5))
-  const left = pickerWindow(8, -1)
-  assert.equal(left.find(({ index }) => index === 7)?.rel, 0)
+  assert.ok(half.every(({ rel }) => Math.abs(rel) <= 4))
+  const middle = pickerWindow(22, 10)
+  assert.deepEqual(middle.map(({ index }) => index), [6, 7, 8, 9, 10, 11, 12, 13, 14])
+  assert.ok(middle.every(({ index, rel }) => rel === index - 10))
   assert.deepEqual(pickerWindow(1, 0), [{ index: 0, rel: 0 }])
   assert.deepEqual(pickerWindow(0, 0), [])
+  assert.deepEqual(pickerWindow(8, Number.NaN), [])
 })
 
 test('rotating slides only the remaining queue in order', () => {
