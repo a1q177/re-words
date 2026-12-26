@@ -15,33 +15,22 @@ export function usePad(pad: Pad, swipe: (left: boolean) => void, preview?: (x: n
   useLayoutEffect(() => {
     if (mode === 'off') return
     let timer = 0
-    let pending: boolean | null = null
     const wheel = (e: WheelEvent) => {
       if (e.defaultPrevented || busy() || document.querySelector('dialog[open]') ||
           !(e.target instanceof Element) || !e.target.closest('.felt, .study-shell') ||
           e.target.closest('input,textarea,select,[contenteditable]')) return
       const step = gesture.push(e, performance.now(), mode)
       if (step.capture && e.cancelable) e.preventDefault()
+      move(step.offset)
       window.clearTimeout(timer)
-      if (step.action) pending = step.action === 'left'
-      if (pending === null && step.offset) move(step.offset)
-      if (pending !== null || step.offset) {
-        // Trackpad wheel events have no pointerup. The first pause in the stream
-        // is treated as lifting the fingers: only then commit the pending swipe.
-        timer = window.setTimeout(() => {
-          const action = pending
-          pending = null
-          move(0)
-          if (action !== null && !busy()) perform(action)
-        }, idleMs)
-      }
+      if (step.action) perform(step.action === 'left')
+      else if (step.offset) timer = window.setTimeout(() => move(0), idleMs)
     }
     window.addEventListener('wheel', wheel, { passive: false })
     document.documentElement.classList.add('pad-enabled')
     return () => {
       window.removeEventListener('wheel', wheel)
       window.clearTimeout(timer)
-      pending = null
       document.documentElement.classList.remove('pad-enabled')
       gesture.cancel()
     }
