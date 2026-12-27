@@ -1,6 +1,10 @@
 import type { Book, Data, Entry } from './model.ts'
 
 export const collegeId = 'campus-personal-01'
+export const textbookBId = 'ciye-textbook-b'
+export const cet4Id = 'ciye-cet4'
+export const cet6Id = 'ciye-cet6'
+export const builtinIds: readonly string[] = [collegeId, textbookBId, cet4Id, cet6Id]
 
 // Accept the published book only. Never import the template's history or preferences.
 export function addCollegeBook(saved: Data, template: Book, now = new Date()): Data {
@@ -47,8 +51,6 @@ export function applyPack(saved: Data | undefined, pack: Data, previous?: Data):
   return { ...saved, books: saved.books.map(b => b === existing ? { ...b, entries } : b), settings }
 }
 
-export const cet4Id = 'ciye-cet4'
-export const cet6Id = 'ciye-cet6'
 export function cetBook(id: string, rows: string[][]): Book {
   if (![cet4Id,cet6Id].includes(id) || !rows.length) throw new Error('词书不完整')
   const title = id===cet4Id ? '大学英语四级' : '大学英语六级'
@@ -63,9 +65,11 @@ export function cetBook(id: string, rows: string[][]): Book {
 
 export function installBook(data: Data, book: Book): Data {
   if (book.id === collegeId) return addCollegeBook(data,book)
-  if (![cet4Id,cet6Id].includes(book.id) || !book.entries.length) throw new Error('词书不完整')
+  if (!builtinIds.includes(book.id) || !book.entries.length) throw new Error('词书不完整')
   if (data.books.some(b=>b.id===book.id)) return data
-  return { ...data, books:[...data.books,{...book,createdAt:new Date().toISOString()}] }
+  // Textbook templates are cached across installs. CET loaders build fresh entries each time.
+  const copy = book.id === textbookBId ? structuredClone(book) : book
+  return { ...data, books:[...data.books,{...copy,createdAt:new Date().toISOString()}] }
 }
 
 export function upgradeHints(data: Data, template: Book, old: Record<string,string>): Data {

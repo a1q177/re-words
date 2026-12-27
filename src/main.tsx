@@ -15,7 +15,7 @@ import { ReviewPage } from './ReviewPage.tsx'
 import { SettingsPage } from './ReviewSettings.tsx'
 import { loadData, saveData } from './storage.ts'
 import type { Guard } from './storage.ts'
-import { installBook, collegeId, cet4Id, cet6Id } from './pack.ts'
+import { installBook, builtinIds } from './pack.ts'
 import { College } from './College.tsx'
 import { Study } from './Study.tsx'
 import { Empty } from './ui.tsx'
@@ -257,7 +257,7 @@ function App() {
     else if (path === '/settings') content = <SettingsPage data={data} update={(settings) => persist((prior) => ({ ...prior, settings }))} restore={restore} deleteBook={deleteBook}/>
     else {
       const book = data.books.find((candidate) => bookUrl(candidate).slice(1) === path)
-      const offered = [collegeId,cet4Id,cet6Id].find(id=>path==='/books/'+id)
+      const offered = builtinIds.find(id=>path==='/books/'+id)
       content = book ? <BookPage key={book.id} book={book} mnemonics={data.settings.mnemonics} edit={edit} start={start}
         sessions={unfinishedSessions(data).filter(s=>s.scope?.bookId===book.id)}
         planned={planFor(data).bookId===book.id}

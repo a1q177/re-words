@@ -1,9 +1,21 @@
 export type PronunciationSource = { url: string; referrerPolicy?: 'no-referrer' }
 
+// Keep textbook notation on the card, but read the phrase as it would be spoken.
+function spokenText(text: string) {
+  return text.trim()
+    .replace(/\bsb\b\.?/g, 'somebody').replace(/\bsth\b\.?/g, 'something')
+    .replace(/\b(somebody|something)\/\s*(?=somebody|something)/g, '$1 or ')
+    .replace(/\b(get|be|become|train|great)\/(stay|become|be|bus|good)\b/g, '$1 or $2')
+    .replace('answer the/a phone', 'answer the phone').replace('come up (to)', 'come up to')
+    .replace(/\bFrancis I\b/g, 'Francis the First')
+    .replace(/\b(UPS|PDA|AOL|AI|PR|US)\b/g, letters => letters.split('').join(' '))
+    .replace(/…|\.\.\./g, ' ').replace(/\s+/g, ' ').trim()
+}
+
 // Sources are shared by on-demand playback and the small rolling prefetch cache.
 // Embedded audio and local-only mode bypass this list.
 export function pronunciationSources(text: string): PronunciationSource[] {
-  const spoken = text.replace(/\s+/g, ' ').trim()
+  const spoken = spokenText(text)
   if (!spoken || spoken.length > 220) return []
   const encoded = encodeURIComponent(spoken)
   const youdao = `https://dict.youdao.com/dictvoice?audio=${encoded}&type=2`
@@ -52,7 +64,7 @@ export function speakOnDevice(text: string, events: SpeechEvents, unavailable: s
       if (!voice) return
       clearTimeout(timer)
       synth.removeEventListener?.('voiceschanged', attempt)
-      utterance = new SpeechSynthesisUtterance(text.trim().replace(/\bsb\./g, 'somebody').replace(/\bsth\./g, 'something'))
+      utterance = new SpeechSynthesisUtterance(spokenText(text))
       utterance.voice = voice
       utterance.lang = voice.lang
       utterance.rate = .9

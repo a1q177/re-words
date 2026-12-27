@@ -69,6 +69,10 @@ test('every borrowed sentence links to both authors in the bundled credits', () 
   const credits = new Set([...notice.matchAll(/tatoeba\.org #(\d+) \(.+?\) & #(\d+) \(.+?\)/g)]
     .map(([,en,zh]) => 'Tatoeba #'+en+' · #'+zh))
   const borrowed = new Set(Object.values(dictionary.examples).map(item => item[2]).filter(source => source !== '自编例句'))
+  const textbook = readBackup(readFileSync(new URL('../src/textbookB.json', import.meta.url), 'utf8')).books[0]
+  for (const entry of textbook.entries) for (const sense of entry.senses) {
+    for (const { source } of sense.examples) if (source !== '自编例句') borrowed.add(source)
+  }
   assert.ok(credits.size > 0)
   assert.equal(credits.size, borrowed.size)
   for (const source of borrowed) assert.ok(credits.has(source),source)

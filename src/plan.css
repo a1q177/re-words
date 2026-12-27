@@ -72,7 +72,17 @@
 .plan-limits { display:grid; gap:6px; grid-template-columns:repeat(4,1fr); }
 .plan-limits button { color:var(--sub); font-size:.9rem; padding:11px 1px; background:white; border:1px solid var(--border); border-radius:10px; }
 .plan-limits button[aria-pressed=true] { border-color:var(--blue); background:var(--blue-pale); font-weight:650; color:var(--blue-dark); }
+.catalog { container-type:inline-size; }
 .volumes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,279px),1fr)); gap:16px; }
+@container (min-width:574px) {
+  .volumes:has(> :nth-child(4)) { grid-template-columns:repeat(2,1fr); }
+}
+@container (min-width:1030px) {
+  .volumes:has(> :nth-child(4)) { grid-template-columns:repeat(4,1fr); gap:12px; }
+  .volumes:has(> :nth-child(4)) .volume-option { padding:19px 12px; gap:12px; }
+  .volumes:has(> :nth-child(4)) .volume-option h3 { font-size:.94rem; }
+  .volumes:has(> :nth-child(4)) .volume { font-size:68px; }
+}
 .volume-option { display:flex; align-items:center; gap:clamp(14px,1.5vw,23px); background:#fff; padding:21px 18px; border:1px solid var(--border); border-radius:17px; box-shadow:var(--shadow); }
 .volume-option h3 { font-size:1.02rem; line-height:1.5; }
 .volume-option p { color:var(--sub); margin:5px 0 14px; font-size:.8rem; }
@@ -87,6 +97,7 @@
   background:linear-gradient(90deg,#12234235,transparent 6%,#ffffff38 8%,#0a14373d 10%,transparent 12%),linear-gradient(145deg,var(--a),var(--b));
   box-shadow:inset 0 -2px 1px #10234728,0 6px 10px #17305b20; transform-origin:left center; transition:transform .32s,box-shadow .32s; }
 .volume.sea { --a:#3b9994; --b:#116064; }
+.volume.amber { --a:#d59750; --b:#964122; }
 .volume.plum { --a:#9b77ce; --b:#583989; }
 .volume.umber { --a:#ad805a; --b:#814631; }
 .volume>span { font:600 .12em/1.2 Georgia,serif; letter-spacing:.14em; }
@@ -224,6 +235,7 @@
   .volume-option { animation:soft-in .36s ease-out both; }
   .volume-option:nth-child(2) { animation-delay:.07s; }
   .volume-option:nth-child(3) { animation-delay:.14s; }
+  .volume-option:nth-child(4) { animation-delay:.21s; }
   .today-ring circle+circle { animation:lines-in .82s cubic-bezier(.2,.76,.26,1); }
   .today-ring.complete:after { content:""; position:absolute; inset:4%; border-radius:50%; border:2px solid #509e87; animation:halo .94s ease-out .45s both; }
   .mastery-bar,.book-progress span { transform-origin:left; animation:meter-in .57s ease-out; }

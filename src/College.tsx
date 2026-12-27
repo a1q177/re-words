@@ -3,16 +3,21 @@ import { BookOpen, Plus } from 'lucide-react'
 import type { Book } from './model.ts'
 import { loadCollegeBook } from './storage.ts'
 import { loadCetBook } from './cetResources.ts'
-import { collegeId, cet4Id, cet6Id } from './pack.ts'
+import { collegeId, textbookBId, cet4Id, cet6Id } from './pack.ts'
 import four from './cet4.json?url'
 import six from './cet6.json?url'
 import { Dialog, EntryPreview } from './ui.tsx'
 
 export type Install = (book: Book) => void
 const catalog = [
-  { id:collegeId, name:'大学英语 · 精读词汇', count:'998', code:'Aa', accent:'indigo', note:'双语例句 · 谐音联想', url:'', samples:['account for','minute','retain'] },
-  { id:cet4Id, name:'大学英语四级', count:'3,848', code:'4', accent:'sea', note:'双语例句 · 朗读 · 助记 · 77 个单元', url:four, samples:['abandon','access','retain'] },
-  { id:cet6Id, name:'大学英语六级', count:'5,407', code:'6', accent:'plum', note:'双语例句 · 朗读 · 助记 · 109 个单元', url:six, samples:['abide','impact','interpret'] },
+  { id:collegeId, name:'大学英语 · 精读词汇', count:'998', code:'Aa', accent:'indigo', series:'READ',
+    note:'双语例句 · 谐音联想 · 32 个小节', samples:['account for','minute','retain'], load:()=>loadCollegeBook() },
+  { id:textbookBId, name:'大学英语 · B 版教材', count:'1,346', code:'B', accent:'amber', series:'READ',
+    note:'双语例句 · 朗读 · 助记 · 10 个单元 · 50 个小节', samples:['agency','take it easy','discipline'], load:()=>loadCollegeBook(textbookBId) },
+  { id:cet4Id, name:'大学英语四级', count:'3,848', code:'4', accent:'sea', series:'CET',
+    note:'双语例句 · 朗读 · 助记 · 77 个单元', samples:['abandon','access','retain'], load:()=>loadCetBook(cet4Id,four) },
+  { id:cet6Id, name:'大学英语六级', count:'5,407', code:'6', accent:'plum', series:'CET',
+    note:'双语例句 · 朗读 · 助记 · 109 个单元', samples:['abide','impact','interpret'], load:()=>loadCetBook(cet6Id,six) },
 ]
 type Volume = typeof catalog[number]
 
@@ -27,7 +32,7 @@ export function CetCredits() {
 export function Cover({id}: {id: string}) {
   const info = catalog.find(v=>v.id===id)
   return <span aria-hidden="true" className={'volume '+(info?.accent ?? 'umber')}>
-    <span>{info?.code==='Aa' ? 'READ' : info ? 'CET' : 'MY'}</span>
+    <span>{info?.series ?? 'MY'}</span>
     <b>{info?.code ?? <BookOpen size={26}/>}</b>
     <svg viewBox="0 0 90 52" fill="none" stroke="currentColor" strokeWidth=".9">
       {Array.from({length:10},(_,i)=><path key={i} d={'M-4 '+(6+i*3)+' C24 '+(55+i*2)+' 50 '+(-18+i*3)+' 95 '+(16+i*4)}/>)}
@@ -45,7 +50,7 @@ export function College({ install, books=[], only }: { install: Install; books?:
     setBusy(v.id)
     setError('')
     try {
-      const book = v.id===collegeId ? await loadCollegeBook() : await loadCetBook(v.id, v.url)
+      const book = await v.load()
       if (readOnly) { setIndex(0); setPreview({book,volume:v}) }
       else install(book)
     } catch { setError('未能打开词书，请检查网络后再试。') }
@@ -67,10 +72,10 @@ export function College({ install, books=[], only }: { install: Install; books?:
       </div>
     </article>)}</div>
     {error && <p role="alert" className="inline-error">{error}</p>}
-    {available.some(v=>v.url) && <CetCredits/>}
+    {available.some(v=>v.series==='CET') && <CetCredits/>}
     {preview && entry && <Dialog title={preview.volume.name+' · 试读'} onClose={()=>setPreview(undefined)}>
       <div className="dialog-body sample-page">
-        <p className="quiet">{preview.volume.count} 个词 · {preview.volume.note}{preview.volume.url ? ' · 按字母排序，每单元至多 50 词' : ' · 32 个小节'}</p>
+        <p className="quiet">{preview.volume.count} 个词 · {preview.volume.note}{preview.volume.series==='CET' && ' · 按字母排序，每单元至多 50 词'}</p>
         <div className="sample-tabs">{samples?.map((s,i)=>
           <button key={s.id} aria-pressed={i===index} onClick={()=>setIndex(i)}>{s.word}</button>)}</div>
         <EntryPreview key={entry.id} entry={entry}/>

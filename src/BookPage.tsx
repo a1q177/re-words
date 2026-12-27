@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BookOpenText, Bookmark, Filter, Pencil, Plus, Search, WalletCards } from 'lucide-react'
 import { emptyScope, filterEntries, groupEntries, makeId, newSense, startCards, startReading } from './model.ts'
 import type { Book, CardStyle, Entry, Session } from './model.ts'
-import { cet4Id, cet6Id, collegeId } from './pack.ts'
+import { cet4Id, cet6Id, collegeId, textbookBId } from './pack.ts'
 import { CetCredits } from './College.tsx'
 import { chapterLabel, Dialog, Empty, Listen, numberLabel, Select, EntryPreview } from './ui.tsx'
 import { Word } from './Word.tsx'
@@ -48,7 +48,9 @@ export function BookPage({ book, mnemonics, start, edit, sessions, planned, plan
         <Select label="章节" value={scope.unit} change={(unit) => { setScope({ ...scope, unit }); setPage(0) }}>
           <option value="">全部章节</option>
           {units.length > 0 && <optgroup label="单元">{units.map((unit) => <option key={unit} value={unit}>{unit} 全部</option>)}</optgroup>}
-          <optgroup label="小节">{chapters.filter((item) => !units.includes(item)).map((chapter) => <option key={chapter}>{chapter}</option>)}</optgroup>
+          <optgroup label="小节">{chapters.filter((item) => !units.includes(item)).map((chapter) => <option key={chapter} value={chapter}>
+            {book.id === textbookBId ? chapter.replace(/^(U\d+)L([12])$/, '$1 · Lesson $2').replace(/^(U\d+)T([ABC])$/, '$1 · Text $2') : chapter}
+          </option>)}</optgroup>
         </Select>
         <Select label="首字母" value={scope.letter} change={(letter) => { setScope({ ...scope, letter }); setPage(0) }}>
           <option value="">全部字母</option>{Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ#').map((letter) => <option key={letter}>{letter}</option>)}
@@ -93,6 +95,9 @@ export function BookPage({ book, mnemonics, start, edit, sessions, planned, plan
         <button className="button secondary compact" disabled={visiblePage >= totalPages - 1} onClick={() => setPage(visiblePage + 1)}>下一页</button></div>}
     </section>
     {(book.id===cet4Id || book.id===cet6Id) && <CetCredits/>}
+    {book.id===textbookBId && <p className="source-line">B 版教材按课次编排，同一词在不同课次保留各自的释义和例句。
+      <a href="./CET-EXAMPLES.txt" target="_blank" rel="noreferrer">例句来源</a>
+    </p>}
     {detail && <Dialog title="词条详情" onClose={() => setDetail(undefined)}>
       <div className="dialog-body sample-page">
         <EntryPreview entry={detail} mnemonics={mnemonics}/>

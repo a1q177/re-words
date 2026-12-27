@@ -2,24 +2,25 @@ import { upgradeCet } from './cetResources.ts'
 import type { Book, Data, ReviewEvent, Session, Settings } from './model.ts'
 import { compareReviews, makeId } from './model.ts'
 import { readBackup, validateData } from './backup.ts'
-import { applyPack, collegeId, upgradeHints } from './pack.ts'
+import { applyPack, collegeId, textbookBId, upgradeHints } from './pack.ts'
 import previousHintsUrl from './oldHints.json?url'
 import catalogUrl from './college.json?url'
+import textbookBUrl from './textbookB.json?url'
 
-let template: Data | undefined
-export async function loadCollegeBook(): Promise<Book> {
-  if (!template) {
-    let text = document.getElementById('local-book')?.textContent
-    if (!text) {
-      const res = await fetch(catalogUrl)
-      if (!res.ok) throw new Error('词书下载失败')
-      text = await res.text()
-    }
-    const pack = readBackup(text)
-    if (pack.books.length !== 1 || pack.books[0].id !== collegeId || !pack.books[0].entries.length) throw new Error('词书不完整')
-    template = pack
+const templates = new Map<string, Book>()
+export async function loadCollegeBook(id: typeof collegeId | typeof textbookBId = collegeId): Promise<Book> {
+  const cached = templates.get(id)
+  if (cached) return cached
+  let text = id === collegeId ? document.getElementById('local-book')?.textContent : undefined
+  if (!text) {
+    const res = await fetch(id === collegeId ? catalogUrl : textbookBUrl)
+    if (!res.ok) throw new Error('词书下载失败')
+    text = await res.text()
   }
-  return template.books[0]
+  const { books } = readBackup(text)
+  if (books.length !== 1 || books[0].id !== id || !books[0].entries.length) throw new Error('词书不完整')
+  templates.set(id, books[0])
+  return books[0]
 }
 
 type Metadata = { key: 'app'; session: Session | null; paused?: Session | null; savedSessions?: Session[]; settings: Settings; revision?: string; revoked?: string[]; sessionUpdatedAt?: string }

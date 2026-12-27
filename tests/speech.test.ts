@@ -2,6 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pronunciationSources } from '../src/pronunciation.ts'
 
+test('textbook notation is expanded before pronunciation', () => {
+  for (const [headword, spoken] of [
+    ['have issues with sb/sth', 'have issues with somebody or something'],
+    ["be in sb's shadow", "be in somebody's shadow"],
+    ['drive sb. crazy', 'drive somebody crazy'],
+    ['turn…into', 'turn into'],
+    ['take ... for granted', 'take for granted'],
+    ['express train/bus', 'express train or bus'],
+    ['UPS', 'U P S'],
+    ['Francis I', 'Francis the First'],
+    ['come up (to)', 'come up to'],
+    ['answer the/a phone', 'answer the phone'],
+  ]) assert.equal(new URL(pronunciationSources(headword)[0].url).searchParams.get('text'), spoken)
+})
+
 test('online pronunciation sources encode words, phrases and sentences', () => {
   const word = pronunciationSources('acrylamide')
   assert.equal(word.length, 2)
