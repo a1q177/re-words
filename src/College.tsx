@@ -1,65 +1,82 @@
 import { useState } from 'react'
-import { BookOpen, BookPlus, LibraryBig, Upload } from 'lucide-react'
+import { BookOpen, Plus } from 'lucide-react'
 import type { Book } from './model.ts'
 import { loadCollegeBook } from './storage.ts'
-import { Landscape } from './Cards.tsx'
-import { Dialog, Listen, SenseContent } from './ui.tsx'
-import { Word } from './Word.tsx'
+import { loadCetBook } from './cetResources.ts'
+import { collegeId, cet4Id, cet6Id } from './pack.ts'
+import four from './cet4.json?url'
+import six from './cet6.json?url'
+import { Dialog, EntryPreview } from './ui.tsx'
 
 export type Install = (book: Book) => void
-const samples = ['account for', 'minute', 'retain']
+const catalog = [
+  { id:collegeId, name:'大学英语 · 精读词汇', count:'998', code:'Aa', accent:'indigo', note:'双语例句 · 谐音联想', url:'', samples:['account for','minute','retain'] },
+  { id:cet4Id, name:'大学英语四级', count:'3,848', code:'4', accent:'sea', note:'双语例句 · 朗读 · 助记 · 77 个单元', url:four, samples:['abandon','access','retain'] },
+  { id:cet6Id, name:'大学英语六级', count:'5,407', code:'6', accent:'plum', note:'双语例句 · 朗读 · 助记 · 109 个单元', url:six, samples:['abide','impact','interpret'] },
+]
+type Volume = typeof catalog[number]
 
-export function College({ install, first = false }: { install: Install; first?: boolean }) {
-  const [preview, setPreview] = useState<Book>()
-  const [busy, setBusy] = useState(false)
+export function CetCredits() {
+  return <p className="source-line">四、六级按 ECDICT 标签整理，有部分重合，供备考参考。
+    <a href="./CET-NOTICES.txt" target="_blank" rel="noreferrer">词表来源</a> ·
+    <a href="./CET-EXAMPLES.txt" target="_blank" rel="noreferrer">例句来源</a> ·
+    <a href="./CET-HINTS.txt" target="_blank" rel="noreferrer">助记说明</a>
+  </p>
+}
+
+export function Cover({id}: {id: string}) {
+  const info = catalog.find(v=>v.id===id)
+  return <span aria-hidden="true" className={'volume '+(info?.accent ?? 'umber')}>
+    <span>{info?.code==='Aa' ? 'READ' : info ? 'CET' : 'MY'}</span>
+    <b>{info?.code ?? <BookOpen size={26}/>}</b>
+    <svg viewBox="0 0 90 52" fill="none" stroke="currentColor" strokeWidth=".9">
+      {Array.from({length:10},(_,i)=><path key={i} d={'M-4 '+(6+i*3)+' C24 '+(55+i*2)+' 50 '+(-18+i*3)+' 95 '+(16+i*4)}/>)}
+    </svg>
+  </span>
+}
+
+export function College({ install, books=[], only }: { install: Install; books?:Book[]; only?:string }) {
+  const [preview, setPreview] = useState<{book:Book; volume:Volume}>()
+  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [index, setIndex] = useState(0)
-  const entry = preview?.entries.find(e => e.word === samples[index])
-  async function open(readOnly: boolean) {
+  async function open(v:Volume, readOnly:boolean) {
     if (busy) return
-    setBusy(true)
+    setBusy(v.id)
     setError('')
     try {
-      const book = await loadCollegeBook()
-      if (readOnly) { setIndex(0); setPreview(book) }
+      const book = v.id===collegeId ? await loadCollegeBook() : await loadCetBook(v.id, v.url)
+      if (readOnly) { setIndex(0); setPreview({book,volume:v}) }
       else install(book)
-    } catch {
-      setError('暂时无法打开词书，请重新连接网络后重试。')
-    } finally { setBusy(false) }
+    } catch { setError('未能打开词书，请检查网络后再试。') }
+    finally { setBusy('') }
   }
-  const add = <button className="button primary install-book" disabled={busy} onClick={() => void open(false)}>
-    <BookPlus size={18}/>{busy ? '正在打开…' : '加入我的词书'}
-  </button>
-
-  return <>
-    <section className={'college' + (first ? ' first-book' : '')} aria-label="内置词书">
-      <div className="cloth-book" aria-hidden="true">
-        <div><small>词 页</small><strong>大学英语</strong><span>精读词汇</span><Landscape/></div>
-      </div>
-      <div className="college-copy">
-        <div className="edition"><LibraryBig size={16}/>内置词书 · 补充版</div>
-        <h2>大学英语 · 精读词汇</h2>
-        <p className="college-count">998 个词和短语 · 32 个小节</p>
-        <p className="college-description">1,138 个义项，含 124 个补充义项。每个义项都有双语例句、音标和谐音助记。</p>
-        <div className="college-actions">{add}
-          <button className="button secondary" disabled={busy} onClick={() => void open(true)}><BookOpen size={17}/>试读</button>
+  const available = catalog.filter(v=>(!only || only===v.id) && !books.some(b=>b.id===v.id))
+  if (!available.length) return null
+  const samples = preview?.volume.samples.map((word,i)=>preview.book.entries.find(e=>e.word===word) ?? preview.book.entries[i])
+  const entry = samples?.[index]
+  return <section className="catalog">
+    <div className="section-head"><h2>内置词书</h2><span className="quiet">可先试读，进度单独保存</span></div>
+    <div className="volumes">{available.map(v=><article key={v.id} className="volume-option">
+      <button className="cover-hit" aria-label={'试读'+v.name} disabled={!!busy} onClick={()=>void open(v,true)}><Cover id={v.id}/></button>
+      <div><h3>{v.name}</h3><p>{v.count} 个词 · {v.note.split(' · ')[0]}</p>
+        <div className="volume-actions">
+          <button className="button compact primary" disabled={!!busy} aria-label={'加入'+v.name} onClick={()=>void open(v,false)}><Plus size={15}/>{busy===v.id?'加载中':'加入词书'}</button>
+          <button className="text-link" disabled={!!busy} onClick={()=>void open(v,true)}>试读</button>
         </div>
-        {error && <p className="inline-error" role="alert">{error}</p>}
       </div>
-    </section>
-    {first && <a className="own-words" href="#/import"><Upload size={19}/><strong>导入自己的词书</strong><span>选择 TXT 文件或直接粘贴文本</span></a>}
-    {entry && <Dialog title="试读 · 大学英语" onClose={() => setPreview(undefined)}>
+    </article>)}</div>
+    {error && <p role="alert" className="inline-error">{error}</p>}
+    {available.some(v=>v.url) && <CetCredits/>}
+    {preview && entry && <Dialog title={preview.volume.name+' · 试读'} onClose={()=>setPreview(undefined)}>
       <div className="dialog-body sample-page">
-        <div className="sample-tabs">{samples.map((word, i) =>
-          <button key={word} aria-pressed={i === index} onClick={() => setIndex(i)}>{word}</button>)}</div>
-        <div className="listen-row"><Word as="h3" text={entry.word}/><Listen text={entry.word} label="朗读词头"/></div>
-        {entry.senses.map(s => <article key={s.id}>
-          <div><span className="chip chip-muted">{s.origin === 'book' ? entry.chapter : '补充义项'}</span> /{s.ipa}/</div>
-          <strong>{s.pos} {s.zh}</strong>
-          <SenseContent sense={s}/>
-        </article>)}
+        <p className="quiet">{preview.volume.count} 个词 · {preview.volume.note}{preview.volume.url ? ' · 按字母排序，每单元至多 50 词' : ' · 32 个小节'}</p>
+        <div className="sample-tabs">{samples?.map((s,i)=>
+          <button key={s.id} aria-pressed={i===index} onClick={()=>setIndex(i)}>{s.word}</button>)}</div>
+        <EntryPreview key={entry.id} entry={entry}/>
       </div>
-      <div className="dialog-actions"><button className="button secondary" onClick={() => setPreview(undefined)}>返回</button>{add}</div>
+      <div className="dialog-actions"><button className="button secondary" onClick={()=>setPreview(undefined)}>返回</button>
+        <button className="button primary" onClick={()=>{ setPreview(undefined); install(preview.book) }}>加入我的词书</button></div>
     </Dialog>}
-  </>
+  </section>
 }

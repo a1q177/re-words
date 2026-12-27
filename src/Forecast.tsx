@@ -52,7 +52,7 @@ export function Forecast({ events, now }: { events: ReviewEvent[]; now: Date }) 
       <div className="recall-summary"><h3>{time(point)} · 预计回忆率</h3>
         <div><span>按时复习并记得</span><strong>{scale(chosen.studied)}</strong></div>
         <div><span>不再复习</span><strong>{scale(chosen.skipped)}</strong></div>
-        <p>{events.length?'拖动图表看预测，点下方词卡看单词曲线。':'完成首次词卡评分后，这里会显示你的预测。'}</p>
+        <p>{events.length?'拖动曲线，比较不同时间的预计回忆率。':'完成首次词卡评分后，这里会显示你的预测。'}</p>
       </div>
     </div>
   </section>

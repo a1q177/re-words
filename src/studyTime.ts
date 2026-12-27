@@ -1,0 +1,42 @@
+import { useEffect } from 'react'
+import { dayKey } from './learning.ts'
+import { recall, remember } from './preferences.ts'
+
+// Only foreground time in a live lesson counts. Stop after 90 seconds of inactivity.
+export function readMinutes(now: Date) {
+  return Math.floor((Number(recall('study-ms-'+dayKey(now))) || 0) / 60000)
+}
+
+export function useStudyTime(active: boolean) {
+  useEffect(()=>{
+    if (!active) return
+    let last = Date.now()
+    let interaction = last
+    function save() {
+      const now = Date.now()
+      const elapsed = Math.min(now,interaction+90000)-last
+      if (elapsed>0 && elapsed<30000) {
+        const key = 'study-ms-'+dayKey(new Date(last))
+        remember(key,String((Number(recall(key))||0)+elapsed))
+      }
+      last = now
+    }
+    function visible() {
+      if (document.hidden) { save(); interaction=0 }
+      else last=interaction=Date.now()
+    }
+    function touch() { save(); interaction=Date.now() }
+    const timer = window.setInterval(save,10000)
+    const events = ['pointerdown','keydown','wheel']
+    events.forEach(e=>window.addEventListener(e,touch,{passive:true}))
+    document.addEventListener('visibilitychange',visible)
+    window.addEventListener('pagehide',save)
+    return ()=>{
+      save()
+      window.clearInterval(timer)
+      events.forEach(e=>window.removeEventListener(e,touch))
+      document.removeEventListener('visibilitychange',visible)
+      window.removeEventListener('pagehide',save)
+    }
+  },[active])
+}

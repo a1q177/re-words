@@ -1,19 +1,21 @@
+import { upgradeCet } from './cetResources.ts'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlertCircle, BookOpen, Check, CircleHelp, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2 } from 'lucide-react'
+import { AlertCircle, ChartNoAxesColumn, Check, CircleHelp, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2 } from 'lucide-react'
 import { Guide } from './Guide.tsx'
-import { option, remember } from './preferences.ts'
+import { remember } from './preferences.ts'
 import { BookPage } from './BookPage.tsx'
 import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
 import { EntryEditor } from './EntryEditor.tsx'
 import { ImportPage } from './ImportPage.tsx'
 import { appendImport, makeBook } from './importer.ts'
-import { activateSession, continueAfterMiss, pickQueuedCard, rateCard, undoRating, wordKey } from './model.ts'
-import type { Book, Data, Entry, Rating, Session } from './model.ts'
-import { ReviewPage, SettingsPage } from './ReviewSettings.tsx'
+import { activateSession, removeBook, unfinishedSessions, continueAfterMiss, pickQueuedCard, rateCard, undoRating, wordKey } from './model.ts'
+import type { Book, Data, Entry, Plan, Rating, Session } from './model.ts'
+import { ReviewPage } from './ReviewPage.tsx'
+import { SettingsPage } from './ReviewSettings.tsx'
 import { loadData, saveData } from './storage.ts'
 import type { Guard } from './storage.ts'
-import { addCollegeBook, collegeId } from './pack.ts'
+import { installBook, collegeId, cet4Id, cet6Id } from './pack.ts'
 import { College } from './College.tsx'
 import { Study } from './Study.tsx'
 import { Empty } from './ui.tsx'
@@ -22,11 +24,17 @@ import './deck.css'
 import './sync.css'
 import './edition.css'
 import './cards-ux.css'
+import './plan.css'
+import './review.css'
+import { Stats } from './Stats.tsx'
+import { dailyPlan, planFor } from './learning.ts'
+import { useStudyTime } from './studyTime.ts'
 
 const navigation = [
   { key: '/', label: '学习主页', mobile: '主页', icon: House },
   { key: '/books', label: '我的词书', mobile: '词书', icon: LibraryBig },
   { key: '/review', label: '复习', mobile: '复习', icon: RotateCcw },
+  { key: '/stats', label: '学习统计', mobile: '统计', icon: ChartNoAxesColumn },
   { key: '/settings', label: '设置与备份', mobile: '设置', icon: Settings2 },
 ]
 const getPath = () => window.location.hash.slice(1) || '/'
@@ -43,6 +51,7 @@ function App() {
   const toastTimer = useRef(0)
   const durable = useRef(true)
   const replacing = useRef(false)
+  useStudyTime(path==='/study' && !!data?.session && data.session.position < data.session.items.length)
 
   useEffect(() => {
     let active = true
@@ -50,8 +59,6 @@ function App() {
       if (active) {
         stateRef.current = value
         setData(value)
-        if (getPath()==='/' && !value.session && !value.events.length && value.books.every(b=>b.demo)
-          && option('welcome', ['seen','new'] as const, 'new')==='new') setGuide(true)
       }
     }).catch(() => { if (active) setError('无法读取浏览器中的词书库。请允许网站存储，然后重新加载。') })
     const change = () => { setGuide(false); setPath(getPath()); window.scrollTo(0, 0) }
@@ -104,9 +111,11 @@ function App() {
     replacing.current = true
     try {
       await writes.current
+      let warning = ''
+      if (reason !== '删除前') next = await upgradeCet(next, message => { warning = message })
       await saveData(next, expected, reason, !durable.current)
       durable.current = true
-      setError('')
+      setError(warning)
       accept(next)
       notify(reason === '删除前' ? '已删除词书' : reason === '合并前' ? '本机已合并学习记录' : '已恢复词书与学习进度')
     } catch (e) {
@@ -116,6 +125,18 @@ function App() {
   }
 
   function start(session: Session) {
+    const current = stateRef.current
+    if (session.purpose === 'daily' && current && session.scope?.bookId === planFor(current).bookId) {
+      const book = current.books.find(b=>b.id===session.scope?.bookId)
+      if (book) {
+        const task = dailyPlan(current,book,new Date())
+        session = task.resume ?? task.newCards()
+        if (!session.items.length) {
+          notify('今天的新词已学完，可以在词书中自由练习')
+          return
+        }
+      }
+    }
     if (!session.items.length) return
     if (session.scope?.bookId) remember('last-book', session.scope.bookId)
     setToast('')
@@ -174,6 +195,7 @@ function App() {
         events: movesWord ? previous.events.map(updateTarget) : previous.events,
         session: previous.session && movesWord ? { ...previous.session, items: previous.session.items.map(updateTarget) } : previous.session,
         ...(paused ? { paused } : {}),
+        ...(movesWord && previous.savedSessions && { savedSessions: previous.savedSessions.map(s=>({...s,items:s.items.map(updateTarget)})) }),
       }
     }, '编辑前')
     setEditing(null)
@@ -199,33 +221,27 @@ function App() {
   async function deleteBook(book: Book) {
     const previous = stateRef.current
     if (!previous) return
-    const next = {
-      ...previous, books: previous.books.filter(({ id }) => id !== book.id),
-      events: previous.events.filter((event) => event.target.bookId !== book.id),
-      session: previous.session?.items.some((item) => item.target.bookId === book.id) ? null : previous.session,
-    }
-    if (next.paused?.items.some((item) => item.target.bookId === book.id)) delete next.paused
-    await restore({
-      ...next,
-    }, '删除前', previous)
+    await restore(removeBook(previous,book.id), '删除前', previous)
   }
 
   function install(book: Book) {
-    const existing = stateRef.current?.books.find(b => b.id === collegeId)
-    if (!existing) {
-      persist(prior => addCollegeBook(prior, book))
-      notify('已加入我的词书，可直接开始学习')
+    if (!stateRef.current?.books.some(b=>b.id===book.id)) {
+      persist(prior=>installBook(prior,book))
+      notify('已加入我的词书')
     }
     window.location.hash = bookUrl(book).slice(1)
   }
 
-  const selectedNav = path.startsWith('/books/') ? '/books' : path === '/study' ? '/books' : path
+  function savePlan(plan:Plan) {
+    persist(prior=>({...prior,settings:{...prior.settings,plan}}))
+    notify('已更新每日计划')
+  }
+
+  const selectedNav = path.startsWith('/stats/') ? '/stats' : path.startsWith('/books/') || path==='/import' || path==='/study' ? '/books' : path
   let content
   if (data) {
-    const installed = data.books.some(book => book.id === collegeId)
-    const parked = data.paused && data.paused.position < data.paused.items.length ? data.paused : undefined
-    const resumeCards = [data.session, parked].find(session => session?.mode === 'cards' && session.position < session.items.length)
-    if (path === '/') content = <Dashboard data={data} install={install} resumeCards={resumeCards ? () => start(resumeCards) : undefined}/>
+    if (path === '/') content = <Dashboard data={data} install={install} start={start} save={savePlan}/>
+    else if (selectedNav === '/stats') content = <Stats key={path} data={data} start={start} initial={data.books.find(b=>path==='/stats/'+encodeURIComponent(b.id))?.id ?? ''}/>
     else if (path === '/books') content = <Library data={data} install={install}/>
     else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport} install={install}/>
     else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate} pick={pick} annotate={annotate}
@@ -241,10 +257,12 @@ function App() {
     else if (path === '/settings') content = <SettingsPage data={data} update={(settings) => persist((prior) => ({ ...prior, settings }))} restore={restore} deleteBook={deleteBook}/>
     else {
       const book = data.books.find((candidate) => bookUrl(candidate).slice(1) === path)
-      content = book ? <BookPage key={book.id} book={book} edit={edit} start={start}
-        resume={data.session?.scope?.bookId===book.id && data.session.position < data.session.items.length ? data.session : undefined}
-        paused={parked && (parked.scope?.bookId ?? parked.items[0]?.target.bookId) === book.id ? parked : undefined}/>
-        : !installed && path === '/books/' + collegeId ? <College install={install}/>
+      const offered = [collegeId,cet4Id,cet6Id].find(id=>path==='/books/'+id)
+      content = book ? <BookPage key={book.id} book={book} mnemonics={data.settings.mnemonics} edit={edit} start={start}
+        sessions={unfinishedSessions(data).filter(s=>s.scope?.bookId===book.id)}
+        planned={planFor(data).bookId===book.id}
+        plan={()=>{ if(planFor(data).bookId!==book.id)savePlan({...planFor(data),bookId:book.id});window.location.hash='/' }}/>
+        : offered ? <College install={install} only={offered}/>
         : <div className="panel"><Empty title="找不到这个页面" text="词书可能已被移除。" action={<a href="#/" className="button primary">回到主页</a>}/></div>
     }
   }
@@ -256,7 +274,7 @@ function App() {
       document.getElementById('main-content')?.focus()
     }}>跳到内容</a>
     <aside className="sidebar">
-      <a href="#/" className="brand"><span className="brand-mark"><BookOpen size={22}/></span><span><strong>词页</strong><small>我的词汇书</small></span></a>
+      <a href="#/" className="brand"><img className="brand-mark" src="./mark.svg" alt=""/><span><strong>词页</strong><small>我的词汇书</small></span></a>
       <nav aria-label="主导航" className="desktop-nav">
         {navigation.map(({ key, label, icon: Icon }) => <a key={key} href={`#${key}`} className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={20}/>{label}</a>)}
       </nav>
@@ -264,16 +282,16 @@ function App() {
     </aside>
     <div className="workspace">
       <header className="topbar"><div className="topbar-inner">
-        <a className="mobile-brand brand" href="#/"><span className="brand-mark"><BookOpen size={20}/></span><strong>词页</strong></a>
+        <a className="mobile-brand brand" href="#/"><img className="brand-mark" src="./mark.svg" alt=""/><strong>词页</strong></a>
         <span className="top-location">{path === '/study' ? '学习' : path === '/import' ? '导入' : navigation.find(({ key }) => key === selectedNav)?.label ?? '词页'}</span>
         <div className="top-tools"><button className="guide-help" onClick={()=>setGuide(true)} aria-label="新手教程"><CircleHelp size={17}/>新手教程</button>
           <a className="button top-import" href="#/import"><Plus size={17}/> 导入词书</a></div>
       </div></header>
-      <main className="content" id="main-content" tabIndex={-1}>
+      <main key={path} className="content" id="main-content" tabIndex={-1}>
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
         {content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}
       </main>
-      <footer className="content-footer"><span>词页 v0.8</span><a href="#/settings">备份与同步</a></footer>
+      <footer className="content-footer"><span>词页 v1.1</span><a href="#/settings">备份与同步</a></footer>
     </div>
     <nav aria-label="移动端导航" className="mobile-nav">{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>

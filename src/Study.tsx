@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { BookOpenText, CheckCircle2, Undo2, WalletCards } from 'lucide-react'
 import { Cards } from './Cards.tsx'
 import { Swipe, type PadMode } from './swipe.ts'
 import { Reader } from './Reader.tsx'
-import { ratingLabels, resolveItem, startCards, startReading, targetKey } from './model.ts'
+import { ratingLabels, startCards, startReading, targetKey, unfinishedSessions } from './model.ts'
+import { createCardLookup } from './cardDeck.ts'
 import type { Book, Data, Entry, Rating, Session } from './model.ts'
 import { bookUrl } from './Dashboard.tsx'
 import { option, remember } from './preferences.ts'
@@ -22,7 +23,8 @@ export function Study({ data, start, move, rate, pick, undo, edit, setMask, togg
   const [gesture] = useState(() => new Swipe())
   const [hand, setHandState] = useState<Handedness>(() => option('hand', ['left', 'right'] as const, 'right'))
   const changeHand = (value: Handedness) => { setHandState(value); remember('hand', value) }
-  const [knownPeek, setKnownPeek] = useState<KnownPeekInfo | null>(null)
+  const [knownPeek, setKnownPeek] = useState<(KnownPeekInfo & { position: number }) | null>(null)
+  const lookup = useMemo(() => createCardLookup(data.books), [data.books])
   const peekId = useRef(0)
   const pad = { gesture, mode: data.settings.touchpad ?? 'natural', change: setPad }
   const session = data.session
@@ -32,9 +34,8 @@ export function Study({ data, start, move, rate, pick, undo, edit, setMask, togg
   const book = data.books.find((candidate) => candidate.id === (item?.target.bookId ?? session.scope?.bookId))
   const jump = (position: number) => move(session.id, position)
   const sessionBook = session.scope ? data.books.find(({ id }) => id === session.scope?.bookId) : undefined
-  const parked = data.paused && data.paused.position < data.paused.items.length ? data.paused : undefined
-  const parkedBookOf = (mode: Session['mode']) => parked && parked.mode === mode && sessionBook &&
-    (parked.scope?.bookId ?? parked.items[0]?.target.bookId) === sessionBook.id ? parked : undefined
+  const parkedBookOf = (mode: Session['mode']) => sessionBook && unfinishedSessions(data).find(candidate =>
+    candidate.id !== session.id && candidate.mode === mode && candidate.scope?.bookId === sessionBook.id)
   const parkedCards = parkedBookOf('cards')
   const parkedBook = parkedBookOf('book')
   const openCards = sessionBook && session.scope ? () => start(parkedCards ?? startCards(sessionBook, session.scope!, 'example', session.includeSupplements, session.extraSenseIds)) : undefined
@@ -52,14 +53,20 @@ export function Study({ data, start, move, rate, pick, undo, edit, setMask, togg
   }
   const showing = Math.min(session.items.length, session.position + 1)
   const progress = session.items.length ? Math.min(100, session.position / session.items.length * 100) : 0
-  if (session.mode === 'cards' && item && book && resolveItem(book, item).entries.length) {
-    const visiblePeek = knownPeek?.sessionId === session.id ? knownPeek : null
-    return <Cards key={session.id + '-' + session.position + '-' + (session.pickSeq ?? 0)} book={book} item={item} session={session} events={data.events} pad={pad}
+  if (session.mode === 'cards' && item && book && lookup(item).entries.length) {
+    const visiblePeek = knownPeek?.sessionId === session.id && knownPeek.position === session.undo?.position ? knownPeek : null
+    // Save the rating in the same interaction, even if the learner exits during the
+    // animation. Only the displayed card lags behind the committed session.
+    const shown = visiblePeek?.fresh ? { ...session, position: visiblePeek.position } : session
+    return <Cards key={shown.id + '-' + shown.position + '-' + (shown.pickSeq ?? 0)} lookup={lookup}
+      item={shown.items[shown.position]} session={shown} events={data.events} pad={pad}
       showMnemonic={data.settings.mnemonics} openBook={openBook} hand={hand} setHand={changeHand}
       knownPeek={visiblePeek}
-      onKnown={(word,meaning)=>setKnownPeek({id:++peekId.current,sessionId:session.id,word,meaning,fresh:true})}
+      onKnown={(word,meaning)=>{
+        setKnownPeek({id:++peekId.current,sessionId:session.id,position:session.position,word,meaning,fresh:true})
+        rate(session.id,session.position,'known')
+      }}
       onKnownDealt={()=>setKnownPeek(current=>current?{...current,fresh:false}:current)}
-      onReclaimKnown={()=>{setKnownPeek(null);undo()}}
       pick={(position,index)=>{setKnownPeek(null);pick(session.id,position,index)}}
       rate={(rating,show) => { if(rating!=='known')setKnownPeek(null); rate(session.id, session.position, rating,show) }}
       undo={()=>{setKnownPeek(null);undo()}} edit={edit}/>
@@ -72,7 +79,7 @@ export function Study({ data, start, move, rate, pick, undo, edit, setMask, togg
     {item && <div className="study-progress"><div className="progress-track" role="progressbar" aria-label="本轮进度"
       aria-valuemin={0} aria-valuemax={session.items.length} aria-valuenow={session.position}><span style={{ width: `${progress}%` }}/></div>
       <span>{showing} / {session.items.length}</span></div>}
-    {!item ? <Finish data={data} session={session} back={back} openCards={openCards} undo={undo}/>
+    {!item ? <Finish data={data} session={session} back={back} openCards={openCards} undo={()=>{setKnownPeek(null);undo()}}/>
       : <Empty title="这条内容已被移除" text="可以跳过这条内容继续学习。"
         action={<button className="button primary" onClick={() => jump(session.position + 1)}>跳过</button>}/>}
   </div>
@@ -90,7 +97,8 @@ function Finish({ data, session, back, openCards, undo }: { data: Data; session:
     {session.mode === 'cards' && <div className="finish-stats">{(['known', 'hard', 'again'] as const).map((rating) =>
       <div key={rating} className={rating}><strong>{counts[rating]}</strong><span>{ratingLabels[rating]}</span></div>)}</div>}
     <div className="actions">{session.mode === 'cards' && session.undo && <button className="button secondary" onClick={undo}><Undo2 size={17}/> 撤销上一张</button>}
-      <a className="button secondary" href={back}>{session.scope ? '返回词书' : '返回复习'}</a>
+      <a className="button secondary" href="#/">回到主页</a>
+      {session.scope && <a className="button secondary" href={back}>返回词书</a>}
       {session.mode === 'book' && openCards ? <button className="button primary" onClick={openCards}><WalletCards size={18}/> 开始卡片检验</button>
         : <a className="button primary" href="#/review">查看复习</a>}</div>
   </section>

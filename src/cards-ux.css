@@ -1,7 +1,9 @@
 /* Mobile card ergonomics, handedness and the full-content browse deck. */
 @keyframes listen-spin { to { transform: rotate(360deg); } }
 .listen-loading { animation: listen-spin .8s linear infinite; }
-.listen .icon-button[aria-busy="true"] { cursor: progress; }
+.listen .icon-button[aria-busy="true"] { cursor: pointer; }
+.listen[data-speech="playing"] .icon-button { color: #145848; background: #daf1e7; }
+.listen[data-speech="playing"] .icon-button svg { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .listen-loading { animation-duration: 1.8s; } }
 
 /* Shared hand switch (review deck progress row on phones, browse deck toolbar). */
@@ -181,7 +183,7 @@
   position: absolute; left: 50%; top: 50%; width: 3px; height: 19px; transform: translate(-50%, -50%); border-radius: 4px;
   background: #ffe3a3a8; box-shadow: 0 0 7px #ffd87a55; pointer-events: none; transition: opacity .15s ease;
 }
-.pick-knob {
+.card-picker .pick-knob {
   position: absolute; left: 50%; top: 50%; z-index: 2; width: 78px; height: 44px; padding: 0; border-radius: 17px;
   display: grid; place-items: center; cursor: grab; touch-action: none; outline: none;
   border: 1px solid #fff2ce; color: #5a3c12; background: linear-gradient(145deg, #ffecb4, #dcb267);
@@ -239,7 +241,7 @@
   .pick-caption b { font-size: .86rem; }
   .pick-hint { font-size: .71rem; }
   .pick-track { height: 46px; }
-  .pick-knob { width: 70px; height: 41px; border-radius: 15px; }
+  .card-picker .pick-knob { width: 70px; height: 41px; border-radius: 15px; }
   .pick-grip i { height: 18px; }
 }
 @media (max-width: 700px) and (max-height: 670px) {
@@ -248,4 +250,96 @@
 @media (prefers-reduced-motion: reduce) {
   .pick-knob { transition: none !important; }
   .table-view .commands { transition: none !important; }
+}
+
+/* Keep the undo action beside the three counts on compact screens. */
+.deck-tray { display: contents; }
+.felt .known-peek { min-width: min(104px, 37vw); grid-template-columns: minmax(0, 1fr); }
+.felt .known-peek small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.felt .undo-card strong { display: flex; align-items: center; gap: 5px; color: #366350; font-size: .85rem; font-weight: 600; }
+.deck-guide .picker-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  padding: 3px 7px; min-height: 30px; border: 1px solid #cde7d751; border-radius: 99px;
+  color: #e2f1e9; white-space: nowrap; line-height: 1.2;
+}
+.deck-guide .picker-toggle:hover { background: #ffffff12; }
+.card-picker[hidden] { display: none; }
+.table-view.no-picker .felt { --card-h: clamp(320px, min(59dvh, 100dvh - 300px), 590px); }
+.table-view .card-foot button:focus-visible, .table-view button:focus-visible { outline-offset: 3px; }
+.table-view .deck-guide button:focus-visible { outline: 2px solid var(--gold); }
+.table-view .solution .ink-note { max-width: 100%; text-wrap: pretty; }
+.table-view .turner .solution { height: var(--card-h); }
+.table-view .solution .answer-center {
+  position: relative; min-height: 0; overflow-y: auto; overflow-x: hidden; justify-content: flex-start;
+  mask-image: linear-gradient(to bottom, var(--top-ink, #000), #000 13px, #000 calc(100% - 13px), var(--bottom-ink, #000));
+  scrollbar-width: thin; scrollbar-color: #bdb59b transparent;
+}
+.table-view .answer-center.has-content-above { --top-ink: transparent; }
+.table-view .answer-center.has-content-below { --bottom-ink: transparent; }
+.table-view .solution .answer-center > * { flex: none; }
+.table-view .sound-hint { background: #f7eacf; border-radius: 9px; padding: 5px 10px; }
+.table-view .sound-hint small { display: inline-block; color: #866a45; margin-inline-start: 6px; }
+.table-view .solution .answer-center > :first-child { margin-top: auto; }
+.table-view .solution .answer-center > :last-child { margin-bottom: auto; }
+.card-foot .more-answer { min-height: 32px; padding: 6px 8px; border-radius: 50%; background: #164c3a10; }
+.table-view .commands .rate-button:disabled { opacity: .78; cursor: default; }
+@keyframes undo-appear { from { opacity: 0; scale: .92; } }
+@media (min-width: 701px) and (max-width: 920px) {
+  .table-view .known-peek { max-width: min(23vw, 165px); }
+}
+@media (max-width: 700px) {
+  .deck-tray {
+    display: flex; align-items: center; justify-content: center; position: relative;
+    width: min(100%, 470px); min-height: 52px; margin-top: auto;
+  }
+  .deck-tray.with-undo { justify-content: flex-start; }
+  .table-view .deck-tray.with-undo .piles { transform: none; width: 58%; justify-content: space-around; gap: 3px; }
+  .deck-tray.with-undo .pile { display: grid; gap: 1px; text-align: center; font-size: .72rem; }
+  .deck-tray.with-undo .pile i { display: none; }
+  .deck-tray.with-undo .pile b { color: var(--chip); }
+  .deck-tray .known-peek {
+    top: 50%; right: 0; translate: 0 -50%; max-width: 41%; min-width: 90px;
+    padding: 5px 9px 6px; gap: 1px; box-shadow: 0 2px #e7dabb, 0 6px 15px #001e1840;
+  }
+  .deck-tray .known-peek strong { font-size: .86rem; }
+  .deck-tray .known-peek small { font-size: .74rem; }
+  .table-view .commands .deck-guide { gap: clamp(7px, 3vw, 16px); margin-top: 9px; }
+  .deck-guide .picker-toggle { padding: 5px 7px; gap: 1px; }
+  .table-view .felt { --card-h: clamp(266px, min(54dvh, 100dvh - 410px), 480px); }
+  .table-view.no-picker .felt { --card-h: clamp(280px, min(59dvh, 100dvh - 337px), 530px); }
+}
+@media (max-width: 355px) {
+  .table-view .commands .deck-guide { gap: 6px; font-size: .7rem; }
+  .deck-guide .picker-toggle { padding-inline: 4px; }
+  .commands .rate-copy small { font-size: .68rem; }
+}
+@media (max-width: 700px) and (max-height: 670px) {
+  .table-view .felt { padding-top: 6px; --air: 14px; }
+  .table-view .flashcard.question { padding-bottom: 17px; }
+  .table-view.no-picker .felt { --card-h: clamp(254px, 100dvh - 295px, 370px); }
+  .table-view .flashcard.solution { padding-block: 10px; }
+  .table-view .solution .answer-center { padding-block: 4px; }
+  .table-view .solution .card-foot { flex-wrap: nowrap; }
+  .table-view .solution .card-foot button { font-size: .76rem; padding-inline: 5px; }
+}
+@keyframes deck-arrive {
+  from { translate: 0 7px; }
+  to { translate: 0; }
+}
+@keyframes deck-glint {
+  0%, 100% { opacity: 1; scale: 1; }
+  35% { opacity: .55; scale: .85; }
+  72% { opacity: 1; scale: 1.12; }
+}
+@keyframes pile-pulse {
+  from { transform: translateY(3px); color: var(--chip); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .table-view .felt > .stack { animation: deck-arrive .26s cubic-bezier(.2,.75,.2,1); }
+  .table-view .hand .question .print-scene g > path:last-child {
+    transform-box: fill-box; transform-origin: center; animation: deck-glint .8s ease-out;
+  }
+  .pile b { animation: pile-pulse .22s ease-out; }
+  .finish .empty-icon { animation: deck-glint .55s ease-out; }
+  .table-view .undo-card, .table-view .sound-hint { animation: undo-appear .2s ease-out; }
 }

@@ -1,10 +1,9 @@
+import { Word } from './Word.tsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { BookOpen, ChevronDown, Hand as HandIcon, LoaderCircle, Square, Volume2, X } from 'lucide-react'
-import type { Sense } from './model.ts'
-import { pronunciationSources } from './pronunciation.ts'
-import type { PronunciationSource } from './pronunciation.ts'
-import { acquireAudio, forgetAudio, isAudioCached, prewarmPronunciation, rememberPronunciationSource } from './audioCache.ts'
+import type { Entry, Sense } from './model.ts'
+import { playPronunciation, prewarmPronunciation } from './audioCache.ts'
 
 export const chapterLabel = (value: string) => value || '未分组'
 export const numberLabel = (value: number) => new Intl.NumberFormat('zh-CN').format(value)
@@ -71,168 +70,67 @@ export function HandToggle({ hand, onChange }: { hand: Handedness; onChange: (ha
 
 export function Listen({ text, label, className, notify, preload = false }: { text: string; label: string; className?: string; notify?: (message: string) => void; preload?: boolean }) {
   const [error, setError] = useState('')
-  const [playing, setPlaying] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [status, setStatus] = useState<'idle'|'loading'|'playing'>('idle')
   const current = useRef<(() => void) | null>(null)
-  useEffect(() => { window.speechSynthesis?.getVoices() }, [])
-  useEffect(() => () => {
-    current.current?.()
+  useEffect(() => {
+    setError('')
+    const hide = () => current.current?.()
+    window.addEventListener('pagehide', hide)
+    return () => {
+      window.removeEventListener('pagehide', hide)
+      hide()
+    }
   }, [text])
   useEffect(() => {
-    if (!preload || lookupTrack(text)) return
-    prewarmPronunciation(text)
+    if (!error) return
+    const timer = window.setTimeout(() => setError(''), 4500)
+    return () => window.clearTimeout(timer)
+  }, [error])
+  useEffect(() => {
+    if (preload && !lookupTrack(text)) prewarmPronunciation(text)
   }, [text, preload])
+
   function speak() {
     if (current.current) { current.current(); return }
     stopPlayback?.()
     setError('')
     notify?.('')
-    const report = (message: string) => { if (notify) notify(message); else setError(message) }
-    const track = lookupTrack(text)
-    let markStarted: (() => void) | null = null
-    const begin = (cancel: () => void) => {
-      const stop = () => {
+    const controller = new AbortController()
+    const stop = () => {
+      if (current.current !== stop) return
+      current.current = null
+      if (stopPlayback === stop) stopPlayback = undefined
+      controller.abort()
+      setStatus('idle')
+    }
+    current.current = stopPlayback = stop
+    setStatus('loading')
+    playPronunciation(text, {
+      signal: controller.signal,
+      start: () => setStatus('playing'),
+      end: message => {
         if (current.current !== stop) return
-        current.current = null
-        stopPlayback = undefined
-        markStarted = null
-        setPlaying(false)
-        setLoading(false)
-        cancel()
-      }
-      current.current = stopPlayback = stop
-      setPlaying(false)
-      setLoading(true)
-      markStarted = () => { if (current.current === stop) { setLoading(false); setPlaying(true) } }
-      return stop
-    }
-    const started = () => markStarted?.()
-    if (track) {
-      const audio = new Audio('data:audio/mpeg;base64,' + track)
-      const stop = begin(() => { audio.pause(); audio.onended = null; audio.onplaying = null; audio.onerror = null })
-      audio.onplaying = started
-      audio.onended = stop
-      audio.onerror = () => { if (current.current === stop) { stop(); report('无法播放，请检查浏览器的音频权限。') } }
-      void audio.play().catch(() => {
-        if (current.current === stop) { stop(); report('无法播放，请检查浏览器的音频权限。') }
-      })
-      return
-    }
-    const speakLocally = () => {
-      const synth = window.speechSynthesis
-      const voices = synth?.getVoices().filter(v => v.localService && /^en[-_]/i.test(v.lang))
-      const voice = voices?.find(v => v.lang === 'en-GB') ?? voices?.[0]
-      if (!voice) {
-        report('暂时无法播放发音，请检查网络后重试，或在系统中安装英语语音。')
-        return
-      }
-      const utterance = new SpeechSynthesisUtterance(text.replace(/\bsb\./g, 'somebody').replace(/\bsth\./g, 'something'))
-      const stop = begin(() => {
-        utterance.onend = null
-        utterance.onerror = null
-        utterance.onstart = null
-        synth.cancel()
-      })
-      utterance.voice = voice
-      utterance.lang = voice.lang
-      utterance.rate = 0.9
-      utterance.onstart = started
-      utterance.onerror = event => {
-        if (!['interrupted','canceled'].includes(event.error)) report('朗读未成功，请检查系统英语语音。')
         stop()
-      }
-      utterance.onend = stop
-      synth.speak(utterance)
-    }
-
-    // Public builds have no embedded dictionary audio. Cached clips are tried even
-    // offline; uncached online sources are tried when a connection is available.
-    const available = pronunciationSources(text)
-    if (!available.length) { speakLocally(); return }
-    const playSources = (sources: PronunciationSource[]) => {
-    let cancelled = false
-    let player: HTMLAudioElement | null = null
-    let timer = 0
-    let attempt = 0
-    const stop = begin(() => {
-      cancelled = true
-      attempt += 1
-      window.clearTimeout(timer)
-      if (!player) return
-      player.onplaying = player.onended = player.onerror = null
-      player.pause()
-      player = null
-    })
-    const next = () => {
-      if (cancelled) return
-      const source = sources.shift()
-      if (!source) { stop(); speakLocally(); return }
-      const mine = ++attempt
-      let startedThis = false
-      let failed = false
-      const giveUp = () => {
-        if (failed || cancelled || mine !== attempt) return
-        failed = true
-        window.clearTimeout(timer)
-        if (player) {
-          player.onplaying = player.onended = player.onerror = null
-          player.pause()
-          player = null
-        }
-        next()
-      }
-      // A cold clip must be fetched with no Referer before the media element is
-      // created; wait for that preparation here, then play from the cached clip.
-      timer = window.setTimeout(giveUp, 8000)
-      void acquireAudio(source).then(audio => {
-        if (cancelled || failed || mine !== attempt) { audio?.pause(); return }
-        if (!audio) { giveUp(); return }
-        player = audio
-        try { audio.currentTime = 0 } catch { /* A freshly loading clip starts at zero anyway. */ }
-        audio.onplaying = () => {
-          if (cancelled || mine !== attempt) return
-          startedThis = true
-          window.clearTimeout(timer)
-          started()
-          rememberPronunciationSource(source)
-        }
-        audio.onended = () => { if (!cancelled && mine === attempt) stop() }
-        audio.onerror = () => {
-          if (cancelled || mine !== attempt) return
-          if (startedThis) { stop(); report('朗读中断，请重试。') }
-          else { forgetAudio(source.url, audio); giveUp() }
-        }
-        void audio.play().catch(error => {
-          if (cancelled || mine !== attempt || failed) return
-          if (startedThis) { stop(); report('朗读中断，请重试。') }
-          else {
-            if (error instanceof DOMException && error.name === 'NotSupportedError') forgetAudio(source.url, audio)
-            giveUp()
-          }
-        })
-      }).catch(giveUp)
-    }
-    next()
-    }
-    if (navigator.onLine === false) {
-      void Promise.all(available.map(async source => await isAudioCached(source.url) ? source : null)).then(hits => {
-        if (current.current || stopPlayback) return
-        const cached = hits.filter((source): source is PronunciationSource => Boolean(source))
-        if (cached.length) playSources(cached)
-        else speakLocally()
-      })
-    } else playSources(available)
+        if (message) (notify ?? setError)(message)
+      },
+    }, lookupTrack(text))
   }
-  const hint = playing ? '停止朗读' : loading ? '正在准备发音' : label
-  return <span className={'listen' + (className ? ' ' + className : '')}><button className="icon-button" aria-label={hint} title={hint} aria-busy={loading} onClick={speak}>{playing ? <Square size={14} fill="currentColor"/> : loading ? <LoaderCircle size={17} className="listen-loading"/> : <Volume2 size={18}/>}</button>
-    {error && <small role="status">{error}</small>}</span>
+  const playing = status === 'playing'
+  const loading = status === 'loading'
+  const hint = playing ? '停止朗读' : loading ? '正在准备发音，点按取消' : label
+  return <span className={'listen' + (className ? ' ' + className : '')} data-speech={status}>
+    <button type="button" className="icon-button" aria-label={hint} title={hint} aria-busy={loading} onClick={speak}>
+      {playing ? <Square size={14} fill="currentColor"/> : loading ? <LoaderCircle size={17} className="listen-loading"/> : <Volume2 size={18}/>}
+    </button>
+    {error && <small role="status">{error}</small>}
+  </span>
 }
 
-export function SenseContent({ sense, masked = false, mnemonics = true }: { sense: Sense; masked?: boolean; mnemonics?: boolean }) {
+export function SenseContent({ sense, masked = false, mnemonics = true, preload = false }: { sense: Sense; masked?: boolean; mnemonics?: boolean; preload?: boolean }) {
   return <div className="sense-content">
     {!masked && sense.en && <p className="definition-en">{sense.en}</p>}
     {sense.examples.map((example, index) => <blockquote key={index}>
-      <div className="listen-row"><p lang="en">{example.en}</p><Listen text={example.en} label="朗读例句"/></div>
+      <div className="listen-row"><p lang="en">{example.en}</p>{example.en.trim() && <Listen text={example.en} label="朗读例句" preload={preload && index===0}/>}</div>
       {!masked && example.zh && <p>{example.zh}</p>}
       {!masked && example.source && <cite>{example.source}</cite>}
     </blockquote>)}
@@ -246,4 +144,15 @@ export function SenseContent({ sense, masked = false, mnemonics = true }: { sens
       <p className="hint">{claim.source}{claim.period ? ` · ${claim.period}` : ''}</p>
     </details>)}</div>}
   </div>
+}
+
+export function EntryPreview({ entry, mnemonics }: { entry: Entry; mnemonics?: boolean }) {
+  return <>
+    <div className="listen-row"><Word as="h3" text={entry.word}/><Listen text={entry.word} label="朗读词头"/></div>
+    {entry.senses.map(s => <article key={s.id}>
+      <span className="chip">{s.origin === 'supplement' ? '补充' : chapterLabel(entry.chapter)}</span> {s.ipa && '/'+s.ipa+'/'}
+      <strong>{s.pos} {s.zh}</strong>
+      <SenseContent sense={s} mnemonics={mnemonics}/>
+    </article>)}
+  </>
 }

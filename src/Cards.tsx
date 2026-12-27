@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, X } from 'lucide-react'
 import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
-import { latestReviews, resolveItem, targetKey } from './model.ts'
-import type { Book, Entry, Rating, ReviewEvent, Session, StudyItem } from './model.ts'
+import { targetKey } from './model.ts'
+import { ratingForDirection, summarizeCard, type createCardLookup } from './cardDeck.ts'
+import { option, remember } from './preferences.ts'
+import type { Entry, Rating, ReviewEvent, Session, StudyItem } from './model.ts'
 import { useReviewClock } from './Curve.tsx'
 import { Word } from './Word.tsx'
 import { durationLabel, nextReview, whenLabel } from './memory.ts'
@@ -63,10 +65,10 @@ function fly(el: HTMLElement | null, rating: Rating) {
 
 // Front-only preview used while the picker is fanning the remaining queue.
 // It has no audio controls or buttons; only text that already exists on the real card.
-function PickerPreview({book,item,includeSupplements,place,relearn}:{
-  book:Book;item:StudyItem;includeSupplements:boolean;place:number;relearn:boolean
+const PickerPreview = memo(function PickerPreview({lookup,item,includeSupplements,place,relearn}:{
+  lookup:ReturnType<typeof createCardLookup>;item:StudyItem;includeSupplements:boolean;place:number;relearn:boolean
 }) {
-  const {sense,word,entries}=resolveItem(book,item)
+  const {sense,word,entries}=lookup(item)
   const prompt=sense?.examples.find(ex=>ex.en.trim())
   const answers=sense?[sense]:entries.flatMap(entry=>entry.senses.filter(s=>s.origin==='book'||includeSupplements))
   return <div className={'flashcard question picker-card'+(relearn?' relearning':'')}>
@@ -78,18 +80,17 @@ function PickerPreview({book,item,includeSupplements,place,relearn}:{
       {prompt&&<div className="prompt-line"><p lang="en">{prompt.en}</p></div>}
     </div>
   </div>
-}
+})
 
 type Props = {
   pad: Pad
   hand: Handedness; setHand: (hand: Handedness) => void
-  book: Book; item: StudyItem; session: Session; events: ReviewEvent[]; showMnemonic: boolean
+  lookup: ReturnType<typeof createCardLookup>; item: StudyItem; session: Session; events: ReviewEvent[]; showMnemonic: boolean
   rate: (rating: Rating | 'continue', stay?: boolean) => void; undo: () => void
   edit: (bookId: string, entry: Entry) => void; openBook?: () => void
   knownPeek?: KnownPeekInfo | null
   onKnown?: (word: string, meaning: string) => void
   onKnownDealt?: () => void
-  onReclaimKnown?: () => void
   pick: (position: number, index: number) => void
 }
 
@@ -100,8 +101,12 @@ type FullscreenDocument = Document & {
 }
 type FullscreenRoot = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
 
-export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,onReclaimKnown,pick}: Props) {
-  const {entries,word,sense}=resolveItem(book,item)
+export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,pick}: Props) {
+  const {entries,word,sense}=lookup(item)
+  const [showPicker,setShowPicker]=useState(()=>option('card-picker',['show','hide'] as const,
+    !session.scope||window.matchMedia('(max-height: 639px)').matches?'hide':'show')==='show')
+  const answerArea=useRef<HTMLDivElement>(null)
+  const [more,setMore]=useState(false)
   const now = useReviewClock()
   const [revealed,setRevealed]=useState(false)
   const [phonics,setPhonics]=useState(false)
@@ -111,7 +116,6 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const [audioNotice,setAudioNotice]=useState('')
   const [picker,setPicker]=useState<{dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
   const card = useRef<HTMLDivElement>(null)
-  const knob = useRef<HTMLButtonElement>(null)
   const pickTrack = useRef<HTMLDivElement>(null)
   const pickDrag = useRef<{pointer:number;startX:number;startY:number;dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
   const drag = useRef<{x:number;y:number;pointer:number;startedAt:number}|null>(null)
@@ -119,16 +123,17 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const committing = useRef(false)
   const miss=!!session.viewingMiss
   const turned=miss||revealed
-  const previous=latestReviews(events).get(targetKey(item.target))
-  const totals={known:0,hard:0,again:0}
-  const roundReviews=latestReviews(events.filter(e=>e.sessionId===session.id))
-  for(const review of roundReviews.values()) totals[review.rating]++
+  const {previous,roundReviews,totals}=useMemo(
+    ()=>summarizeCard(events,session.id,item.target), [events,session.id,item.target]
+  )
+  const undoWord=session.undo&&!miss&&!knownPeek&&session.items[session.undo.position]
+    ?lookup(session.items[session.undo.position]).word:''
   const relearning=!miss && roundReviews.get(targetKey(item.target))?.rating==='again'
-  const remaining=session.items.slice(session.position)
+  const remaining=useMemo(()=>session.items.slice(session.position),[session.items,session.position])
   const picking=!!picker
   const pickAvailable=!miss && !knownPeek?.fresh && !committing.current && remaining.length>1
   const pickIndex=picker?pickerTarget(remaining.length,picker.cursor):0
-  const pickWord=picker&&remaining[pickIndex]?resolveItem(book,remaining[pickIndex]).word:''
+  const pickWord=picker&&remaining[pickIndex]?lookup(remaining[pickIndex]).word:''
   const pickArmed=!!picker&&picker.dy<=-PICK_UP_THRESHOLD
   const pickVelocity=picker?pickerSpeed(picker.dx,picker.maxKnob):0
   const pickAtStart=!!picker&&picker.cursor<=1e-6&&pickVelocity<0
@@ -157,6 +162,39 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     const hint=Math.abs(value)>14?side:null
     setDragSide(previous=>previous===side?previous:side)
     setDragHint(previous=>previous===hint?previous:hint)
+  }
+  // Keep the rating buttons within reach when the answer has many meanings.
+  useEffect(()=>{
+    const area=answerArea.current
+    if(!area||!turned){setMore(false);return}
+    const update=()=>{
+      area.classList.toggle('has-content-above',area.scrollTop>2)
+      setMore(area.scrollTop+area.clientHeight+2<area.scrollHeight)
+    }
+    const resize=new ResizeObserver(update)
+    resize.observe(area)
+    for(const child of area.children)resize.observe(child)
+    area.addEventListener('scroll',update,{passive:true})
+    update()
+    return ()=>{resize.disconnect();area.removeEventListener('scroll',update)}
+  },[turned,picking,entries,phonics])
+  // A hint can appear below the fold on a multi-sense card. Reveal the closest
+  // one inside the card without moving the rating buttons or the page.
+  useEffect(()=>{
+    const area=answerArea.current
+    if(!area||!phonics)return
+    const hints=[...area.querySelectorAll<HTMLElement>('.sound-hint')]
+    const hint=hints.find(node=>node.offsetTop+node.offsetHeight>area.scrollTop)??hints.at(-1)
+    if(!hint)return
+    const bottom=hint.offsetTop+hint.offsetHeight+12
+    const shift=hint.offsetTop<area.scrollTop?hint.offsetTop-area.scrollTop-8:Math.max(0,bottom-area.scrollTop-area.clientHeight)
+    if(shift)area.scrollBy({top:shift,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
+  },[phonics])
+  function scrollAnswer(){
+    const area=answerArea.current
+    if(!area)return
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    area.scrollBy({top:area.clientHeight*.8,behavior:reduced?'auto':'smooth'})
   }
   async function toggleFullscreen(){
     const doc=document as FullscreenDocument
@@ -188,14 +226,15 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     if(miss&&!picking){fly(card.current,'again');rate('continue')}
   }
   function goBack(){
-    if(committing.current||picking)return
+    if(picking)return
+    committing.current=false
     document.querySelector('.flying-slip')?.remove()
-    if(miss) setRevealed(false)
+    if(miss||knownPeek?.fresh) setRevealed(false)
     undo()
   }
   useEffect(()=>{
     const key=(event:KeyboardEvent)=>{
-      if(event.repeat || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]'))return
+      if(event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]'))return
       const target=event.target instanceof Element?event.target:null
       if(target?.closest('input, select, textarea, [contenteditable]'))return
       if(picking){
@@ -204,16 +243,21 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
       }
       if(event.key==='Escape'){ window.location.hash='/'; return }
       if(event.key==='Backspace' && session.undo){event.preventDefault();goBack();return}
+      if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+        event.preventDefault()
+        swipe(event.key==='ArrowLeft')
+        return
+      }
       if(event.code==='Space'|| event.key==='Enter'){
         if(target?.closest('a,button,summary'))return
         event.preventDefault()
         if(miss)advance()
         else flip()
       }else if(!miss){
-        if(event.key==='1'||event.key==='ArrowRight')choose('known')
+        if(event.key==='1')choose('known')
         if(event.key==='2'){if(turned)choose('hard');else flip()}
-        if(event.key==='3'||event.key==='ArrowLeft')choose('again')
-      }else if(event.key==='ArrowRight') advance()
+        if(event.key==='3')choose('again')
+      }
     }
     window.addEventListener('keydown',key)
     return ()=>window.removeEventListener('keydown',key)
@@ -237,13 +281,13 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   useEffect(()=>{
     if(embeddedSpeech()||navigator.onLine===false)return
     const ahead=[session.position,session.position+1,session.position+2,session.position+3]
-      .map(index=>session.items[index]).filter(Boolean).map(next=>resolveItem(book,next).word)
+      .map(index=>session.items[index]).filter(Boolean).map(next=>lookup(next).word)
     // Example sentences were the cold-start gap: Baidu needs the no-referrer
     // fetch cache path, and the slow/unsupported backup made the old fallback
     // fail. Warm the examples this card can show alongside the next headwords.
-    const examples=[...new Set(answers.flatMap(answer=>answer.examples.slice(0,1).map(example=>example.en).filter(Boolean)))]
+    const examples=[...new Set(answers.flatMap(answer=>answer.examples.filter(ex=>ex.en.trim()).slice(0,1).map(example=>example.en)))]
     prefetchPronunciations([...ahead,...examples])
-  },[book,session.id,session.position,session.items])
+  },[lookup,session.id,session.position,session.items])
   useEffect(()=>{
     if(!pickWord||embeddedSpeech()||navigator.onLine===false)return
     const timer=window.setTimeout(()=>prefetchPronunciations([pickWord]),120)
@@ -274,7 +318,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   },[picking,remaining.length])
   useEffect(()=>{
     if(!knownPeek?.fresh)return
-    const finish=()=>{ onKnownDealt?.(); rate('known') }
+    const finish=()=>onKnownDealt?.()
     const hand=card.current
     const target=document.querySelector<HTMLElement>('.known-peek')
     if(!hand||!target||!target.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
@@ -305,9 +349,9 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
       target.style.removeProperty('visibility')
       finish()
     }
-    flight.onfinish=end
+    flight.onfinish=flight.oncancel=end
     return ()=>{
-      flight.onfinish=null
+      flight.onfinish=flight.oncancel=null
       if(!done){
         done=true
         flight.cancel(); dissolve.cancel()
@@ -319,10 +363,9 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     if(picking)return
     applyShift(0)
     if(miss)advance()
-    else if(left)choose('again')
-    else choose(turned?'hard':'known')
+    else choose(ratingForDirection(left,turned))
   }
-  usePad(pad,swipe,applyShift,()=>!!drag.current)
+  usePad(pad,swipe,applyShift,()=>!!drag.current||picking||!!knownPeek?.fresh)
   function pointerEnd(event:PointerEvent<HTMLDivElement>){
     const start=drag.current
     if(!start || event.pointerId!==start.pointer)return
@@ -342,7 +385,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     if(!pickAvailable||committing.current||pickDrag.current||!event.isPrimary||event.button!==0)return
     event.preventDefault()
     const trackWidth=pickTrack.current?.clientWidth||320
-    const knobWidth=knob.current?.offsetWidth||70
+    const knobWidth=event.currentTarget.offsetWidth||70
     const maxKnob=Math.max(36,(trackWidth-knobWidth)/2-10)
     pickDrag.current={pointer:event.pointerId,startX:event.clientX,startY:event.clientY,dx:0,dy:0,cursor:0,maxKnob}
     setPicker({dx:0,dy:0,cursor:0,maxKnob})
@@ -366,6 +409,21 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
     // Upward movement only arms the choice. Lifting the finger commits it.
     if(dy<=-PICK_UP_THRESHOLD&&relative>0) pick(session.position,session.position+relative)
   }
+  function keyPick(event:React.KeyboardEvent<HTMLButtonElement>){
+    if(!pickAvailable || pickDrag.current)return
+    const key=event.key
+    if(!['ArrowLeft','ArrowRight','Enter',' ','Escape'].includes(key))return
+    event.preventDefault()
+    if(key==='Escape'){cancelPick();return}
+    if(key==='Enter'||key===' '){
+      if(!picker)return
+      cancelPick()
+      if(pickIndex>0)pick(session.position,session.position+pickIndex)
+      return
+    }
+    const cursor=Math.min(remaining.length-1,Math.max(0,pickIndex+(key==='ArrowRight'?1:-1)))
+    setPicker({dx:0,dy:0,cursor,maxKnob:1})
+  }
   const slide = dragSide ?? ''
   const hint = miss?'下一张':dragHint==='left'?turned?'记错了':'不记得':turned?'待强化':'确定记得'
   const interval=(id:Rating)=>durationLabel(nextReview(previous,id,now.getTime()).minutes)
@@ -374,7 +432,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
   const fanSpread=Math.max(50,Math.min(82,(typeof window==='undefined'?390:window.innerWidth)*.18))
   const fullscreenSupported=typeof document!=='undefined'&&(document as FullscreenDocument).fullscreenEnabled!==false&&
     Boolean((document.documentElement as FullscreenRoot).requestFullscreen||(document.documentElement as FullscreenRoot).webkitRequestFullscreen)
-  return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}>
+  return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')+(showPicker?'':' no-picker')}>
     <div className="table-top">
       <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
         <div><h1>{session.title}</h1><span>{prompt?'例句提示':'只看单词'} · {header}</span></div>
@@ -386,7 +444,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
         <HandToggle hand={hand} onChange={setHand}/>
       </div>
       <div className="table-options">
-        {openBook&&<button disabled={picking} onClick={openBook} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
+        {openBook&&<button disabled={picking||knownPeek?.fresh} onClick={openBook} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
         <button type="button" disabled={!fullscreenSupported||picking} aria-label={fullscreen?'退出全屏':'进入全屏'} aria-pressed={fullscreen}
           title={!fullscreenSupported?'当前浏览器不支持网页全屏':fullscreen?'退出全屏':'全屏'} onClick={()=>{void toggleFullscreen()}}>
           {fullscreen?<Minimize2 size={18}/>:<Maximize2 size={18}/>}<span>{fullscreen?'退出全屏':'全屏'}</span>
@@ -394,10 +452,16 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
       </div>
     </div>
     <div className="felt">
-      <div className="piles" aria-label="本轮分堆">
-        {options.map(({id,name,icon:Icon})=><span key={id} className={'pile pile-'+id}><i><Icon size={12} strokeWidth={2.5}/></i>{name}<b>{totals[id]}</b></span>)}
+      <div className={'deck-tray'+(!picking&&(knownPeek||undoWord)?' with-undo':'')}>
+        <div className="piles" aria-label="本轮分堆">
+          {options.map(({id,name,icon:Icon})=><span key={id} className={'pile pile-'+id}><i><Icon size={12} strokeWidth={2.5}/></i>{name}<b key={totals[id]}>{totals[id]}</b></span>)}
+        </div>
+        {knownPeek&&!picking&&<KnownPeek peek={knownPeek} onUndo={goBack}/>}
+        {undoWord&&!picking&&<button type="button" className="known-peek undo-card" onClick={goBack}
+          aria-label={'撤销上一张 '+undoWord} title="撤销上一张">
+          <small lang="en">{undoWord}</small><strong><RotateCcw size={13}/>撤销评分</strong>
+        </button>}
       </div>
-      {knownPeek&&!picking&&<KnownPeek peek={knownPeek} onUndo={()=>onReclaimKnown?.()}/>}
       <div className="stack">
         {!picking&&<><div className="sleeve saffron" aria-hidden="true"/><div className="sleeve pine" aria-hidden="true"/></>}
         {picking?<div className="picker-fan" aria-hidden="true">
@@ -410,7 +474,7 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
               opacity:Math.max(.28,1-Math.max(0,distance-2.6)*.28),
             }
             return <div className="picker-slot" key={index} data-index={index} style={style}>
-              <PickerPreview book={book} item={preview} includeSupplements={session.includeSupplements}
+              <PickerPreview lookup={lookup} item={preview} includeSupplements={session.includeSupplements}
                 place={session.position+index+1} relearn={roundReviews.get(targetKey(preview.target))?.rating==='again'}/>
             </div>
           })}
@@ -449,22 +513,23 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
             <div className={'flashcard solution'+(relearning?' relearning':'')} inert={!turned}>
               {turned&&<>
                 <div className="stamp-row"><span>{relearning&&<span className="relearn-mark">再看</span>}{miss?'需重学':'核对答案'}</span>
-                  <button className="icon-button" aria-label="校对词条" title="校对词条" onClick={()=>edit(book.id,entries[0])}><Pencil size={17}/></button>
+                  <button className="icon-button" disabled={knownPeek?.fresh} aria-label="校对词条" title="校对词条" onClick={()=>edit(item.target.bookId,entries[0])}><Pencil size={17}/></button>
                 </div>
-                <div className="answer-center">
+                <div ref={answerArea} className={'answer-center'+(more?' has-content-below':'')} role="region" aria-label="释义与例句">
                   <div className="word-speech"><Word className="face-word" text={word}/><Listen text={word} label="朗读词头" notify={setAudioNotice} preload/></div>
                   {answers.map((a,index)=><div key={a.id} className={'card-answer'+(multiple?' multiple':'')}>
                     {multiple&&<div className="card-sense-head"><b className="card-sense-number">{index+1}</b>{a.origin==='supplement'&&<span className="card-sense-origin">补充</span>}</div>}
                     {a.ipa&&<span className="ipa">/{a.ipa}/</span>}
                     <strong>{a.pos&&<em>{a.pos} </em>}{a.zh||a.en||'释义待补充'}</strong>
-                    {a.examples.slice(0,1).map(ex=><div className="ex-lines" key={ex.en}><div><p lang="en">{ex.en}</p>
+                    {showMnemonic && phonics && a.soundHint && <p className="ink-note sound-hint">近音 · {a.soundHint}<small>仅供联想</small></p>}
+                    {a.examples.filter(ex=>ex.en.trim()).slice(0,1).map(ex=><div className="ex-lines" key={ex.en}><div><p lang="en">{ex.en}</p>
                       <Listen text={ex.en} label="朗读例句" notify={setAudioNotice}/></div>{ex.zh&&<p>{ex.zh}</p>}</div>)}
                     {showMnemonic && a.mnemonic && <p className="ink-note">助记 · {a.mnemonic}</p>}
-                    {showMnemonic && phonics && a.soundHint && <p className="ink-note">近音 · {a.soundHint}（仅供联想）</p>}
                   </div>)}
                 </div>
                 <div className="card-foot">
-                  {showMnemonic&&answers.some(a=>a.soundHint)&&<button onClick={()=>setPhonics(!phonics)}>{phonics?'收起谐音':'查看谐音'}</button>}
+                  {more&&<button className="more-answer" title="向下阅读更多释义" aria-label="向下阅读更多释义" onClick={scrollAnswer}><ChevronDown size={17}/></button>}
+                  {showMnemonic&&answers.some(a=>a.soundHint)&&<button aria-expanded={phonics} onClick={()=>setPhonics(!phonics)}>{phonics?'收起谐音':'查看谐音'}</button>}
                   {!miss&&<button onClick={flip}><FlipHorizontal2 size={14}/>回到正面</button>}
                 </div>
               </>}
@@ -485,32 +550,37 @@ export function Cards({book,item,session,events,showMnemonic,rate,undo,edit,open
         </div>:<div className="rating-controls">
           {options.map(({id,key,icon:Icon})=>{
             const name=id==='again'?(turned?'记错了':'不记得'):id==='known'?'确定记得':turned?'核对后正确':'翻面核对'
-            return <button className={'rate-button '+id} key={name} aria-label={name} onClick={()=>choose(id)}>
+            return <button className={'rate-button '+id} key={name} aria-label={name} disabled={knownPeek?.fresh} onClick={()=>choose(id)}>
               <span className="rate-icon"><Icon size={20}/></span>
               <span className="rate-copy"><b>{name}</b><small>{id==='hard'&&!turned?'暂不评分':interval(id)+'后复习'}</small></span>
               <kbd>{key}</kbd>
             </button>
           })}
         </div>}
-        <div className="deck-guide">{miss?<><span className="desk-tip">{pad.mode === 'off'?'空格继续':'双指横滑继续'}</span><span className="touch-tip">先看清答案，再继续</span></>:<>
-          <span><ArrowLeft size={14}/>{turned?'记错了':'不记得'}</span>
-          <span className="desk-tip"><kbd>空格</kbd> 翻面</span>
-          <span className="touch-tip">点按翻面</span>
-          <span>{turned?'核对后正确':'确定记得'}<ArrowRight size={14}/></span>
-        </>}<PadButton pad={pad}/></div>
+        <div className="deck-guide">
+          <span className="desk-tip">{miss?'空格继续':'空格翻面 · 方向键评分'}</span>
+          <span className="touch-tip">{miss?'左右滑动继续':'轻触翻面 · 左右滑评分'}</span>
+          <PadButton pad={pad}/>
+          <button type="button" className="picker-toggle" aria-expanded={showPicker} aria-controls="deck-picker"
+            aria-label={showPicker?'收起选牌滑钮':'展开选牌滑钮'} title={showPicker?'收起选牌滑钮':'展开选牌滑钮'}
+            onClick={()=>{remember('card-picker',showPicker?'hide':'show');setShowPicker(!showPicker)}}>
+            选牌{showPicker?<ChevronUp size={14}/>:<ChevronDown size={14}/>}
+          </button>
+        </div>
       </div>
-      <div className={'card-picker'+(picking?' is-picking':'')+(pickArmed?' is-ready':'')+(pickAvailable?'':' is-disabled')}>
+      <div id="deck-picker" hidden={!showPicker} className={'card-picker'+(picking?' is-picking':'')+(pickArmed?' is-ready':'')+(pickAvailable?'':' is-disabled')}>
         <div className="pick-caption" id={'pick-caption-'+session.id} aria-live="polite">
           {picker?<>
             <span className="pick-choice">正在选牌 · <b>{pickWord}</b></span>
             <span className="pick-count">{pickIndex+1} / {remaining.length}</span>
-            <span className="pick-hint">{pickArmed?'松开手确认使用':pickAtStart?'已到第一张 · 向右拖前进':pickAtEnd?'已到最后一张 · 向左拖返回':'继续上滑确认 · 松手返回原卡'}</span>
+            <span className="pick-hint">{!pickDrag.current?'方向键选牌 · 回车确认 · Esc 取消':pickArmed?'松开手确认使用':pickAtStart?'已到第一张 · 向右拖前进':pickAtEnd?'已到最后一张 · 向左拖返回':'继续上滑确认 · 松手返回原卡'}</span>
           </>:<span>{remaining.length<2?'本轮已到最后一张':miss?'先确认当前这张':<>按住滑钮左右拖 <i>·</i> 越远滑得越快 <i>·</i> 上滑后松手确认</>}</span>}
         </div>
         <div className="pick-track" ref={pickTrack}>
           <span className="pick-rail" aria-hidden="true"/><span className="pick-mid" aria-hidden="true"/>
-          <button type="button" ref={knob} className="pick-knob" disabled={!pickAvailable}
-            aria-label="按住左右推动选牌滑钮，越远滑得越快；继续向上滑后松开手指确认使用；中途松手回到原来的卡牌"
+          <button type="button" className="pick-knob" disabled={!pickAvailable}
+            aria-label="左右拖动选牌，上滑松手确认。键盘用左右方向键选牌，回车确认，Esc 取消。"
+            onKeyDown={keyPick} onBlur={()=>{if(!pickDrag.current)cancelPick()}}
             aria-describedby={'pick-caption-'+session.id}
             style={{'--pick-x':(picker?pickerKnobOffset(picker.dx,picker.maxKnob):0)+'px',
               '--pick-y':(picker?Math.min(0,picker.dy)*.5:0)+'px'} as CSSProperties}

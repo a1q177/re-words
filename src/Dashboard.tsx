@@ -1,101 +1,141 @@
-import { BookOpen, BookOpenText, CalendarDays, CheckCheck, Plus, RotateCcw, WalletCards } from 'lucide-react'
-import type { Book, Data } from './model.ts'
-import { getReviewQueue, groupEntries } from './model.ts'
-import { dateLabel, numberLabel, sameDay } from './ui.tsx'
+import { useMemo, useState } from 'react'
+import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Clock3, Flame, Plus, RotateCcw, SlidersHorizontal, WalletCards } from 'lucide-react'
+import type { Book, Data, Plan, Session } from './model.ts'
+import { groupEntries, sessionKind, unfinishedSessions, wordKey } from './model.ts'
+import { calendar, dailyPlan, planFor, shiftDay } from './learning.ts'
+import { readMinutes } from './studyTime.ts'
+import { dateLabel, Dialog, numberLabel, Select } from './ui.tsx'
 import { useReviewClock } from './Curve.tsx'
-import { College, type Install } from './College.tsx'
-import { collegeId } from './pack.ts'
+import { College, Cover, type Install } from './College.tsx'
 import { recall } from './preferences.ts'
 
-export function bookUrl(book: Book) { return `#/books/${encodeURIComponent(book.id)}` }
+export function bookUrl(book: Book) { return '#/books/'+encodeURIComponent(book.id) }
 
 export function BookTile({ book, studied }: { book: Book; studied: number }) {
   const words = groupEntries(book.entries).length
-  const sections = new Set(book.entries.map((entry) => entry.chapter).filter(Boolean)).size
+  const sections = new Set(book.entries.map(entry=>entry.chapter).filter(Boolean)).size
   return <a className="book-tile" href={bookUrl(book)}>
-    <span className={book.demo ? 'book-cover blue-cover' : 'book-cover green-cover'}><BookOpenText size={28}/></span>
+    <Cover id={book.id}/>
     <span className="book-tile-main"><strong>{book.title}</strong>
-      <span>{book.id === collegeId && '补充版 · '}{numberLabel(words)} 个词{sections ? ` · ${sections} 个小节` : ''}</span>
-      <span className="book-progress"><span style={{ width: `${Math.min(100, words ? studied / words * 100 : 0)}%` }}/></span>
-    </span>
-    <span className="book-tile-end">{book.demo ? <span className="chip chip-muted">示例</span> : <span>打开词书</span>}</span>
+      <span>已学 {numberLabel(studied)} / {numberLabel(words)} 个词{sections ? ' · '+sections+' 个小节' : ''}</span>
+      <span className="book-progress"><span style={{width:Math.min(100, studied*100/(words || 1))+'%'}}/></span>
+    </span><ChevronRight size={18}/>
   </a>
 }
 
-export function Dashboard({ data, install, resumeCards }: { data: Data; install: Install; resumeCards?: () => void }) {
-  const current = useReviewClock()
-  const due = getReviewQueue(data, 'due', current).length
-  const todayReviews = data.events.filter((event) => sameDay(event.occurredAt, current)).length
-  const recent = [...data.books].reverse()
-  const cards = [data.session, data.paused].find(session => session?.mode === 'cards' && session.position < session.items.length)
-  const anySession = Boolean(data.session || data.paused)
-  const offer = !recent.some(book => book.id === collegeId)
-  const first = offer && !anySession && recent.every(book => book.demo) && !data.events.length
-  const savedBook = recall('last-book')
-  const fallbackBookId = (cards?.scope?.bookId ?? cards?.items[0]?.target.bookId ??
-    data.session?.scope?.bookId ?? data.session?.items[0]?.target.bookId ?? recent[0]?.id)
-  const lastBook = data.books.find(book => book.id === savedBook) ?? data.books.find(book => book.id === fallbackBookId) ?? recent[0]
-  const showCards = Boolean(cards && resumeCards)
-  const bookClass = showCards ? 'button secondary' : 'button primary'
-  return <>
-    <section className="dashboard-heading">
-      <p className="today"><CalendarDays size={15}/> {dateLabel(current)} · 学习主页</p>
-      <h1>今天，翻几页。</h1>
-      <p className="page-intro">{first ? '挑一本词书，或导入自己的词汇表。' : '把手边的词，变成记得住的词。'}</p>
+function PlanDialog({data,save,close}: {data:Data; save:(v:Plan)=>void; close:()=>void}) {
+  const [plan,setPlan] = useState(()=>planFor(data))
+  const changedBook = planFor(data).bookId!==plan.bookId
+  return <Dialog title="调整每日计划" onClose={close}>
+    <div className="dialog-body plan-form">
+      <Select label="新词词书" value={plan.bookId} change={bookId=>setPlan({...plan,bookId})}>
+        {data.books.map(b=><option key={b.id} value={b.id}>{b.title}</option>)}
+      </Select>
+      <fieldset><legend>每天学习的新词数</legend><div className="plan-limits">
+        {[10,20,30,50].map(limit=><button type="button" key={limit} aria-pressed={limit===plan.limit} onClick={()=>setPlan({...plan,limit})}>{limit} 词</button>)}
+      </div></fieldset>
+      <label className="setting-row"><span><strong>复习多时，少学新词</strong>
+        <small>今日到期复习总量达到 {plan.limit*2} 张时，新词目标减至 {Math.ceil(plan.limit/2)} 个。</small></span>
+        <input type="checkbox" role="switch" checked={plan.adaptive} onChange={event=>setPlan({...plan,adaptive:event.target.checked})}/>
+      </label>
+      <p className="hint">复习涵盖全部词书。新词按当前词书顺序安排，自动跳过已经评分的词。</p>
+      {changedBook && <p className="hint">切换后重新安排每日新词。已完成的评分和自由练习进度会保留。</p>}
+    </div>
+    <div className="dialog-actions"><button className="button secondary" onClick={close}>取消</button>
+      <button className="button primary" onClick={()=>{save(plan);close()}}>保存计划</button></div>
+  </Dialog>
+}
+
+function Ring({value}:{value:number}) {
+  return <div className={'today-ring'+(value===100?' complete':'')}>
+    <svg viewBox="0 0 152 152" aria-hidden="true"><circle cx="76" cy="76" r="66"/>
+      <circle cx="76" cy="76" r="66" pathLength="100" strokeDasharray={value+' 100'} transform="rotate(-90 76 76)"/>
+    </svg>
+    <b>{value}<small>%</small></b><span>今日进度</span>
+  </div>
+}
+
+const taskLabel = { book:'书本阅读', cards:'自由练习', review:'复习', daily:'每日新词', difficult:'顽固词训练' }
+
+type Props = { data:Data; install:Install; start:(s:Session)=>void; save:(v:Plan)=>void }
+export function Dashboard({data,install,start,save}: Props) {
+  const [editing,setEditing] = useState(false)
+  const now = useReviewClock()
+  const plan = planFor(data)
+  const book = data.books.find(b=>b.id===plan.bookId)
+  const task = useMemo(()=>book && dailyPlan(data,book,now),[data,book,now])
+  const { streak } = useMemo(()=>calendar(data.events,now),[data.events,now])
+  const daily = task?.resume
+  const sessions = unfinishedSessions(data).flatMap(s=>s.purpose==='daily' && s.scope?.bookId===plan.bookId ? (daily?[daily]:[]) : [s])
+  const review = sessions.find(s=>sessionKind(s)==='review' && s.title==='到期复习')
+  const last = data.books.find(b=>b.id===recall('last-book')) ?? book
+  const heading = <div className="dashboard-heading">
+    <p className="today"><CalendarDays size={15}/> {dateLabel(now)} · {now.toLocaleDateString('zh-CN',{weekday:'long'})}</p>
+    <h1>今天，翻几页。</h1>
+  </div>
+  if (!book || !task) return <div className="welcome">
+    <section className="welcome-banner">
+      {heading}
+      <p>选一本词书，开始每天的阅读和复习。</p>
+      <div className="actions"><a href="#/import" className="button primary"><Plus size={17}/>导入自己的词书</a></div>
+      <div className="paper-art" aria-hidden="true"><i/><i/><div><b>Aa</b><span>vocabulary</span><em/><em/></div></div>
     </section>
-    {first ? <College install={install} first/> : <section className="hero">
-      <div className="hero-copy">
-        <span className="hero-kicker"><BookOpenText size={16}/> {showCards ? '记忆卡片' : '你的词书'}</span>
-        <h2>{cards?.title ?? lastBook?.title ?? '从一本词书开始'}</h2>
-        <p>{cards ? `上次背单词进度：已完成 ${cards.position} / ${cards.items.length}，可以接着上次的位置。` : lastBook ? '还没有未完成的记忆卡片。可以进入词书阅读，或用卡片检验记忆。' : '选一本词书，开始阅读或记忆卡片。'}</p>
-        <div className="hero-actions">
-          {showCards && <button type="button" className="button primary" onClick={resumeCards}><WalletCards size={18}/>继续背单词<span className="hero-progress">{cards!.position} / {cards!.items.length}</span></button>}
-          {lastBook && <a className={bookClass} href={bookUrl(lastBook)} title={`进入上次词书：${lastBook.title}`} aria-label={`进入上次词书：${lastBook.title}`}><BookOpen size={18}/>进入上次词书</a>}
+    <College install={install}/>
+  </div>
+  const hasDue = !!(review || task.due)
+  const hasNew = !!(daily || task.remaining)
+  const complete = !hasDue && !hasNew
+  const goReview = ()=>start(review ?? task.review())
+  const goNew = ()=>start(daily ?? task.newCards())
+  const remaining = task.unseen
+  const minutes = readMinutes(now)
+  const finish = shiftDay(now,task.daysLeft)
+  const finishLabel = (finish.getFullYear()===now.getFullYear()?'':finish.getFullYear()+'年') + dateLabel(finish)
+  return <>
+    <div className="day-heading">{heading}
+      <button className="button secondary compact" onClick={()=>setEditing(true)}><SlidersHorizontal size={16}/>调整计划</button>
+    </div>
+    <section className="day-plan">
+      <div className="day-copy">
+        <a className="book-caption" href={bookUrl(book)}><BookOpen size={16}/>{book.title}<ChevronRight size={15}/></a>
+        <h2>{complete ? '今日计划已完成' : hasDue ? review ? '继续上次复习' : '先复习 '+task.due+' 张卡片' : daily ? task.remaining ? '今天还有 '+task.remaining+' 个新词' : '再练本轮错词' : '今天还有 '+task.remaining+' 个新词'}</h2>
+        <div className="day-numbers"><span>{task.goal ? <>新词 <b>{task.fresh}</b> / {task.goal}</> : '全书已学'}</span><span>{task.reviewGoal ? <>复习 <b>{task.reviewed}</b> / {task.reviewGoal}</> : '暂无到期复习'}</span></div>
+        <div className="actions">
+          {hasDue && <button className="button primary" onClick={goReview}><RotateCcw size={16}/>{review?'继续复习':'开始复习'}</button>}
+          {hasNew && <button className={'button '+(hasDue?'secondary':'primary')} onClick={goNew}>{daily?'继续背单词':'学习新词'}<ArrowRight size={16}/></button>}
+          {complete && <a href="#/stats" className="button primary"><Check size={16}/>查看学习统计</a>}
+          {(!hasNew || !hasDue) && last && <a href={bookUrl(last)} className="button secondary">进入上次词书</a>}
         </div>
       </div>
-      <div className="hero-art" aria-hidden="true"><span className="art-orbit orbit-one"/><span className="art-orbit orbit-two"/>
-        <span className="art-flare flare-one">✦</span><span className="art-flare flare-two">✧</span>
-        <div className="art-card art-card-behind"/><div className="art-card art-card-front"><i/><span>Aa</span><b/><b/><b/></div>
-      </div>
-    </section>}
-    {!first && <div className="metric-grid">
-      <a className="metric" href="#/review"><span className="metric-icon blue"><RotateCcw size={20}/></span>
-        <span><span className="metric-label">到期复习</span><strong>{numberLabel(due)} <small>张卡片</small></strong></span>
-      </a>
-      <a className="metric" href="#/review"><span className="metric-icon green"><CheckCheck size={21}/></span>
-        <span><span className="metric-label">今日练习</span><strong>{numberLabel(todayReviews)} <small>次</small></strong></span>
-      </a>
-    </div>}
-    {offer && !first && <College install={install}/>}
-    {!recent.length ? <div className="first-routines">
-      <div className="routine"><span className="routine-icon green"><BookOpenText size={20}/></span><div><strong>书本学习</strong><p>按章节阅读，盖住中文回想词义。</p></div></div>
-      <div className="routine"><span className="routine-icon violet"><WalletCards size={20}/></span><div><strong>记忆卡片</strong><p>翻卡自测，按熟悉程度安排复习。</p></div></div>
-    </div> : <div className="panel-grid">
-      <section className="panel shelf-panel">
-        <div className="section-head"><div><h2>我的词书</h2><p>按章节或字母，选你今天想学的词。</p></div><a className="text-link" href="#/books">查看全部</a></div>
-        <div className="book-list">{recent.slice(0, 2).map((book) => <BookTile key={book.id} book={book} studied={studiedWords(data, book)}/>)}</div>
-      </section>
-      <section className="panel routine-panel">
-        <div className="section-head"><div><h2>用词书学习</h2><p>两种练习，随时切换。</p></div></div>
-        <div className="routine"><span className="routine-icon blue"><BookOpenText size={19}/></span><div><strong>书本模式</strong><p>读释义和例句，盖住中文试着回忆。</p></div></div>
-        <div className="routine"><span className="routine-icon violet"><WalletCards size={19}/></span><div><strong>记忆卡片</strong><p>翻卡自评，把要加强的词留给下次。</p></div></div>
-      </section>
-    </div>}
+      <Ring value={task.percent}/>
+    </section>
+    <div className="day-notes">
+      <a href="#/stats"><Flame size={16}/>连续练习 {streak} 天</a><span title="本机今日学习用时"><Clock3 size={16}/>今日 {minutes} 分钟</span>
+      <span>{task.adjusted<plan.limit?'今日新词减半 · ':''}{remaining ? '按计划预计 '+(task.daysLeft?finishLabel:'今天')+' 学完全书新词' : '全书已学完'}</span>
+    </div>
+    {sessions.length>0 && <section className="continue-list"><h2>继续学习</h2>{sessions.map(s=>
+      <button key={s.id} onClick={()=>start(s)}><span className="task-icon">{s.mode==='book'?<BookOpen size={18}/>:<WalletCards size={18}/>}</span>
+        <span><small>{taskLabel[sessionKind(s)]}</small><b>{s.title.replace(/^(每日新词|顽固词训练) · /,'')}</b></span>
+        <span>第 {s.position+1} / {s.items.length} {s.mode==='book'?'词':'张'}</span><ChevronRight size={17}/>
+      </button>)}</section>}
+    <section className="my-shelf"><div className="section-head"><h2>我的词书</h2><a href="#/books" className="text-link">全部词书 <ArrowRight size={15}/></a></div>
+      <div className="library-grid">{[book,...data.books.filter(b=>b!==book)].slice(0,2).map(b=><BookTile key={b.id} book={b} studied={studiedWords(data,b)}/>)}</div>
+    </section>
+    {editing && <PlanDialog data={data} save={save} close={()=>setEditing(false)}/>}
   </>
 }
 
 export function studiedWords(data: Data, book: Book) {
-  const senses = new Map(book.entries.flatMap((entry) => entry.senses.map((sense) => [sense.id, entry.word.toLowerCase()] as const)))
-  return new Set(data.events.filter((event) => event.target.bookId === book.id).map((event) =>
-    event.target.kind === 'word' ? event.target.id : senses.get(event.target.id)).filter(Boolean)).size
+  const senses = new Map(book.entries.flatMap(entry=>entry.senses.map(sense=>[sense.id,wordKey(entry.word)] as const)))
+  return new Set(data.events.filter(e=>e.target.bookId===book.id).map(e=>e.target.kind==='word'?e.target.id:senses.get(e.target.id)).filter(Boolean)).size
 }
 
-export function Library({ data, install }: { data: Data; install: Install }) {
+export function Library({data,install}:Pick<Props,'data'|'install'>) {
   return <>
-    <div className="page-heading"><div><h1>我的词书</h1><p className="page-intro">选择一本词书，继续你的学习。</p></div>
+    <div className="page-heading"><div><h1>我的词书</h1><p className="page-intro">按章节阅读，或用卡片自由练习。</p></div>
       <a className="button primary" href="#/import"><Plus size={18}/> 导入词书</a></div>
-    {!data.books.some(book => book.id === collegeId) && <College install={install}/>}
-    {!!data.books.length && <div className="library-grid">{[...data.books].reverse().map((book) =>
-      <BookTile key={book.id} book={book} studied={studiedWords(data, book)}/>)}</div>}
+    {!!data.books.length && <div className="library-grid">{[...data.books].reverse().map(b=>
+      <BookTile key={b.id} book={b} studied={studiedWords(data,b)}/>)}</div>}
+    <College books={data.books} install={install}/>
   </>
 }

@@ -1,7 +1,9 @@
+import { upgradeCet } from './cetResources.ts'
 import type { Book, Data, ReviewEvent, Session, Settings } from './model.ts'
 import { compareReviews, makeId } from './model.ts'
 import { readBackup, validateData } from './backup.ts'
-import { applyPack, collegeId } from './pack.ts'
+import { applyPack, collegeId, upgradeHints } from './pack.ts'
+import previousHintsUrl from './oldHints.json?url'
 import catalogUrl from './college.json?url'
 
 let template: Data | undefined
@@ -20,11 +22,11 @@ export async function loadCollegeBook(): Promise<Book> {
   return template.books[0]
 }
 
-type Metadata = { key: 'app'; session: Session | null; paused?: Session | null; settings: Settings; revision?: string; revoked?: string[]; sessionUpdatedAt?: string }
+type Metadata = { key: 'app'; session: Session | null; paused?: Session | null; savedSessions?: Session[]; settings: Settings; revision?: string; revoked?: string[]; sessionUpdatedAt?: string }
 let revision: string | undefined
 export const backupChanges = new EventTarget()
 export type Guard = '删除前' | '合并前' | '恢复前' | '编辑前' | '升级前'
-export type Snapshot = { id: string; time: string; reason: Guard | '每日备份'; books: number; reviews: number }
+export type Snapshot = { id: string; time: string; reason: Guard | '每日备份'; books: number; reviews: number; split?: boolean }
 let databasePromise: Promise<IDBDatabase> | undefined
 
 function database() {
@@ -66,6 +68,7 @@ export async function loadData(onWarning?: (message: string) => void): Promise<D
   revision = metadata?.revision
   const saved = metadata && { books, events, session: metadata.session, settings: metadata.settings,
     ...(metadata.paused ? { paused: metadata.paused } : {}),
+    ...(metadata.savedSessions?.length ? {savedSessions:metadata.savedSessions} : {}),
     revoked: metadata.revoked, sessionUpdatedAt: metadata.sessionUpdatedAt }
   let data: Data = saved ?? { books: [], events: [], session: null, settings: { mask: false, mnemonics: true } }
   // Only migrate an installed first edition. New and previously deleted books stay opt-in.
@@ -74,6 +77,18 @@ export async function loadData(onWarning?: (message: string) => void): Promise<D
     const previous = document.getElementById('previous-book')?.textContent
     if (pack) data = applyPack(saved, readBackup(pack), previous ? readBackup(previous) : undefined)
   }
+  if (!data.session && data.paused) {
+    const {paused,...rest} = data
+    data = {...rest,session:paused}
+  }
+  if (saved && location.protocol !== 'file:' && (data.settings.packRevision ?? 0) < 3 && books.some(b=>b.id===collegeId)) {
+    try {
+      const [book, response] = await Promise.all([loadCollegeBook(),fetch(previousHintsUrl)])
+      if (!response.ok) throw new Error()
+      data = upgradeHints(data,book,await response.json())
+    } catch { onWarning?.('谐音更新暂不可用，已保留原词书，下次打开时会重试。') }
+  }
+  data = await upgradeCet(data, onWarning)
   if (data !== saved || !revision) {
     try { await saveData(data, saved, data !== saved && saved ? '升级前' : undefined) }
     catch (e) {
@@ -109,25 +124,34 @@ export async function snapshots(): Promise<Snapshot[]> {
 
 export async function openSnapshot(id: string): Promise<Data> {
   const db = await database()
-  const record = await result(db.transaction('meta').objectStore('meta').get(id))
+  const store = db.transaction('meta').objectStore('meta')
+  const [record, books] = await Promise.all([result(store.get(id)),result(store.get(id+'-books'))])
   if (!record?.data) throw new Error('备份已更新，请重新打开列表。')
-  return validateData(record.data)
+  return validateData(record.split ? {...record.data, books:books?.value} : record.data)
 }
 
-function checkpoint(store: IDBObjectStore, rows: Snapshot[], next: Data, previous?: Data, guard?: Guard) {
+function checkpoint(store: IDBObjectStore, rows: Snapshot[], next: Data, previous?: Data, guard?: Guard, rewrite = false) {
   const now = new Date()
   const day = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
   const fresh: Snapshot[] = []
   function add(data: Data, id: string, reason: Snapshot['reason']) {
     fresh.push({ id, reason, time: now.toISOString(), books: data.books.length, reviews: data.events.length })
-    store.put({ key: id, data })
+    if (reason === '每日备份') {
+      // A rating changes history, not the several thousand entries in a CET book.
+      // Reuse this day's snapshot of books, within the very same IDB transaction.
+      if (rewrite || previous?.books !== data.books || !rows.some(row=>row.id===id && row.split)) {
+        store.put({ key:id+'-books', value:data.books })
+      }
+      fresh[0].split = true
+      store.put({ key:id, split:true, data:{ ...data, books:undefined } })
+    } else store.put({ key:id, data })
   }
   if (next.books.length || next.events.length) add(next, 'day-' + day, '每日备份')
   if (guard && previous && (previous.books.length || previous.events.length)) add(previous, 'guard-' + makeId(), guard)
   let days = 0, guards = 0
   const kept = [...fresh, ...rows.filter(row => !fresh.some(item => item.id === row.id))].filter(row => {
     const keep = row.reason === '每日备份' ? ++days <= 7 : ++guards <= 4
-    if (!keep) store.delete(row.id)
+    if (!keep) { store.delete(row.id); if (row.split) store.delete(row.id+'-books') }
     return keep
   })
   store.put({ key: 'backups', rows: kept })
@@ -154,9 +178,9 @@ export async function saveData(next: Data, previous?: Data, guard?: Guard, rewri
         if (current.result?.revision !== revision) throw new Error('其他标签页已更新记录。请先导出本页备份，刷新后再合并。')
         saveRecords(transaction.objectStore('books'), next.books, rewrite ? undefined : previous?.books)
         saveRecords(transaction.objectStore('reviews'), next.events, rewrite ? undefined : previous?.events)
-        store.put({ key: 'app', revision: id, session: next.session, paused: next.paused ?? null, settings: next.settings, revoked: next.revoked,
+        store.put({ key: 'app', revision: id, session: next.session, paused: next.paused ?? null, savedSessions: next.savedSessions, settings: next.settings, revoked: next.revoked,
           sessionUpdatedAt: next.sessionUpdatedAt } satisfies Metadata)
-        checkpoint(store, index.result?.rows ?? [], next, previous, guard)
+        checkpoint(store, index.result?.rows ?? [], next, previous, guard, rewrite)
       } catch (error) {
         transaction.abort()
         reject(error)

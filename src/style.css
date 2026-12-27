@@ -244,9 +244,6 @@ th, td { padding: 10px 9px; border-bottom: 1px solid var(--border); font-size: .
 th { background: #f4f7fd; color: #3f4e70; }
 td details, .raw-text { margin-top: 5px; color: var(--sub); font-size: .85rem; }
 .raw-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.review-tabs { margin-bottom: 17px; }
-.review-tabs .chip { padding: 1px 6px; }
-.due-time { display: inline-flex; align-items: center; gap: 4px; color: var(--sub); font-size: .85rem; }
 .settings-panel > p { color: var(--sub); line-height: 1.6; margin-bottom: 14px; }
 .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; padding: 12px 0; border-top: 1px solid var(--border); }
 .setting-row small { display: block; color: var(--sub); margin-top: 4px; line-height: 1.45; }

@@ -28,7 +28,7 @@ export type Entry = {
   mark?: { star: boolean; color: '' | 'mint' | 'gold' | 'rose'; note: string; changed: string }
   source?: { name: string; line: number; raw: string }
 }
-export type Book = { id: string; title: string; createdAt: string; entries: Entry[]; demo?: boolean }
+export type Book = { id: string; title: string; createdAt: string; entries: Entry[]; demo?: boolean; cetRevision?: number }
 export type Scope = { bookId: string; unit: string; letter: string; search: string }
 export type Target = { kind: 'word' | 'sense'; id: string; bookId: string }
 export type StudyItem = { target: Target; entryIds: string[]; senseId?: string }
@@ -37,6 +37,7 @@ export type Session = {
   id: string
   title: string
   mode: 'book' | 'cards'
+  purpose?: 'daily' | 'difficult'
   cardStyle: CardStyle
   includeSupplements: boolean
   scope?: Scope
@@ -61,11 +62,13 @@ export type ReviewEvent = {
   /** v3 memory state: minutes until recall is estimated at 90%. */
   stability?: number
 }
-export type Settings = { mask: boolean; mnemonics: boolean; packRevision?: number; touchpad?: PadMode }
+export type Plan = { bookId: string; limit: number; adaptive: boolean }
+export type Settings = { plan?: Plan; mask: boolean; mnemonics: boolean; packRevision?: number; touchpad?: PadMode }
 export type Data = {
   books: Book[]; events: ReviewEvent[]; session: Session | null; settings: Settings
-  /** The unfinished session from the other learning mode (cards ↔ book), parked on a switch. */
+  /** Most recently paused task (original v0.8 slot). */
   paused?: Session
+  savedSessions?: Session[]
   sessionUpdatedAt?: string
   revoked?: string[]
 }
@@ -217,23 +220,54 @@ export function startReview(items: StudyItem[], title: string): Session {
   return { id: makeId(), title, mode: 'cards', cardStyle: 'example', includeSupplements: true, items, position: 0 }
 }
 
-/**
- * Start/switch learning while keeping the unfinished session of the other
- * mode. Starting a fresh session of the same mode replaces that mode's old
- * session; activating the paused session swaps the two roles.
- */
+// Older scoped card sessions are free practice, unscoped ones are review queues.
+export function sessionKind(s: Session) {
+  return s.purpose ?? (s.mode === 'book' ? 'book' : s.scope ? 'cards' : 'review')
+}
+
+export function unfinishedSessions(data: Data): Session[] {
+  return [data.session, data.paused, ...(data.savedSessions ?? [])]
+    .filter((s): s is Session => !!s && s.position < s.items.length)
+}
+
+export function setSessions(data: Data, sessions: Session[]): Data {
+  const [session, paused, ...savedSessions] = sessions
+  const { paused: _paused, savedSessions: _saved, ...rest } = data
+  return { ...rest, session: session ?? null, ...(paused && { paused }),
+    ...(savedSessions.length && { savedSessions }) }
+}
+
 export function activateSession(data: Data, next: Session): Data {
-  const current = data.session
-  if (current?.id === next.id) return data
-  const previousPause = data.paused
-  let paused: Session | undefined
-  if (previousPause?.id === next.id) {
-    if (current && current.position < current.items.length && current.mode !== next.mode) paused = current
-  } else if (current && current.position < current.items.length && current.mode !== next.mode) paused = current
-  else if (previousPause && previousPause.mode !== next.mode && previousPause.id !== next.id) paused = previousPause
-  if (paused) return { ...data, session: next, paused }
-  const { paused: _drop, ...rest } = data
-  return { ...rest, session: next }
+  if (data.session === next) return data
+  const others = unfinishedSessions(data).filter(s => s.id !== next.id && sessionKind(s) !== sessionKind(next))
+  return setSessions(data, [next, ...others])
+}
+
+export function removeBook(data: Data, bookId: string, now = new Date()): Data {
+  const settings = { ...data.settings }
+  if (settings.plan?.bookId === bookId) {
+    const fallback = data.books.find(b=>b.id!==bookId)
+    if (fallback) settings.plan = {...settings.plan,bookId:fallback.id}
+    else delete settings.plan
+  }
+  const sessions = [data.session, data.paused, ...(data.savedSessions ?? [])].flatMap(s => {
+    if (!s || s.scope?.bookId === bookId) return []
+    if (!s.items.some(i => i.target.bookId === bookId)) return [s]
+    // Keep progress in mixed review queues. Rebase undo if stopped on a missed card.
+    const keep = (i: StudyItem) => i.target.bookId !== bookId
+    const items = s.items.filter(keep)
+    const position = s.items.slice(0, s.position).filter(keep).length
+    const missed = s.viewingMiss && keep(s.items[s.position])
+    const undo = missed && s.undo ? { ...s.undo, position, length: items.length } : undefined
+    if (undo && s.undo?.insertedAt !== undefined) {
+      undo.insertedAt = s.items.slice(0, s.undo.insertedAt).filter(keep).length
+      undo.length--
+    }
+    return position < items.length ? [{ ...s, items, position, undo, viewingMiss: !!missed }] : []
+  })
+  return setSessions({ ...data, settings, books: data.books.filter(b => b.id !== bookId),
+    events: data.events.filter(e => e.target.bookId !== bookId),
+    sessionUpdatedAt: now.toISOString() }, sessions)
 }
 
 export function rateCard(data: Data, sessionId: string, position: number, rating: Rating, now = new Date(), showAnswer = false): Data {

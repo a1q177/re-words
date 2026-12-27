@@ -177,7 +177,7 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
                 <button className="read-icon" aria-label={'校对第'+(index+1)+'个义项'} onClick={()=>edit(book.id,owner)}><Pencil size={15}/></button></div>
               {hidden ? <button className="ink-cover" onClick={()=>uncover('zh:'+sense.id)}><Eye size={16}/>点击显示释义</button>
                 : <h3>{sense.zh || (sense.en ? '英文释义' : '释义待补充')}</h3>}
-              {!hiddenWord && <SenseContent sense={sense} masked={hidden} mnemonics={data.settings.mnemonics}/>}
+              {!hiddenWord && <SenseContent sense={sense} preload={focus&&index===0} masked={hidden} mnemonics={data.settings.mnemonics}/>}
             </section>
           })}
           {!hiddenWord && !hiddenMeaning && mark.note && <button className={'margin-note '+mark.color} onClick={()=>setMarking(entry)}><NotebookPen size={16}/>{mark.note}</button>}
@@ -207,7 +207,7 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
         <h3>文字大小</h3><div className="reader-tabs">{sizes.map(v=><button key={v} aria-pressed={v===size}
           onClick={()=>{setSize(v);remember('size',v)}}>{v}</button>)}</div>
         <p className={'reader-preview '+paperClass} style={{fontSize:[15,17,20,23][sizes.indexOf(size)]}}>retain　记住，保留<br/>Reading helps us retain new words.</p>
-        <p>「卡片」布局可直接左右滑动完整词卡，其余布局左右滑动或按方向键翻页。退出后，在主页点「继续学习」回到当前词条。</p>
+        <p>「卡片」布局可直接左右滑动完整词卡，其余布局左右滑动或按方向键翻页。退出后，在主页的「继续学习」中选择阅读进度，即可回到当前词条。</p>
       </div><div className="dialog-actions"><button className="button primary" onClick={()=>setSettings(false)}>完成</button></div>
     </Dialog>}
     {place && <Dialog title="跳转到指定词条" onClose={()=>setPlace(false)}>

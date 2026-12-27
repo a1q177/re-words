@@ -126,7 +126,7 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
               {sense.ipa && <span className="ipa">/{sense.ipa}/</span>}
               <strong>{sense.pos && <em>{sense.pos} </em>}{sense.zh || sense.en || '释义待补充'}</strong>
               {sense.examples.filter(ex => ex.en.trim()).map((ex, exIndex) => <div className="ex-lines" key={exIndex}>
-                <div><p lang="en">{ex.en}</p><Listen text={ex.en} label="朗读例句" notify={setAudioNotice}/></div>
+                <div><p lang="en">{ex.en}</p><Listen text={ex.en} label="朗读例句" notify={setAudioNotice} preload={index===0&&exIndex===0}/></div>
                 {ex.zh && <p>{ex.zh}</p>}
                 {ex.source && <cite>{ex.source}</cite>}
               </div>)}
