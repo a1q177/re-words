@@ -124,7 +124,6 @@
     justify-content: flex-start;
     padding: 14px 13px max(15px, env(safe-area-inset-bottom));
   }
-  .felt > .piles { margin-top: auto; }
   .table-view.has-peek .piles { transform: translateX(-30px); transition: transform .22s ease; }
   .felt .known-peek { top: 4px; right: 10px; max-width: min(45vw, 168px); padding: 8px 11px 9px; border-radius: 11px; }
   .felt .known-peek strong { font-size: 1.04rem; }
@@ -147,66 +146,77 @@
   .browse-title small { display: none; }
 }
 
-/* v0.8: optional picker knob + tentative card fan. */
+/* Keep the picker in its own bottom row. Only the play area scrolls on short screens. */
+.table-view:not(.browse-stage) { height: 100dvh; }
+.table-view .table-top { flex: none; }
+.table-view .felt {
+  min-height: 0; overflow-y: auto; overflow-x: hidden; justify-content: flex-start;
+  padding-bottom: 8px;
+}
+.table-view .felt > * { flex-shrink: 0; }
+.table-view .commands { margin-bottom: auto; }
+.table-view .piles { margin-top: auto; }
 @media (min-width: 701px) {
   .table-view .felt {
     --air: clamp(18px, 2.8vh, 38px);
     --card-h: clamp(340px, min(53vh, calc(100dvh - 390px)), 520px);
-    padding-top: 14px; padding-bottom: max(10px, env(safe-area-inset-bottom));
+    padding-top: 14px;
   }
 }
 .card-picker {
-  position: relative; flex: none; width: min(360px, 100%); display: flex; flex-direction: column; align-items: center;
-  margin-top: 4px; color: #d7e9e0; user-select: none; -webkit-user-select: none;
+  position: relative; flex: none; align-self: center; width: min(360px, 100% - 28px);
+  padding: 24px 0 max(10px, env(safe-area-inset-bottom));
+  color: #d7e9e0; user-select: none; -webkit-user-select: none;
 }
 .pick-caption {
+  position: absolute; inset-inline: 0; bottom: calc(100% - 24px); pointer-events: none;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px 8px;
   min-height: 23px; max-width: 100%; color: #b9d8cc; font-size: .76rem; line-height: 1.45;
   letter-spacing: .015em; text-align: center;
 }
+.card-picker.is-picking .pick-caption { bottom: calc(100% + 24px); }
+.pick-choice { max-width: 76%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-caption b { color: #ffe0a1; font-size: .9rem; overflow-wrap: anywhere; }
 .pick-caption i { margin: 0 2px; font-style: normal; opacity: .55; }
 .pick-count { color: #9fc8b9; font-size: .72rem; font-variant-numeric: tabular-nums; }
-.pick-hint { color: #ffd18b; font-size: .74rem; font-weight: 650; }
-.card-picker.is-ready .pick-hint { color: #fff2b8; }
+.pick-hint { flex-basis: 100%; color: #ffd18b; font-size: .74rem; font-weight: 650; }
+.card-picker.is-ready .pick-hint { flex-basis: 100%; color: #fff2b8; }
 .card-picker.is-disabled .pick-caption { color: #86a99c; }
 .pick-track {
   position: relative; flex: none; width: min(360px, 100%); height: 50px;
   display: flex; align-items: center; justify-content: center;
 }
 .pick-rail {
-  position: absolute; left: 9px; right: 9px; top: 50%; height: 9px; transform: translateY(-50%); border-radius: 999px;
-  background: linear-gradient(#00181366, #ffffff0d); box-shadow: inset 0 2px 5px #001b1866, 0 1px 0 #ffffff1f;
+  position: absolute; left: 9px; right: 9px; top: 50%; height: 5px; transform: translateY(-50%); border-radius: 999px;
+  background: #cdede324; box-shadow: inset 0 1px 2px #001b1852, 0 1px 0 #ffffff12;
   transition: background .2s ease, box-shadow .2s ease;
 }
 .pick-mid {
-  position: absolute; left: 50%; top: 50%; width: 3px; height: 19px; transform: translate(-50%, -50%); border-radius: 4px;
+  position: absolute; left: 50%; top: 50%; width: 2px; height: 14px; transform: translate(-50%, -50%); border-radius: 4px;
   background: #ffe3a3a8; box-shadow: 0 0 7px #ffd87a55; pointer-events: none; transition: opacity .15s ease;
 }
 .card-picker .pick-knob {
-  position: absolute; left: 50%; top: 50%; z-index: 2; width: 78px; height: 44px; padding: 0; border-radius: 17px;
-  display: grid; place-items: center; cursor: grab; touch-action: none; outline: none;
-  border: 1px solid #fff2ce; color: #5a3c12; background: linear-gradient(145deg, #ffecb4, #dcb267);
-  box-shadow: 0 3px 0 #9c7b43, 0 7px 14px #001b1566, 0 0 0 4px #ffd6871c;
-  transform: translate(-50%, -50%) translate(var(--pick-x, 0px), var(--pick-y, 0px)); will-change: transform;
-  transition: transform .58s cubic-bezier(.2, 1.45, .3, 1), box-shadow .16s ease, filter .16s ease;
+  position: absolute; left: 50%; top: 50%; z-index: 2; width: 82px; height: 44px; padding: 0; border-radius: 24px;
+  display: grid; place-items: center; cursor: grab; touch-action: none;
+  border: 1px solid #f1fff86b; color: #f1fff7; background: linear-gradient(155deg, #dffffa42, #cefff418);
+  -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px);
+  box-shadow: inset 0 1px #ffffff38, 0 3px 10px #031e1838;
+  transform: translate(-50%, -50%) translate(var(--pick-x, 0px), max(-38px, var(--pick-y, 0px)));
+  transition: transform .48s cubic-bezier(.2, 1.35, .3, 1), box-shadow .16s ease, background-color .16s ease;
 }
-.pick-knob:hover:not(:disabled) { filter: brightness(1.04); }
-.pick-knob:disabled { opacity: .33; filter: saturate(.45); cursor: not-allowed; }
+.pick-knob:hover:not(:disabled) { background-color: #dffff917; }
+.card-picker .pick-knob:disabled { opacity: .6; cursor: not-allowed; }
 .pick-knob:focus-visible { outline: 2px solid #ffe7a3; outline-offset: 3px; }
 .card-picker.is-picking .pick-knob {
-  transition: none; cursor: grabbing; filter: brightness(1.07);
-  box-shadow: 0 2px 0 #9c7b43, 0 5px 12px #001b1566, 0 0 0 6px #ffd68732, 0 0 24px #ffd68755;
+  transition: none; cursor: grabbing; background-color: #d9fff422;
+  box-shadow: inset 0 1px #ffffff4d, 0 0 0 4px #caffed16, 0 4px 16px #001b1540;
 }
 .card-picker.is-ready .pick-knob {
-  background: linear-gradient(145deg, #fff3c3, #f0ca79);
-  box-shadow: 0 3px 0 #9c7b43, 0 0 0 6px #ffe5a03b, 0 0 28px #ffe09088;
+  color: #fff5ce; background-color: #ffcb6147; border-color: #ffe3a4ab;
+  box-shadow: inset 0 1px #fffad14d, 0 0 0 4px #ffe5a020, 0 0 20px #ffe09044;
 }
 .pick-grip { display: flex; gap: 5px; pointer-events: none; }
-.pick-grip i {
-  display: block; width: 4px; height: 20px; border-radius: 3px; background: #79551e; opacity: .55;
-  box-shadow: inset 0 1px 0 #fff2c8aa;
-}
+.pick-grip i { display: block; width: 3px; height: 16px; border-radius: 3px; background: currentColor; }
 .card-picker.is-picking .pick-rail { background: linear-gradient(90deg, #ffd88930, #ffe6ae99, #ffd88930); }
 .card-picker.is-picking .pick-mid { opacity: .35; }
 .table-view .commands { transition: opacity .16s ease; }
@@ -233,16 +243,14 @@
   .table-view .felt {
     --air: clamp(16px, 2.4dvh, 23px);
     --card-h: clamp(292px, min(54dvh, calc(100dvh - 392px)), 480px);
-    padding-top: 12px; padding-bottom: max(9px, env(safe-area-inset-bottom));
+    padding-top: 12px;
   }
   .table-view .commands .deck-guide { margin-top: 10px; }
-  .card-picker { margin-top: 4px; }
   .pick-caption { min-height: 21px; font-size: .74rem; gap: 1px 6px; }
   .pick-caption b { font-size: .86rem; }
   .pick-hint { font-size: .71rem; }
   .pick-track { height: 46px; }
-  .card-picker .pick-knob { width: 70px; height: 41px; border-radius: 15px; }
-  .pick-grip i { height: 18px; }
+  .card-picker .pick-knob { width: 74px; }
 }
 @media (max-width: 700px) and (max-height: 670px) {
   .table-view .felt { --card-h: clamp(274px, min(49dvh, calc(100dvh - 370px)), 330px); }
@@ -257,14 +265,6 @@
 .felt .known-peek { min-width: min(104px, 37vw); grid-template-columns: minmax(0, 1fr); }
 .felt .known-peek small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .felt .undo-card strong { display: flex; align-items: center; gap: 5px; color: #366350; font-size: .85rem; font-weight: 600; }
-.deck-guide .picker-toggle {
-  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-  padding: 3px 7px; min-height: 30px; border: 1px solid #cde7d751; border-radius: 99px;
-  color: #e2f1e9; white-space: nowrap; line-height: 1.2;
-}
-.deck-guide .picker-toggle:hover { background: #ffffff12; }
-.card-picker[hidden] { display: none; }
-.table-view.no-picker .felt { --card-h: clamp(320px, min(59dvh, 100dvh - 300px), 590px); }
 .table-view .card-foot button:focus-visible, .table-view button:focus-visible { outline-offset: 3px; }
 .table-view .deck-guide button:focus-visible { outline: 2px solid var(--gold); }
 .table-view .solution .ink-note { max-width: 100%; text-wrap: pretty; }
@@ -304,23 +304,84 @@
   .deck-tray .known-peek strong { font-size: .86rem; }
   .deck-tray .known-peek small { font-size: .74rem; }
   .table-view .commands .deck-guide { gap: clamp(7px, 3vw, 16px); margin-top: 9px; }
-  .deck-guide .picker-toggle { padding: 5px 7px; gap: 1px; }
   .table-view .felt { --card-h: clamp(266px, min(54dvh, 100dvh - 410px), 480px); }
-  .table-view.no-picker .felt { --card-h: clamp(280px, min(59dvh, 100dvh - 337px), 530px); }
 }
 @media (max-width: 355px) {
   .table-view .commands .deck-guide { gap: 6px; font-size: .7rem; }
-  .deck-guide .picker-toggle { padding-inline: 4px; }
   .commands .rate-copy small { font-size: .68rem; }
 }
 @media (max-width: 700px) and (max-height: 670px) {
-  .table-view .felt { padding-top: 6px; --air: 14px; }
+  .table-view .felt { padding-top: 6px; --air: 14px; --card-h: clamp(230px, 100dvh - 358px, 310px); }
+  .table-view .deck-tray { min-height: 42px; }
+  .table-view .deck-guide { min-height: 16px; }
+  .table-view .question:has(.prompt-line) .print-scene { display: none; }
   .table-view .flashcard.question { padding-bottom: 17px; }
-  .table-view.no-picker .felt { --card-h: clamp(254px, 100dvh - 295px, 370px); }
   .table-view .flashcard.solution { padding-block: 10px; }
   .table-view .solution .answer-center { padding-block: 4px; }
   .table-view .solution .card-foot { flex-wrap: nowrap; }
   .table-view .solution .card-foot button { font-size: .76rem; padding-inline: 5px; }
+}
+@media (min-width: 701px) and (max-height: 700px) {
+  .table-view .felt { --air: 17px; --card-h: clamp(235px, 100dvh - 340px, 350px); padding-top: 9px; }
+  .table-view .deck-guide { margin-top: 10px; }
+  .table-view .commands .rate-button { min-height: 60px; padding-block: 8px; }
+  .table-view .flashcard { padding-block: 12px; }
+  .table-view .paper-center { gap: 8px; padding-bottom: 6px; }
+  .table-view .question:has(.prompt-line) .print-scene { display: none; }
+}
+@media (max-width: 700px) and (max-height: 610px) {
+  .table-view .deck-tray:not(.with-undo) { min-height: 30px; }
+  .table-view .commands .rate-button { min-height: 50px; padding-block: 4px; }
+  .table-view .miss-note { min-height: 60px; padding-block: 4px; }
+  .table-view .miss-note div { gap: 1px; }
+  .table-view:not(.browse-stage) .flashcard.question { padding-bottom: 15px; }
+  .table-view .question .stamp-row { min-height: 25px; }
+  .table-view .question .paper-center { gap: 5px; padding-bottom: 0; }
+  .table-view .question .prompt-line { font-size: .94rem; line-height: 1.3; }
+}
+/* Keep the ratings within reach alongside the card on short landscape screens. */
+@media (min-width: 560px) and (max-height: 570px) and (orientation: landscape) {
+  .table-view .table-top { grid-template-columns: minmax(0, 1fr) minmax(155px, 25vw) auto; min-height: 48px; padding-block: 4px; }
+  .table-view .deck-progress { grid-area: auto; }
+  .table-view .felt {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: safe center;
+    justify-items: center; gap: 12px; padding-block: 4px;
+    --air: 10px; --card-h: clamp(154px, 100dvh - 182px, 350px);
+  }
+  .table-view .stack { grid-row: 1 / 3; width: min(390px, 100% - 28px); }
+  .table-view .deck-tray { display: flex; flex-direction: column; align-items: center; gap: 8px; align-self: end; margin: 0; }
+  .table-view .deck-tray .known-peek { position: static; translate: none; max-width: 100%; padding: 4px 10px; }
+  .table-view .deck-tray .piles { gap: 12px; transform: none; margin: 0; }
+  .table-view .deck-tray.with-undo .piles { width: 100%; }
+  .table-view .commands { align-self: start; margin: 0; }
+  .table-view .rating-controls { gap: 6px; }
+  .table-view .commands .rate-button { padding-inline: 2px; text-align: center; }
+  .table-view .commands :is(.rate-icon, kbd) { display: none; }
+  .table-view .commands .rate-copy b { font-size: .94rem; }
+  .table-view .deck-guide { font-size: .75rem; gap: 8px; flex-wrap: wrap; }
+  .table-view .question .print-scene { display: none; }
+  .table-view .question .stamp-row { min-height: 25px; }
+  .table-view .question .paper-center { gap: 4px; padding-bottom: 0; }
+  .table-view .paper-center .face-word::after { margin-top: 4px; }
+  .table-view .question .prompt-line { font-size: .94rem; line-height: 1.3; }
+  .table-view.is-picking .felt { align-content: start; padding-top: 12px; }
+  .table-view.is-picking .stack {
+    grid-column: 1 / -1; width: min(54vw, 320px); margin: 0;
+    --card-h: clamp(102px, 100dvh - 235px, 310px);
+  }
+  .table-view.is-picking :is(.deck-tray, .commands, .picker-card .prompt-line, .picker-card .sense-count),
+  .table-view.is-picking .face-word::after { display: none; }
+  .table-view.is-picking .pick-caption { border-radius: 14px; background: #103e39f2; }
+}
+@media (min-width: 560px) and (max-height: 375px) {
+  .table-view .question .flip-mark { position: absolute; right: 13px; top: 10px; padding: 4px 6px; }
+  .table-view .question .stamp-row i, .table-view .question:has(.prompt-line) .face-word::after { display: none; }
+  .table-view .question .paper-center .face-word { font-size: clamp(1.45rem, 9dvh, 2.2rem); }
+}
+@media (max-width: 700px) and (max-height: 610px), (min-width: 701px) and (max-height: 570px) {
+  .table-view .turner .question { height: var(--card-h); }
+  .table-view .turner .question .paper-center { min-height: 0; overflow-y: auto; justify-content: safe center; }
+  .table-view .turner .question .paper-center > * { flex-shrink: 0; }
 }
 @keyframes deck-arrive {
   from { translate: 0 7px; }

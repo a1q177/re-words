@@ -52,6 +52,27 @@ test('trackpad builds up small deltas and locks until inertia ends even across c
   assert.equal(pad.push(wheel(-110), 1200, 'reverse').action, 'left')
   assert.equal(pad.push({...wheel(6), deltaMode:1}, 1500, 'natural').action, 'left')
 })
+test('a continuous right swipe cannot rate the next card after the 520 ms deal animation', () => {
+  const pad = new Swipe()
+  assert.equal(pad.push(wheel(-110), 0, 'natural').action, 'right')
+  for (let t = 20; t <= 520; t += 20) {
+    assert.deepEqual(pad.push(wheel(-48), t, 'natural', true), { capture:true, offset:0 })
+  }
+  pad.cancel() // The outgoing card unmounts.
+  for (let t = 540; t <= 1440; t += 20) {
+    assert.deepEqual(pad.push(wheel(-32), t, 'natural'), { capture:true, offset:0 })
+  }
+  assert.equal(pad.push(wheel(-100), 1690, 'natural').action, 'right')
+})
+test('a swipe begun while picking or animating stays suppressed until a real pause', () => {
+  const pad = new Swipe()
+  assert.ok(pad.push(wheel(-50), 0, 'natural').offset)
+  assert.deepEqual(pad.push(wheel(-55), 35, 'natural', true), { capture:true, offset:0 })
+  assert.deepEqual(pad.push(wheel(0,90), 50, 'natural', true), { capture:false, offset:0 })
+  assert.equal(pad.push(wheel(-140), 380, 'natural', true).action, undefined)
+  assert.equal(pad.push(wheel(-140), 530, 'natural').action, undefined)
+  assert.equal(pad.push(wheel(-140), 780, 'natural').action, 'right')
+})
 test('scrolling, zoom, modifiers, small gestures and disabled input do not rate', () => {
   const pad = new Swipe()
   for (const entry of [wheel(0,190),wheel(102,130), {...wheel(120), ctrlKey:true}, {...wheel(-120),shiftKey:true}]) {

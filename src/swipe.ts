@@ -19,7 +19,7 @@ export class Swipe {
     if (!this.lock) this.lock = 'done'
   }
 
-  push(e: Input, now: number, mode: PadMode): SwipeResult {
+  push(e: Input, now: number, mode: PadMode, blocked = false): SwipeResult {
     if (mode === 'off' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
       this.last = now
       this.lock = 'vertical'
@@ -30,6 +30,9 @@ export class Swipe {
       this.lock = null
     }
     this.last = now
+    // A card animation can outlast idleMs. Keep observing the wheel stream
+    // without allowing a gesture started during the animation to rate a card.
+    if (blocked) this.cancel()
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? threshold : 1
     const dx = e.deltaX * unit * (mode === 'reverse' ? 1 : -1)
     const dy = Math.abs(e.deltaY * unit)

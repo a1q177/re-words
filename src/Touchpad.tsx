@@ -16,13 +16,15 @@ export function usePad(pad: Pad, swipe: (left: boolean) => void, preview?: (x: n
     if (mode === 'off') return
     let timer = 0
     const wheel = (e: WheelEvent) => {
-      if (e.defaultPrevented || busy() || document.querySelector('dialog[open]') ||
-          !(e.target instanceof Element) || !e.target.closest('.felt, .study-shell') ||
+      if (e.defaultPrevented || document.querySelector('dialog[open]') ||
+          !(e.target instanceof Element) || !e.target.closest('.felt, .card-picker, .study-shell') ||
           e.target.closest('input,textarea,select,[contenteditable]')) return
-      const step = gesture.push(e, performance.now(), mode)
+      const blocked = busy()
+      const step = gesture.push(e, e.timeStamp, mode, blocked)
       if (step.capture && e.cancelable) e.preventDefault()
-      move(step.offset)
       window.clearTimeout(timer)
+      if (blocked) return
+      move(step.offset)
       if (step.action) perform(step.action === 'left')
       else if (step.offset) timer = window.setTimeout(() => move(0), idleMs)
     }

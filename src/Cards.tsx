@@ -1,10 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
-import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, X } from 'lucide-react'
 import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
 import { targetKey } from './model.ts'
 import { ratingForDirection, summarizeCard, type createCardLookup } from './cardDeck.ts'
-import { option, remember } from './preferences.ts'
 import type { Entry, Rating, ReviewEvent, Session, StudyItem } from './model.ts'
 import { useReviewClock } from './Curve.tsx'
 import { Word } from './Word.tsx'
@@ -103,8 +102,6 @@ type FullscreenRoot = HTMLElement & { webkitRequestFullscreen?: () => Promise<vo
 
 export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,pick}: Props) {
   const {entries,word,sense}=lookup(item)
-  const [showPicker,setShowPicker]=useState(()=>option('card-picker',['show','hide'] as const,
-    !session.scope||window.matchMedia('(max-height: 639px)').matches?'hide':'show')==='show')
   const answerArea=useRef<HTMLDivElement>(null)
   const [more,setMore]=useState(false)
   const now = useReviewClock()
@@ -432,7 +429,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const fanSpread=Math.max(50,Math.min(82,(typeof window==='undefined'?390:window.innerWidth)*.18))
   const fullscreenSupported=typeof document!=='undefined'&&(document as FullscreenDocument).fullscreenEnabled!==false&&
     Boolean((document.documentElement as FullscreenRoot).requestFullscreen||(document.documentElement as FullscreenRoot).webkitRequestFullscreen)
-  return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')+(showPicker?'':' no-picker')}>
+  return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}>
     <div className="table-top">
       <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
         <div><h1>{session.title}</h1><span>{prompt?'例句提示':'只看单词'} · {header}</span></div>
@@ -561,34 +558,29 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
           <span className="desk-tip">{miss?'空格继续':'空格翻面 · 方向键评分'}</span>
           <span className="touch-tip">{miss?'左右滑动继续':'轻触翻面 · 左右滑评分'}</span>
           <PadButton pad={pad}/>
-          <button type="button" className="picker-toggle" aria-expanded={showPicker} aria-controls="deck-picker"
-            aria-label={showPicker?'收起选牌滑钮':'展开选牌滑钮'} title={showPicker?'收起选牌滑钮':'展开选牌滑钮'}
-            onClick={()=>{remember('card-picker',showPicker?'hide':'show');setShowPicker(!showPicker)}}>
-            选牌{showPicker?<ChevronUp size={14}/>:<ChevronDown size={14}/>}
-          </button>
         </div>
       </div>
-      <div id="deck-picker" hidden={!showPicker} className={'card-picker'+(picking?' is-picking':'')+(pickArmed?' is-ready':'')+(pickAvailable?'':' is-disabled')}>
-        <div className="pick-caption" id={'pick-caption-'+session.id} aria-live="polite">
-          {picker?<>
-            <span className="pick-choice">正在选牌 · <b>{pickWord}</b></span>
-            <span className="pick-count">{pickIndex+1} / {remaining.length}</span>
-            <span className="pick-hint">{!pickDrag.current?'方向键选牌 · 回车确认 · Esc 取消':pickArmed?'松开手确认使用':pickAtStart?'已到第一张 · 向右拖前进':pickAtEnd?'已到最后一张 · 向左拖返回':'继续上滑确认 · 松手返回原卡'}</span>
-          </>:<span>{remaining.length<2?'本轮已到最后一张':miss?'先确认当前这张':<>按住滑钮左右拖 <i>·</i> 越远滑得越快 <i>·</i> 上滑后松手确认</>}</span>}
-        </div>
-        <div className="pick-track" ref={pickTrack}>
-          <span className="pick-rail" aria-hidden="true"/><span className="pick-mid" aria-hidden="true"/>
-          <button type="button" className="pick-knob" disabled={!pickAvailable}
-            aria-label="左右拖动选牌，上滑松手确认。键盘用左右方向键选牌，回车确认，Esc 取消。"
-            onKeyDown={keyPick} onBlur={()=>{if(!pickDrag.current)cancelPick()}}
-            aria-describedby={'pick-caption-'+session.id}
-            style={{'--pick-x':(picker?pickerKnobOffset(picker.dx,picker.maxKnob):0)+'px',
-              '--pick-y':(picker?Math.min(0,picker.dy)*.5:0)+'px'} as CSSProperties}
-            onPointerDown={startPick} onPointerMove={movePick} onPointerUp={endPick} onPointerCancel={cancelPick}
-            onLostPointerCapture={event=>{if(pickDrag.current?.pointer===event.pointerId)cancelPick()}}>
-            <span className="pick-grip" aria-hidden="true"><i/><i/><i/></span>
-          </button>
-        </div>
+    </div>
+    <div id="deck-picker" className={'card-picker'+(picking?' is-picking':'')+(pickArmed?' is-ready':'')+(pickAvailable?'':' is-disabled')}>
+      <div className="pick-caption" id={'pick-caption-'+session.id} aria-live="polite">
+        {picker?<>
+          <span className="pick-choice">正在选牌 · <b>{pickWord}</b></span>
+          <span className="pick-count">{pickIndex+1} / {remaining.length}</span>
+          <span className="pick-hint">{!pickDrag.current?'方向键选牌 · 回车确认 · Esc 取消':pickArmed?'松开手确认使用':pickAtStart?'已到第一张 · 向右拖前进':pickAtEnd?'已到最后一张 · 向左拖返回':'继续上滑确认 · 松手返回原卡'}</span>
+        </>:<span>{remaining.length<2?'本轮已到最后一张':miss?'先确认当前这张':<>左右拖动选牌 <i>·</i> 上滑松手确认</>}</span>}
+      </div>
+      <div className="pick-track" ref={pickTrack}>
+        <span className="pick-rail" aria-hidden="true"/><span className="pick-mid" aria-hidden="true"/>
+        <button type="button" className="pick-knob" disabled={!pickAvailable}
+          aria-label="左右拖动选牌，上滑松手确认。键盘用左右方向键选牌，回车确认，Esc 取消。"
+          onKeyDown={keyPick} onBlur={()=>{if(!pickDrag.current)cancelPick()}}
+          aria-describedby={'pick-caption-'+session.id}
+          style={{'--pick-x':(picker?pickerKnobOffset(picker.dx,picker.maxKnob):0)+'px',
+            '--pick-y':(picker?Math.min(0,picker.dy)*.5:0)+'px'} as CSSProperties}
+          onPointerDown={startPick} onPointerMove={movePick} onPointerUp={endPick} onPointerCancel={cancelPick}
+          onLostPointerCapture={event=>{if(pickDrag.current?.pointer===event.pointerId)cancelPick()}}>
+          <span className="pick-grip" aria-hidden="true"><i/><i/><i/></span>
+        </button>
       </div>
     </div>
   </div>
