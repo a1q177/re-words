@@ -1,81 +1,14 @@
-import { useMemo, useState } from 'react'
-import { AlertCircle, Archive, Clock3, Download, HardDrive, RotateCcw, Settings2, ShieldCheck, Trash2, Upload, WalletCards } from 'lucide-react'
-import { getReviewQueue, ratingLabels, resolveItem, startReview, targetKey } from './model.ts'
-import type { Book, Data, Session, Settings } from './model.ts'
-import { Dialog, embeddedSpeech, Empty, numberLabel, sameDay } from './ui.tsx'
+import { localVoiceOnly } from './audioCache.ts'
+import { useState } from 'react'
+import { AlertCircle, Archive, Download, HardDrive, Settings2, ShieldCheck, Trash2, Upload } from 'lucide-react'
+import type { Book, Data, Settings } from './model.ts'
+import { Dialog, embeddedSpeech, numberLabel } from './ui.tsx'
 import { readBackup, writeBackup } from './backup.ts'
-import { CurveDialog, useReviewClock } from './Curve.tsx'
-import { whenLabel } from './memory.ts'
 import { PadSettings } from './Touchpad.tsx'
-import { ChartSpline } from 'lucide-react'
-import type { Target } from './model.ts'
 import { SyncPanel } from './SyncPanel.tsx'
-import { Word } from './Word.tsx'
-import { Forecast } from './Forecast.tsx'
 import { remember } from './preferences.ts'
 import { mergeData } from './merge.ts'
 import type { Restore } from './merge.ts'
-
-const filters = [
-  { id: 'due', title: '到期复习', empty: '到了复习时间的卡片会显示在这里。' },
-  { id: 'hard', title: '待强化', empty: '核对后正确但还不够熟练的卡片会显示在这里。' },
-  { id: 'again', title: '需重学', empty: '本轮记错且尚未重新掌握的卡片会显示在这里。' },
-  { id: 'all', title: '全部计划', empty: '给卡片评分后，就能在这里查看下次复习时间。' },
-] as const
-
-export function ReviewPage({ data, start }: { data: Data; start: (session: Session) => void }) {
-  const [filter, setFilter] = useState<typeof filters[number]['id']>('due')
-  const [page, setPage] = useState(0)
-  const now = useReviewClock()
-  const [expanded,setExpanded] = useState<{word:string;target:Target} | null>(null)
-  const all = useMemo(() => getReviewQueue(data, 'all', now),[data,now])
-  const latest = useMemo(() => all.map(({event})=>event),[all])
-  const due = all.filter(row=>Date.parse(row.event.dueAt)<=now.getTime()).sort((a,b)=>a.recall-b.recall)
-  const queues = {due, hard:all.filter(row=>row.event.rating==='hard'), again:all.filter(row=>row.event.rating==='again'), all}
-  const queue = queues[filter]
-  const next = all.find(row=>Date.parse(row.event.dueAt)>now.getTime())
-  const selected = filters.find((option) => option.id === filter)!
-  const max = Math.max(0, Math.ceil(queue.length / 20) - 1)
-  const activePage = Math.min(page, max)
-  return <>
-    <div className="page-heading"><div><h1>复习</h1><p className="page-intro">先练最容易忘的卡片，也可以挑一摞单独练。</p></div></div>
-    <section className="planner">
-      <div><strong><ChartSpline size={20}/> 未来七天 · 复习计划</strong>
-      <h2>{due.length ? '现在有 ' + due.length + ' 张到期' : next ? '下一次 · '+whenLabel(next.event.dueAt,now) : '从第一张词卡开始'}</h2>
-      <p>{due.length && next ? '下一张将于'+whenLabel(next.event.dueAt,now)+'到期。' : '记得越稳，间隔越长。忘记的卡片会在 10 分钟后进入到期队列，已有的记忆强度不会清零。'}</p></div>
-      <div className="week-plan" aria-label="未来七天的复习量">{Array.from({length:7},(_,i)=>{
-        const day = new Date(now)
-        day.setDate(day.getDate()+i)
-        const count = all.filter(row=>sameDay(row.event.dueAt,day)).length
-        return <div key={i}><b>{count}</b><i style={{height: count ? 5 + 32 * Math.sqrt(count / Math.max(1,all.length)) : 2}}/>
-          <span>{i===0?'今天':(day.getMonth()+1)+'/'+day.getDate()}</span></div>
-      })}</div>
-    </section>
-    <Forecast events={latest} now={now}/>
-    <section className="panel review-panel">
-      <div className="section-head"><div><h2>复习队列</h2><p>点词卡查看曲线与历史。</p></div>
-        <button className="button primary" disabled={!queue.length} onClick={() => start(startReview(queue.map(({ item }) => item), selected.title))}><WalletCards size={18}/> {filter==='all'?'全部练习':'开始复习'}</button>
-      </div>
-      <div className="segmented review-tabs" aria-label="选择复习队列">
-        {filters.map((option) => <button key={option.id} type="button" aria-pressed={option.id === filter}
-          onClick={() => { setFilter(option.id); setPage(0) }}>{option.title}<span className="chip chip-muted">{numberLabel(queues[option.id].length)}</span></button>)}
-      </div>
-      {queue.length ? <div className="entry-list">{queue.slice(activePage * 20, activePage * 20 + 20).map(({ event, item }) => {
-        const book = data.books.find((candidate) => candidate.id === item.target.bookId)!
-        const {word,sense} = resolveItem(book, item)
-        return <button className="entry-row planned-card" key={targetKey(item.target)} onClick={()=>setExpanded({word,target:item.target})}>
-          <span className="entry-heading"><Word as="strong" text={word} min={14}/><span>{sense ? '例句卡 · '+sense.zh : '单词卡'}</span></span>
-          <span className="entry-meaning">{book.title}</span><span className="entry-meta"><span className={`chip chip-${event.rating === 'known' ? 'blue' : 'amber'}`}>{ratingLabels[event.rating]}</span>
-            <span className="due-time"><Clock3 size={15}/>{whenLabel(event.dueAt,now)}</span><ChartSpline size={17}/></span>
-        </button>
-      })}</div> : <Empty icon={<RotateCcw size={26}/>} title="这一摞暂无卡片" text={selected.empty}
-        action={<a className="button secondary" href="#/books">打开词书</a>}/>}
-      {max > 0 && <div className="pagination"><button className="button secondary compact" disabled={!activePage} onClick={() => setPage(activePage - 1)}>上一页</button>
-        <span>{activePage + 1} / {max + 1}</span><button className="button secondary compact" disabled={activePage >= max} onClick={() => setPage(activePage + 1)}>下一页</button></div>}
-    </section>
-    {expanded && <CurveDialog {...expanded} events={data.events} close={()=>setExpanded(null)}/>}
-  </>
-}
 
 function download(data: Data) {
   const blob = new Blob([writeBackup(data)], { type: 'application/json;charset=utf-8' })
@@ -90,6 +23,7 @@ function download(data: Data) {
 export function SettingsPage({ data, update, restore, deleteBook }: {
   data: Data; update: (value: Settings) => void; restore: Restore; deleteBook: (book: Book) => Promise<void>;
 }) {
+  const [local, setLocal] = useState(localVoiceOnly)
   const [incoming, setIncoming] = useState<Data | null>(null)
   const [remove, setRemove] = useState<Book | null>(null)
   const [error, setError] = useState('')
@@ -117,8 +51,10 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
           <input type="checkbox" role="switch" checked={data.settings.mask} onChange={(event) => {remember('mask-en','no');update({ ...data.settings, mask: event.target.checked })}}/></label>
         <label className="setting-row"><span><strong>显示助记内容</strong><small>谐音仅供联想，发音请参考音标和朗读。</small></span>
           <input type="checkbox" role="switch" checked={data.settings.mnemonics} onChange={(event) => update({ ...data.settings, mnemonics: event.target.checked })}/></label>
+        <label className="setting-row"><span><strong>仅用本机语音</strong><small>开启后使用本机英语语音。关闭时会向百度预取单词和例句，有道作为单词发音备用。</small></span>
+          <input type="checkbox" role="switch" checked={local} onChange={e=>{setLocal(e.target.checked);remember('voice',e.target.checked?'local':'online')}}/></label>
         <PadSettings mode={data.settings.touchpad ?? 'natural'} change={touchpad => update({...data.settings,touchpad})}/>
-        {embeddedSpeech() && <p className="hint">这份网页内置美式英语合成朗读。多音词和专有名词可能读错，请参考对应音标。新写的例句使用设备上的英语语音。</p>}
+        {embeddedSpeech() && <p className="hint">这份网页内置美式英语合成朗读。多音词和专有名词可能读错，请参考对应音标。词书内没有录音的词和例句按上面的设置朗读。</p>}
       </section>
       <section className="panel settings-panel">
         <div className="section-head"><div><h2><HardDrive size={20}/> 本地数据</h2><p>{data.books.length} 本词书 · {numberLabel(data.events.length)} 条学习记录</p></div></div>

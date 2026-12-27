@@ -1,4 +1,4 @@
-import { compareReviews, targetKey, undoRating, wordKey } from './model.ts'
+import { compareReviews, setSessions, targetKey, undoRating, wordKey } from './model.ts'
 import type { Book, Data, Entry, ReviewEvent } from './model.ts'
 import { nextReview, nextReviewV2 } from './memory.ts'
 import { validateData } from './backup.ts'
@@ -13,7 +13,7 @@ export function transferPayload(data: Data) {
   }))
   return JSON.stringify({
     format: 'ci-ye-backup', version: 1,
-    data: { books, events: data.events, revoked: data.revoked, session: data.session, paused: data.paused,
+    data: { books, events: data.events, revoked: data.revoked, session: data.session, paused: data.paused, savedSessions: data.savedSessions,
       sessionUpdatedAt: data.sessionUpdatedAt, settings: { mask: false, mnemonics: true, packRevision: data.settings.packRevision } },
   })
 }
@@ -84,11 +84,14 @@ export function mergeData(local: Data, remote: Data): MergeResult {
     remote.session.id > local.session.id || (remote.session.id === local.session.id &&
       JSON.stringify(remote.session) > JSON.stringify(local.session))
   ))) ? remote : local
-  const session = active.session?.undo && revoked.has(active.session.undo.eventId) ? undoRating(active).session : active.session
-  const paused = active.paused?.undo && revoked.has(active.paused.undo.eventId) ? undefined : active.paused
+  const sessions = [active.session, active.paused, ...(active.savedSessions ?? [])].flatMap(s => {
+    if (!s) return []
+    if (!s.undo || !revoked.has(s.undo.eventId)) return [s]
+    return [undoRating({ ...active, session: s }).session!]
+  })
   const settings = { ...local.settings }
   if (remote.settings.packRevision && !settings.packRevision) settings.packRevision = remote.settings.packRevision
-  const data = validateData({ books, events, session, ...(paused ? { paused } : {}), settings, revoked: [...revoked].sort(), sessionUpdatedAt: active.sessionUpdatedAt })
+  const data = validateData(setSessions({ books, events, session: null, settings, revoked: [...revoked].sort(), sessionUpdatedAt: active.sessionUpdatedAt }, sessions))
   const withdrawn = local.events.filter(event => revoked.has(event.id)).length
   return { data, added: events.length - local.events.length + withdrawn, withdrawn, conflicts, newBooks: books.length - local.books.length }
 }

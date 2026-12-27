@@ -5,7 +5,6 @@ import { previewImport, readFileText } from './importer.ts'
 import type { ImportPreview, SourceText } from './importer.ts'
 import { chapterLabel, numberLabel, Select } from './ui.tsx'
 import { College, type Install } from './College.tsx'
-import { collegeId } from './pack.ts'
 
 export function ImportPage({ books, commit, install }: { books: Book[]; commit: (title: string, entries: Entry[], bookId: string) => void; install: Install }) {
   const [files, setFiles] = useState<SourceText[]>([])
@@ -59,9 +58,7 @@ export function ImportPage({ books, commit, install }: { books: Book[]; commit: 
         <button type="button" aria-pressed={mode === 'paste'} onClick={() => setMode('paste')}><FileText size={17}/> 粘贴文本</button>
         <button type="button" aria-pressed={mode === 'college'} onClick={() => setMode('college')}>内置词书</button>
       </div>
-      {mode === 'college' ? books.some(book => book.id === collegeId)
-        ? <a href={'#/books/' + collegeId} className="button secondary">已加入 · 打开大学英语词书</a>
-        : <College install={install}/>
+      {mode === 'college' ? books.filter(b=>['campus-personal-01','ciye-cet4','ciye-cet6'].includes(b.id)).length===3 ? <a href="#/books" className="text-link">已加入全部内置词书 · 打开我的词书</a> : <College books={books} install={install}/>
       : <>
       {mode === 'file' ? <div className={drag ? 'dropzone dragging' : 'dropzone'}
         onDragOver={(event) => { event.preventDefault(); setDrag(true) }}

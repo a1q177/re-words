@@ -1,4 +1,4 @@
-import { RATINGS } from './model.ts'
+import { RATINGS, sessionKind } from './model.ts'
 import type { Data } from './model.ts'
 import { DAY, MAX_INTERVAL_DAYS } from './memory.ts'
 
@@ -32,7 +32,7 @@ function checkEntry(value: unknown) {
 
 function checkBook(value: unknown) {
   return record(value) && fields(value, ['id', 'title']) && timestamp(value.createdAt) &&
-    optional(value.demo, (demo) => typeof demo === 'boolean') &&
+    optional(value.cetRevision, integer) && optional(value.demo, (demo) => typeof demo === 'boolean') &&
     Array.isArray(value.entries) && value.entries.every(checkEntry)
 }
 
@@ -43,6 +43,7 @@ function checkTarget(value: unknown) {
 function checkSession(value: unknown) {
   return value === null || (record(value) && fields(value, ['id', 'title']) &&
     (value.mode === 'book' || value.mode === 'cards') && (value.cardStyle === 'word' || value.cardStyle === 'example') &&
+    optional(value.purpose, p => value.mode === 'cards' && (p === 'daily' || p === 'difficult')) &&
     typeof value.includeSupplements === 'boolean' && Array.isArray(value.items) && value.items.length > 0 &&
     value.items.every((item) => record(item) && checkTarget(item.target) && strings(item.entryIds) &&
       item.entryIds.length > 0 && optional(item.senseId, str)) &&
@@ -65,9 +66,11 @@ function checkData(value: unknown): value is Data {
           Number.isFinite(event.stability) && event.stability > 0 && event.stability <= MAX_INTERVAL_DAYS * DAY)) &&
       integer(event.streak)) ||
     !optional(value.revoked, strings) || !optional(value.sessionUpdatedAt, timestamp) ||
+    !optional(value.savedSessions, v => Array.isArray(v) && v.length <= 3 && v.every(s => !!s && checkSession(s))) ||
     !checkSession(value.session) || !optional(value.paused, (paused) => checkSession(paused) && paused !== null) || !record(value.settings) ||
     typeof value.settings.mask !== 'boolean' || typeof value.settings.mnemonics !== 'boolean' ||
     !optional(value.settings.touchpad, v => v === 'off' || v === 'natural' || v === 'reverse') ||
+    !optional(value.settings.plan, p => record(p) && str(p.bookId) && integer(p.limit) && p.limit >= 1 && p.limit <= 100 && typeof p.adaptive === 'boolean') ||
     !optional(value.settings.packRevision, integer)) return false
 
   const data = value as unknown as Data
@@ -75,15 +78,18 @@ function checkData(value: unknown): value is Data {
   const entries = data.books.flatMap((book) => book.entries)
   const senses = entries.flatMap((entry) => entry.senses)
   const events = new Set(data.events.map(({ id }) => id))
-  const sessions = data.session ? [data.session, ...(data.paused ? [data.paused] : [])] : []
+  const sessions = data.session ? [data.session, ...(data.paused ? [data.paused] : []), ...(data.savedSessions ?? [])] : []
   return books.size === data.books.length && new Set(entries.map(({ id }) => id)).size === entries.length &&
     new Set(senses.map(({ id }) => id)).size === senses.length && events.size === data.events.length &&
     !data.revoked?.some(id => events.has(id)) &&
     data.events.every((event) => books.has(event.target.bookId)) &&
+    (!data.savedSessions || (!!data.session && !!data.paused)) &&
+    new Set(sessions.map(s => s.id)).size === sessions.length &&
+    new Set(sessions.map(sessionKind)).size === sessions.length &&
     (!data.paused || (!!data.session && data.paused.id !== data.session.id)) &&
     sessions.every((session) => (!session.scope || books.has(session.scope.bookId)) &&
       session.items.every((item) => item.entryIds.every((id) => books.get(item.target.bookId)?.has(id))) &&
-      (!session.viewingMiss || (session.mode === 'cards' && !!session.undo &&
+      (!session.viewingMiss || (session.position < session.items.length && session.mode === 'cards' && !!session.undo &&
         data.events.some(event=>event.id===session.undo?.eventId && event.sessionId===session.id && event.rating==='again'))) &&
       (!session.undo || (events.has(session.undo.eventId) && session.undo.position < session.undo.length &&
         (session.undo.insertedAt === undefined || (session.undo.insertedAt > session.undo.position &&

@@ -1,7 +1,7 @@
 export type PronunciationSource = { url: string; referrerPolicy?: 'no-referrer' }
 
-// Online voices are only requested after the learner taps a speaker button.
-// Personal single-file editions keep using their embedded audio before this list.
+// Sources are shared by on-demand playback and the small rolling prefetch cache.
+// Embedded audio and local-only mode bypass this list.
 export function pronunciationSources(text: string): PronunciationSource[] {
   const spoken = text.replace(/\s+/g, ' ').trim()
   if (!spoken || spoken.length > 220) return []
@@ -13,5 +13,68 @@ export function pronunciationSources(text: string): PronunciationSource[] {
   // the voice used for example sentences. Youdao's dictionary endpoint is only
   // a backup for single words: it answers 500 for full sentences, so retrying it
   // there would only add a pointless wait before the local-voice fallback.
-  return spoken.includes(' ') ? [baidu] : [baidu, { url: youdao }]
+  return spoken.includes(' ') ? [baidu] : [baidu, { url: youdao, referrerPolicy: 'no-referrer' }]
+}
+
+// The OS may publish its voices asynchronously. Never select a cloud-backed
+// voice: the local-only setting must also apply when there is no connection.
+export function localEnglish(voices: SpeechSynthesisVoice[]) {
+  const available = voices.filter(v => v.localService && /^en(?:[-_]|$)/i.test(v.lang))
+  return available.find(v => /^en[-_]GB$/i.test(v.lang)) ?? available[0]
+}
+
+type SpeechEvents = { start: () => void; end: (error?: string) => void }
+
+export function speakOnDevice(text: string, events: SpeechEvents, unavailable: string) {
+  const synth = window.speechSynthesis
+  let utterance: SpeechSynthesisUtterance | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
+  function stop() {
+    if (stopped) return
+    stopped = true
+    clearTimeout(timer)
+    synth?.removeEventListener?.('voiceschanged', attempt)
+    if (utterance) {
+      utterance.onstart = utterance.onerror = utterance.onend = null
+      synth.cancel()
+    }
+  }
+  function finish(error?: string) {
+    if (stopped) return
+    stop()
+    events.end(error)
+  }
+  function attempt() {
+    if (stopped || utterance) return
+    try {
+      const voice = localEnglish(synth.getVoices())
+      if (!voice) return
+      clearTimeout(timer)
+      synth.removeEventListener?.('voiceschanged', attempt)
+      utterance = new SpeechSynthesisUtterance(text.trim().replace(/\bsb\./g, 'somebody').replace(/\bsth\./g, 'something'))
+      utterance.voice = voice
+      utterance.lang = voice.lang
+      utterance.rate = .9
+      timer = setTimeout(() => finish('本机朗读未启动，请检查系统英语语音。'), 3000)
+      utterance.onstart = () => {
+        clearTimeout(timer)
+        events.start()
+      }
+      utterance.onend = () => finish()
+      utterance.onerror = event => finish(['interrupted','canceled'].includes(event.error)
+        ? undefined : '朗读未成功，请检查系统英语语音。')
+      synth.speak(utterance)
+    } catch { finish(unavailable) }
+  }
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') finish(unavailable)
+  else {
+    synth.addEventListener?.('voiceschanged', attempt)
+    timer = setTimeout(() => {
+      attempt()
+      if (!utterance) finish(unavailable)
+    }, 850)
+    attempt()
+  }
+  return stop
 }

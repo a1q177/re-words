@@ -178,7 +178,7 @@
 }
 
 .curve-content {padding:18px 21px 22px;color:#1d4037}
-.curve-name,.curve-time,.curve-log div,.planner,.planner strong {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.curve-name,.curve-time,.curve-log div {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .curve-name strong {font:1.72rem/1.13 Georgia,serif;overflow-wrap:anywhere}
 .curve-name span {white-space:nowrap;font-size:.8rem;color:var(--sub)}
 .curve-scenarios {display:flex;background:#eff4f0;border-radius:10px;padding:4px;margin:18px 0}
@@ -192,37 +192,11 @@
 .curve-key {display:flex;align-items:center;justify-content:center;gap:13px;color:#475e54;font-size:.79rem;margin-bottom:14px}
 .curve-key span::before {content:'';display:inline-block;vertical-align:middle;width:16px;margin-right:5px;border-top:3px solid #18735f}
 .curve-key span+span::before {border-top:2px dashed #899b9a}
-.review-panel .planned-card .entry-meta .chip {display:inline-flex}
 .table-view .dialog {color:var(--ink)}
-@media(max-width:550px){
- .planned-card .entry-meta {gap:4px;font-size:.74rem}
- .planned-card .entry-meta .due-time {font-size:.74rem}
-}
 .curve-content p {font-size:.83rem;line-height:1.7;color:#58695f}
 .curve-log {border-top:1px solid #e1e9e5;padding-top:13px;margin-top:17px;font-size:.89rem}
 .curve-log div {margin-top:10px;font-size:.8rem;color:#55665f}
-.planner {margin:0 0 19px;padding:25px 30px;color:#f6f4dd;background:linear-gradient(110deg,#123e37,#206152);border-radius:var(--radius)}
-.planner strong {justify-content:flex-start;color:#e8ce98;font-size:.93rem}
-.planner h2 {margin:10px 0;font-size:1.4rem}
-.planner p {color:#d9e7df;font-size:.88rem;line-height:1.6}
-.week-plan {display:grid;grid-template-columns:repeat(7,1fr);gap:8px;min-width:min(44%,390px);align-self:stretch;align-items:end}
-.week-plan div {display:grid;gap:7px;justify-items:center;font-size:.79rem;color:#c8e2da}
-.week-plan b {font-weight:580;font-variant-numeric:tabular-nums;color:#f9f4df}
-.week-plan i {display:block;background:#e7c988;width:65%;border-radius:4px 4px 0 0}
-.week-plan i[style*="height: 2px"] {opacity:.55}
-.planned-card {width:100%;background:white;border:0;text-align:left;color:var(--ink)}
-.planned-card:hover {background:#f6faf9}
-.planned-card .entry-meta {color:var(--sub)}
-.planned-card .entry-heading>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:800px){
- .planner {align-items:stretch;flex-direction:column;gap:17px;padding:19px}
- .week-plan {gap:4px;min-height:65px}
- .week-plan div {font-size:.73rem}
- .segmented.review-tabs {display:grid;grid-template-columns:1fr 1fr}
- .planned-card .entry-meta {flex-direction:column;align-items:flex-end}
- .planned-card .entry-meta>svg {display:none}
- .review-panel .section-head h2 {font-size:1rem}
- .review-panel .section-head button {padding:9px 11px}
  .curve-scenarios button {font-size:.77rem}
  .curve-content {padding:17px 15px}
 }
