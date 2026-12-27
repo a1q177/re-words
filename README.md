@@ -171,11 +171,12 @@ pnpm preview
 
 ## GitHub Actions
 
-- `Check and build` 在 push 或 pull request 时检查、测试、构建并保存静态构件。不部署。
-- `Publish to GitHub Pages (manual)` 只能从默认分支手动启动，并勾选发布确认。将来准备发布时，在仓库 Settings → Pages 中把来源设为 GitHub Actions，再运行该 workflow。
+- 推送到原仓库 `a1q177/re-words` 的 `main` 分支（包括合并 PR）后，[Check, build and deploy](https://github.com/a1q177/re-words/actions/workflows/build.yml) 自动运行类型检查、测试和构建。全部通过后，同一次构建生成的 `dist/` 会自动发布到[词页网站](https://a1q177.github.io/re-words/)。
+- 其他分支、标签、未合并的 PR 和 fork 的推送只运行检查与构建。构建成功后可在 Actions 下载 `ci-ye-static`。
+- 手动重新发布时，打开 Actions → Check, build and deploy → Run workflow，选择 `main` 并勾选发布选项。未勾选时只检查和构建。仓库 Settings → Pages 中的发布来源应设为 GitHub Actions。
 - Vite 使用相对资源路径，页面使用哈希路由，支持 GitHub Pages 仓库子目录。
 
-常规提交仅运行检查和构建。仓库包含整理版词书，分发或商用前请核实词书的授权范围。请勿提交个人 HTML、扫描原件或个人备份。
+仓库包含整理版词书，分发或商用前请核实词书的授权范围。请勿提交个人 HTML、扫描原件或个人备份。
 
 ## 项目结构
 

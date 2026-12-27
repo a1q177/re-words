@@ -1,16 +1,29 @@
-name: Check and build
+name: Check, build and deploy
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified main branch to GitHub Pages
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# Serialize releases from the start of the build so a slower commit cannot
+# finish after a newer deployment. Independent checks can run in parallel.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish) && 'github-pages' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.pages.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -28,3 +41,27 @@ jobs:
           name: ci-ye-static
           path: dist/
           if-no-files-found: error
+      - name: Package the verified site for Pages
+        id: pages
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          ((github.event_name == 'push' && github.repository == 'a1q177/re-words') ||
+           (github.event_name == 'workflow_dispatch' && inputs.publish))
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish verified build
+        id: deployment
+        uses: actions/deploy-pages@v4
