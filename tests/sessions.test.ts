@@ -138,7 +138,7 @@ test('reading, practice, difficult and daily queues persist per book alongside i
   data=activateSession(data,startReview(items,'All'))
   for (const purpose of sharedPurposes) data=activateSession(data,{...startReview(items,purpose),purpose})
   const tasks=unfinishedSessions(data)
-  assert.equal(tasks.length,13)
+  assert.equal(tasks.length,9 + sharedPurposes.length)
   assert.equal(new Set(tasks.map(sessionKey)).size,tasks.length)
   assert.deepEqual(readBackup(writeBackup(data)),data)
   const remote=readBackup(transferPayload(data))

@@ -1,4 +1,5 @@
 import { dayKey, shiftDay } from './learning.ts'
+import { daysBeforeExam } from './examPlan.ts'
 import { wordKey } from './model.ts'
 import type { Book, ReviewEvent } from './model.ts'
 
@@ -59,9 +60,8 @@ export function periodReport(history: DailyHistory, now: Date, length: 7 | 30) {
 // UTC midnights of date-only strings measure calendar days across DST. The
 // exam itself is excluded, and today's already learned words use today's quota.
 export function examProjection(today: string, exam: string, limit: number, fresh: number, unseen: number) {
-  if (!/^\d{4}-\d\d-\d\d$/.test(exam) || !Number.isFinite(Date.parse(exam)) ||
-    new Date(exam).toISOString().slice(0, 10) !== exam || exam <= today) return
-  const days = (Date.parse(exam) - Date.parse(today)) / 86400000
+  const days = daysBeforeExam(today, exam)
+  if (!days) return
   const capacity = Math.max(0, limit - fresh) + (days - 1) * limit
   const extra = Math.min(unseen, capacity)
   return { days, extra, left: unseen - extra }

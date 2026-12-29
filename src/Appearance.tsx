@@ -1,33 +1,17 @@
 import { NavLens } from './NavLens.tsx'
 import { CardThemeButton } from './CardThemePicker.tsx'
-import { readCardTheme, readSurface } from './cardThemes.ts'
+import { readCardTheme } from './cardThemes.ts'
 import { useState } from 'react'
 import { Check, Droplets, PanelsTopLeft, Monitor, Moon, Palette, Sun } from 'lucide-react'
-import { option, remember } from './preferences.ts'
+import { remember } from './preferences.ts'
 import { PhoneSettings } from './PhoneOptions.tsx'
 
-const themes = ['sky','forest','sunset','lilac'] as const
+import { applyTheme, modes, themes } from './theme.ts'
+
 const labels = ['晴空蓝','松林绿','暖杏橙','丁香紫']
-const modes = ['system','light','dark'] as const
 const modeLabels = ['跟随系统','浅色','深色']
 const modeIcons = [Monitor,Sun,Moon]
-const system = window.matchMedia('(prefers-color-scheme: dark)')
 const root = document.documentElement
-
-function applyTheme() {
-  const dark = root.dataset.mode === 'system' ? system.matches : root.dataset.mode === 'dark'
-  root.dataset.scheme = dark ? 'dark' : 'light'
-  const meta = document.querySelector('meta[name="theme-color"]')
-  meta?.setAttribute('content',getComputedStyle(root).getPropertyValue('--canvas').trim() || '#f7f8fc')
-}
-
-export function initTheme() {
-  root.dataset.surface = readSurface()
-  root.dataset.theme = option('theme', themes, 'sky')
-  root.dataset.mode = option('mode', modes, 'system')
-  applyTheme()
-  system.addEventListener('change', applyTheme)
-}
 
 export function Appearance() {
   const [surface,setSurface]=useState(root.dataset.surface)
@@ -60,6 +44,10 @@ export function Appearance() {
         setTheme(key); root.dataset.theme=key; applyTheme(); remember('theme',key)
       }}><span>{key===theme && <Check size={16}/>}</span>{labels[i]}</button>
     )}</div>
+    <details className="display-help">
+      <summary>浏览器夜间模式导致颜色异常？</summary>
+      <p>部分安卓浏览器会覆盖页面配色。关闭浏览器的夜间模式，再在上方选择浅色或深色。</p>
+    </details>
     <CardThemeButton place="settings" theme={cardTheme} change={setCardTheme}/>
     <PhoneSettings/>
   </section>

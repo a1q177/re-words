@@ -131,16 +131,32 @@ export function makeBook(name: string, entries: Entry[]): Book {
   return { id: makeId(), title: name.trim(), createdAt: new Date().toISOString(), entries }
 }
 
-export function appendImport(book: Book, entries: Entry[]) {
-  const sourceKey = (entry: Entry) => entry.source?.raw.trim().normalize('NFC') ||
-    JSON.stringify([wordKey(entry.word), entry.chapter, entry.senses.map((sense) => [sense.zh, sense.en])])
-  const existing = new Set(book.entries.map(sourceKey))
-  const added = entries.filter((entry) => {
-    const key = sourceKey(entry)
-    if (existing.has(key)) return false
-    existing.add(key)
+// File and QR sync intentionally omit the raw TXT. Match the parsed fields
+// too, retaining distinct pronunciations, parts of speech and chapters.
+export function newImportEntries(book: Book, entries: Entry[]) {
+  const sources = new Set<string>()
+  const definitions = new Set<string>()
+  const clean = (s: string) => s.trim().replace(/\s+/g, ' ').normalize('NFC')
+  const definition = (entry: Entry) => JSON.stringify([wordKey(entry.word), clean(entry.chapter),
+    entry.senses.map(s => [clean(s.pos), clean(s.ipa), clean(s.zh), clean(s.en)])])
+  for (const entry of book.entries) {
+    if (entry.source) sources.add(entry.source.raw.trim().normalize('NFC'))
+    definitions.add(definition(entry))
+  }
+  return entries.filter((entry) => {
+    const raw = entry.source?.raw.trim().normalize('NFC')
+    if (raw && sources.has(raw)) return false
+    const key = definition(entry)
+    if (definitions.has(key)) return false
+    if (raw) sources.add(raw)
+    definitions.add(key)
     return true
   })
+}
+
+export function appendImport(book: Book, entries: Entry[]) {
+  const added = newImportEntries(book, entries)
+  if (!added.length) return { book, added: 0 }
   return { book: { ...book, entries: [...book.entries, ...added] }, added: added.length }
 }
 

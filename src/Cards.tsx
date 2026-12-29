@@ -7,7 +7,7 @@ import { GlassButton, GlassLink, lazyGlass } from './GlassControls.tsx'
 import { readCardTheme, type CardTheme } from './cardThemes.ts'
 import { ExampleText, StarButton } from './WordActions.tsx'
 import { LookupButton } from './Lookup.tsx'
-import { memo, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, FlipHorizontal2, Maximize2, Minimize2, Palette, Pencil, RotateCcw, Shuffle, SlidersHorizontal, X } from 'lucide-react'
 import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
@@ -166,6 +166,23 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     setDragSide(previous=>previous===side?previous:side)
     setDragHint(previous=>previous===hint?previous:hint)
   }
+  // Use spare space around the stack before asking for a vertical swipe.
+  // Never toggle the compact layout in response to its own resize.
+  useLayoutEffect(()=>{
+    const area=answerArea.current
+    const table=area?.closest<HTMLElement>('.table-view')
+    if(!turned || !area || !table)return
+    const fit=()=>{
+      table.removeAttribute('data-long-answer')
+      if(area.scrollHeight>area.clientHeight+2) table.setAttribute('data-long-answer','')
+    }
+    fit()
+    window.addEventListener('resize',fit)
+    return ()=>{
+      window.removeEventListener('resize',fit)
+      table.removeAttribute('data-long-answer')
+    }
+  },[turned,entries,picking,phonics,theme,device])
   // Keep the rating buttons within reach when the answer has many meanings.
   useEffect(()=>{
     const area=answerArea.current
@@ -483,6 +500,11 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     </div>
     <div className="felt">
       <div className={'deck-tray'+(!picking&&(knownPeek||undoWord)?' with-undo':'')}>
+        {events.length===0 && !picking && <div className="first-swipe">
+          <span>← {swipeLabel(true,turned,reverse)}</span>
+          <b>左右滑动评分</b>
+          <span>{swipeLabel(false,turned,reverse)} →</span>
+        </div>}
         <div className="piles" aria-label="本轮分堆">
           {options.map(({id,name,icon:Icon})=><span key={id} className={'pile pile-'+id}><i><Icon size={12} strokeWidth={2.5}/></i>{name}<b key={totals[id]}>{totals[id]}</b></span>)}
         </div>

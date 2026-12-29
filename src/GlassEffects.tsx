@@ -131,7 +131,7 @@ export function PlanPanel({children,plan}:{children:ReactNode;plan?:{percent:num
     {welcome ? <div className="paper-art" aria-hidden="true">
       <i/><i/><div>{surface}<b>Aa</b><span>vocabulary</span><em/><em/></div>
     </div> : <button type="button" className={'today-ring'+(plan.percent===100?' complete':'')}
-      aria-label="调整计划" aria-description={'今日进度 '+plan.percent+'%'} aria-haspopup="dialog" onClick={plan.edit}>
+      aria-label={'今日进度 '+plan.percent+'%，调整每日计划'} aria-haspopup="dialog" onClick={plan.edit}>
       {surface}
       <svg viewBox="0 0 152 152" aria-hidden="true"><circle cx="76" cy="76" r="66"/>
         <circle cx="76" cy="76" r="66" pathLength="100" strokeDasharray={plan.percent+' 100'} transform="rotate(-90 76 76)"/>

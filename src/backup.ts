@@ -1,6 +1,7 @@
 import { coverColors, RATINGS, sessionKey, sharedPurposes, validTaskKey } from './model.ts'
 import type { Data } from './model.ts'
 import { DAY, MAX_INTERVAL_DAYS } from './memory.ts'
+import { isExamDate } from './examPlan.ts'
 
 type RecordValue = Record<string, unknown>
 const record = (value: unknown): value is RecordValue => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -56,7 +57,10 @@ function checkSession(value: unknown) {
     integer(value.position) && value.position <= value.items.length &&
     optional(value.extraSenseIds, strings) &&
     optional(value.scope, (scope) => record(scope) && fields(scope, ['bookId', 'unit', 'letter', 'search']) &&
-      optional(scope.markedOnly, value => typeof value === 'boolean')) &&
+      optional(scope.markedOnly, value => typeof value === 'boolean') &&
+      (scope.cetMode === undefined ? scope.cetWords === undefined :
+        (scope.cetMode === 'extra' || scope.cetMode === 'unmastered' || scope.cetMode === 'weak') &&
+        strings(scope.cetWords))) &&
     optional(value.shuffled, (flag) => typeof flag === 'boolean') &&
     optional(value.viewingMiss, (flag) => typeof flag === 'boolean') &&
     optional(value.pickSeq, integer) &&
@@ -81,7 +85,8 @@ function checkData(value: unknown): value is Data {
     typeof value.settings.mask !== 'boolean' || typeof value.settings.mnemonics !== 'boolean' ||
     !optional(value.settings.touchpad, v => v === 'off' || v === 'natural' || v === 'reverse') ||
     !optional(value.settings.plan, p => record(p) && str(p.bookId) && integer(p.limit) && p.limit >= 1 && p.limit <= 100 &&
-      typeof p.adaptive === 'boolean' && optional(p.shuffle, flag => typeof flag === 'boolean')) ||
+      typeof p.adaptive === 'boolean' && optional(p.shuffle, flag => typeof flag === 'boolean') &&
+      optional(p.examDate, isExamDate)) ||
     !optional(value.settings.packRevision, integer)) return false
 
   const data = value as unknown as Data
@@ -129,10 +134,11 @@ export function readBackup(raw: string): Data {
 }
 
 export function writeBackup(data: Data) {
-  return JSON.stringify({ format: 'ci-ye-backup', version: 1, exportedAt: new Date().toISOString(), data }, null, 2)
+  // Keep the same JSON envelope. Indentation alone more than doubled large TXT backups.
+  return JSON.stringify({ format: 'ci-ye-backup', version: 1, exportedAt: new Date().toISOString(), data })
 }
 
-export function validateData(data: Data) {
+export function validateData(data: unknown) {
   if (!checkData(data)) throw new Error('记录互相冲突，无法安全合并。请分别导出两端备份。')
   return data
 }

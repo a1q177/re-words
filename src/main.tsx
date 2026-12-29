@@ -8,42 +8,34 @@ import { OpenLookup, ToggleStar } from './WordActions.tsx'
 import { saveDefinition, type Hit } from './searchBooks.ts'
 import { Lookup } from './Lookup.tsx'
 import { FloatingLookup } from './FloatingLookup.tsx'
-import { recall, remember } from './preferences.ts'
-import { BookPage } from './BookPage.tsx'
+import { remember } from './preferences.ts'
 import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
-import { EntryEditor } from './EntryEditor.tsx'
 import { appendImport, makeBook } from './importer.ts'
-import { activateSession, removeBook, sessionKey, sessionTimes, unfinishedSessions, continueAfterMiss, pickQueuedCard, rateCard, shuffleRemaining, undoRating, wordKey } from './model.ts'
+import { activateSession, removeBook, sessionKey, sessionKind, sessionTimes, unfinishedSessions, continueAfterMiss, pickQueuedCard, rateCard, shuffleRemaining, undoRating, usesDeck, wordKey } from './model.ts'
 import type { Book, Data, Entry, Plan, Rating, Session } from './model.ts'
-import { ReviewPage } from './ReviewPage.tsx'
 import { loadData, saveData } from './storage.ts'
 import type { Guard } from './storage.ts'
 import { installBook, builtinIds } from './pack.ts'
 import { College } from './College.tsx'
-import { Study } from './Study.tsx'
 import { Dialog, Empty } from './ui.tsx'
 import './style.css'
 import './deck.css'
-import './sync.css'
 import './edition.css'
 import './cards-ux.css'
 import './plan.css'
 import './review.css'
-import { initTheme } from './Appearance.tsx'
+import { initTheme } from './theme.ts'
 import './lookup.css'
 import './appearance.css'
 import './mobile.css'
-import './card-themes.css'
 import './viewport.ts'
-import { Practice } from './Practice.tsx'
 import './practice.css'
 import './glass.css'
 import { NavLens } from './NavLens.tsx'
 import { GlassLight } from './GlassEffects.tsx'
-import './glass-deck.css'
 import './glass-shelf.css'
-import './deck-phone.css'
 import './floating-lookup.css'
+import './daily.css'
 import { dailyPlan, planFor } from './learning.ts'
 import { useStudyTime } from './studyTime.ts'
 
@@ -52,6 +44,11 @@ function pageUnavailable() {
     text="请检查网络后重新加载。已保存的学习进度会保留。"
     action={<GlassButton className="button secondary" onClick={()=>window.location.reload()}>重新加载</GlassButton>}/></section>}
 }
+const BookPage = lazy(()=>import('./BookPage.tsx').then(m=>({default:m.BookPage}),pageUnavailable))
+const Study = lazy(()=>import('./Study.tsx').then(m=>({default:m.Study}),pageUnavailable))
+const ReviewPage = lazy(()=>import('./ReviewPage.tsx').then(m=>({default:m.ReviewPage}),pageUnavailable))
+const EntryEditor = lazy(()=>import('./EntryEditor.tsx').then(m=>({default:m.EntryEditor}),pageUnavailable))
+const Practice = lazy(()=>import('./Practice.tsx').then(m=>({default:m.Practice}),pageUnavailable))
 const Stats = lazy(()=>import('./Stats.tsx').then(m=>({default:m.Stats}),pageUnavailable))
 const ImportPage = lazy(()=>import('./ImportPage.tsx').then(m=>({default:m.ImportPage}),pageUnavailable))
 const SettingsPage = lazy(()=>import('./ReviewSettings.tsx').then(m=>({default:m.SettingsPage}),pageUnavailable))
@@ -84,15 +81,14 @@ function App() {
   const toastTimer = useRef(0)
   const durable = useRef(true)
   const replacing = useRef(false)
-  useStudyTime(path==='/study' && !!data?.session && data.session.position < data.session.items.length)
+  useStudyTime(path==='/study' && data?.session && data.session.position < data.session.items.length ? data.session.id : undefined)
 
   useEffect(() => {
     let active = true
-    loadData(message => { if (active) setError(message) }).then(({data:value,firstVisit}) => {
+    loadData(message => { if (active) setError(message) }).then(({data:value}) => {
       if (active) {
         stateRef.current = value
         setData(value)
-        if(firstVisit && recall('welcome')!=='seen')setGuide(true)
       }
     }).catch(() => { if (active) setError('无法读取浏览器中的词书库。请允许网站存储，然后重新加载。') })
     const change = () => { setLookup(undefined); setPath(getPath()); window.scrollTo(0, 0) }
@@ -120,7 +116,7 @@ function App() {
     setData(next)
   }
 
-  function persist(change: (previous: Data) => Data, guard?: Guard) {
+  function persist(change: (previous: Data) => Data, guard?: Guard, confirmation?: string) {
     const previous = stateRef.current
     if (!previous || replacing.current) return
     const next = change(previous)
@@ -136,6 +132,7 @@ function App() {
         await saveData(next, previous, guard, !durable.current)
         durable.current = true
         setError('')
+        if (confirmation && stateRef.current===next) notify(confirmation)
       } catch (cause) {
         durable.current = false
         setError(cause instanceof Error && cause.message.includes('标签页') ? cause.message :
@@ -190,7 +187,7 @@ function App() {
     persist((previous) => {
       const session = previous.session
       if (!session || session.id !== id || position < 0 || position > session.items.length) return previous
-      return { ...previous, session: { ...session, position, undo: undefined } }
+      return { ...previous, session: { ...session, position, undo: undefined, viewingMiss: undefined } }
     })
     window.scrollTo(0, 0)
   }
@@ -245,9 +242,8 @@ function App() {
         ...(paused ? { paused } : {}),
         ...(movesWord && previous.savedSessions && { savedSessions: previous.savedSessions.map(s=>({...s,items:s.items.map(updateTarget)})) }),
       }
-    }, '编辑前')
+    }, '编辑前', '词条已保存')
     setEditing(null)
-    notify('词条已保存')
   }
 
   function handleImport(title: string, entries: Entry[], destination: string) {
@@ -255,14 +251,13 @@ function App() {
     const target = current.books.find(({ id }) => id === destination)
     if (target) {
       const { book, added } = appendImport(target, entries)
-      persist((prior) => ({ ...prior, books: prior.books.map((candidate) => candidate.id === target.id ? book : candidate) }))
+      persist((prior) => ({ ...prior, books: prior.books.map((candidate) => candidate.id === target.id ? book : candidate) }),
+        undefined, added ? `已加入 ${added} 条词书记录` : '这些记录已在词书中')
       window.location.hash = bookUrl(book).slice(1)
-      notify(added ? `已加入 ${added} 条词书记录` : '这些记录已在词书中')
     } else {
       const book = makeBook(title, entries)
-      persist((prior) => ({ ...prior, books: [...prior.books, book] }))
+      persist((prior) => ({ ...prior, books: [...prior.books, book] }), undefined, `已保存 ${entries.length} 条词书记录`)
       window.location.hash = bookUrl(book).slice(1)
-      notify(`已保存 ${entries.length} 条词书记录`)
     }
   }
 
@@ -273,26 +268,28 @@ function App() {
   }
 
   function install(book: Book) {
+    const first = !stateRef.current?.books.length
     if (!stateRef.current?.books.some(b=>b.id===book.id)) {
-      persist(prior=>installBook(prior,book))
-      notify('已加入我的词书')
+      persist(prior=>installBook(prior,book), undefined, '已加入我的词书')
     }
-    window.location.hash = bookUrl(book).slice(1)
+    window.location.hash = first ? '/' : bookUrl(book).slice(1)
+    if(first) window.scrollTo(0,0)
   }
 
   function savePlan(plan:Plan) {
-    persist(prior=>({...prior,settings:{...prior.settings,plan}}))
-    notify('已更新每日计划')
+    persist(prior=>({...prior,settings:{...prior.settings,plan}}), undefined, '已更新每日计划')
   }
 
-  const selectedNav = path==='/import' ? '/settings' : path.startsWith('/stats/') ? '/stats'
+  const task = path==='/study' && data?.session ? sessionKind(data.session) : undefined
+  const selectedNav = task==='review' ? '/review' : task==='daily' ? '/' : task==='difficult' ? '/stats'
+    : path==='/import' ? '/settings' : path.startsWith('/stats/') ? '/stats'
     : path.startsWith('/books/') || path.startsWith('/practice') || path==='/study' ? '/books' : path
   let content
   if (data) {
-    if (path === '/') content = <Dashboard data={data} install={install} start={start} save={savePlan}/>
-    else if (selectedNav === '/stats') content = <Stats key={path} data={data} start={start} initial={data.books.find(b=>path==='/stats/'+encodeURIComponent(b.id))?.id ?? ''}/>
+    if (path === '/') content = <Dashboard showGuide={()=>setGuide(true)} data={data} install={install} start={start} save={savePlan}/>
+    else if (path==='/stats' || path.startsWith('/stats/')) content = <Stats save={savePlan} key={path} data={data} start={start} initial={data.books.find(b=>path==='/stats/'+encodeURIComponent(b.id))?.id ?? ''}/>
     else if (path === '/books') content = <Library data={data} install={install}/>
-    else if (path === '/practice' || path.startsWith('/practice/')) content = <Practice data={data} start={start} initial={path.split('/')[2] ?? ''}/>
+    else if (path === '/practice' || path.startsWith('/practice/')) content = <Practice key={path} data={data} start={start} initial={path.split('/')[2] ?? ''}/>
     else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport} install={install}/>
     else if (path === '/study') content = <Study data={data} start={start} shuffle={()=>persist(shuffleRemaining)} move={move} rate={rate} pick={pick} annotate={annotate}
       setPad={touchpad => persist(prior => ({ ...prior, settings: { ...prior.settings, touchpad } }))}
@@ -308,16 +305,16 @@ function App() {
     else {
       const book = data.books.find((candidate) => bookUrl(candidate).slice(1) === path)
       const offered = builtinIds.find(id=>path==='/books/'+id)
-      content = book ? <BookPage key={book.id} book={book} mnemonics={data.settings.mnemonics} edit={edit} start={start}
+      content = book ? <BookPage data={data} key={book.id} book={book} mnemonics={data.settings.mnemonics} edit={edit} start={start}
         sessions={unfinishedSessions(data).filter(s=>s.scope?.bookId===book.id)}
         setCover={cover=>persist(prior=>({...prior,books:prior.books.map(b=>b.id===book.id?{...b,cover}:b)}),'编辑前')}
         planned={planFor(data).bookId===book.id}
-        plan={()=>{ if(planFor(data).bookId!==book.id)savePlan({...planFor(data),bookId:book.id});window.location.hash='/' }}/>
+        plan={()=>{ if(planFor(data).bookId!==book.id)savePlan({...planFor(data),bookId:book.id,examDate:undefined});window.location.hash='/' }}/>
         : offered ? <College install={install} only={offered}/>
         : <div className="panel"><Empty title="找不到这个页面" text="词书可能已被移除。" action={<GlassLink href="#/" className="button primary">回到主页</GlassLink>}/></div>
     }
   }
-  const atTable = path === '/study' && data?.session?.mode === 'cards' && data.session.purpose !== 'spelling' && data.session.purpose !== 'dictation' && data.session.position < data.session.items.length
+  const atTable = path === '/study' && data?.session && usesDeck(data.session) && data.session.position < data.session.items.length
   const inReader=path==='/study' && data?.session?.mode==='book' && data.session.position<data.session.items.length
   const showNavigation = !atTable && !inReader
   return <div className={atTable ? 'app at-table' : inReader ? 'app in-reader' : 'app'}>
@@ -346,7 +343,7 @@ function App() {
           if(book) bookmark(book,entry)
         }}><OpenLookup value={openLookup}>
           <Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <GlassButton className="button secondary" onClick={() => window.location.reload()}>重新加载</GlassButton> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense>
-          {guide && <Suspense fallback={null}><Guide close={()=>{remember('welcome','seen');setGuide(false)}}/></Suspense>}
+          {guide && <Suspense fallback={null}><Guide close={()=>setGuide(false)}/></Suspense>}
         </OpenLookup></ToggleStar>
       </main>
       <footer className="content-footer"><span>词页 v1.6</span><a href="#/settings">备份与同步</a></footer>
@@ -356,7 +353,7 @@ function App() {
       {navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>
     {lookup && data && <Lookup save={(query,defs)=>persist(prior=>({...prior,books:saveDefinition(prior.books,query,defs)}))} bookmark={bookmark} initial={lookup.query} initialHit={lookup.hit} books={data.books} mnemonics={data.settings.mnemonics} close={()=>setLookup(undefined)}/>}
-    {editing && <EntryEditor entry={editing.entry} save={(entry) => saveEntry(editing.bookId, entry)} close={() => setEditing(null)}/>}
+    {editing && <Suspense fallback={null}><EntryEditor entry={editing.entry} save={(entry) => saveEntry(editing.bookId, entry)} close={() => setEditing(null)}/></Suspense>}
     {toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
   </div>
 }
@@ -366,7 +363,10 @@ createRoot(document.getElementById('root')!).render(<App/>)
 
 if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator && window.isSecureContext) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register(new URL('./sw.js', document.baseURI)).catch(() => {
+    void navigator.serviceWorker.register(new URL('./sw.js', document.baseURI)).then(async () => {
+      const registration = await navigator.serviceWorker.ready
+      registration.active?.postMessage('offline-warm')
+    }).catch(() => {
       // Some browsers deny installability; the online application remains usable.
     })
   }, { once: true })

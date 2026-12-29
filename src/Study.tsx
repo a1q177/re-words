@@ -1,11 +1,13 @@
+import './deck-phone.css'
+import { Finish } from './Finish.tsx'
 import { GlassButton, GlassLink } from './GlassControls.tsx'
 import { useMemo, useRef, useState } from 'react'
-import { BookOpenText, CheckCircle2, Undo2, WalletCards } from 'lucide-react'
-import { Writing } from './Practice.tsx'
+import { BookOpenText, WalletCards } from 'lucide-react'
+import { Quiz, Writing } from './Practice.tsx'
 import { Cards } from './Cards.tsx'
 import { Swipe, type PadMode } from './swipe.ts'
 import { Reader } from './Reader.tsx'
-import { canResumeSelfTest, ratingLabels, sessionKind, startCards, startReading, studyOrder, targetKey, unfinishedSessions } from './model.ts'
+import { canResumeSelfTest, isQuiz, sharedPurposes, sessionKind, startCards, startReading, studyOrder, unfinishedSessions } from './model.ts'
 import { rotateToFront } from './picker.ts'
 import { createCardLookup } from './cardDeck.ts'
 import type { Book, Data, Entry, Rating, Session } from './model.ts'
@@ -60,7 +62,7 @@ export function Study({ data, start, move, rate, pick, shuffle, undo, edit, setM
     start(reading.shuffled && index > 0 ? { ...reading, items:rotateToFront(reading.items,index) }
       : { ...reading, position:Math.max(0,index) })
   } : undefined
-  const practice = session.purpose && ['starred','mistakes','spelling','dictation'].includes(session.purpose)
+  const practice = sharedPurposes.some(mode=>mode===session.purpose)
   const back = practice ? '#/practice/'+session.purpose : sessionBook ? bookUrl(sessionBook) : '#/review'
   if (session.mode === 'book' && item && book) {
     return <><Reader key={session.id} data={data} book={book} session={session} pad={pad} jump={jump} shuffle={shuffle}
@@ -69,10 +71,14 @@ export function Study({ data, start, move, rate, pick, shuffle, undo, edit, setM
   }
   const showing = Math.min(session.items.length, session.position + 1)
   const progress = session.items.length ? Math.min(100, session.position / session.items.length * 100) : 0
-  if (session.mode === 'cards' && item && book && lookup(item).entries.length) {
+  if (session.mode === 'cards' && item && book && lookup(item).word) {
+    if (isQuiz(session)) {
+      return <Quiz key={session.id+'-'+session.position} session={session} data={data}
+        rate={rating=>rate(session.id,session.position,rating)} undo={undo}/>
+    }
     if (session.purpose==='spelling'||session.purpose==='dictation') {
       const {entries,word}=lookup(item)
-      return <Writing key={session.id+'-'+session.position} session={session} entries={entries} word={word}
+      return <Writing data={data} key={session.id+'-'+session.position} session={session} entries={entries} word={word}
         bookId={book.id} rate={rating=>rate(session.id,session.position,rating)} undo={undo}/>
     }
     const visiblePeek = knownPeek?.sessionId === session.id && knownPeek.position === session.undo?.position ? knownPeek : null
@@ -102,29 +108,8 @@ export function Study({ data, start, move, rate, pick, shuffle, undo, edit, setM
     {item && <div className="study-progress"><div className="progress-track" role="progressbar" aria-label="本轮进度"
       aria-valuemin={0} aria-valuemax={session.items.length} aria-valuenow={session.position}><span style={{ width: `${progress}%` }}/></div>
       <span>{showing} / {session.items.length}</span></div>}
-    {!item ? <Finish data={data} session={session} back={back} openCards={openCards} undo={()=>{setKnownPeek(null);undo()}}/>
+    {!item ? <Finish key={session.id} start={start} data={data} session={session} back={back} openCards={openCards} undo={()=>{setKnownPeek(null);undo()}}/>
       : <Empty title="这条内容已被移除" text="可以跳过这条内容继续学习。"
         action={<GlassButton className="button primary" onClick={() => jump(session.position + 1)}>跳过</GlassButton>}/>}
   </div>
-}
-
-function Finish({ data, session, back, openCards, undo }: { data: Data; session: Session; back: string; openCards?: () => void; undo: () => void }) {
-  const practice = back.startsWith('#/practice/')
-  const events = new Map(data.events.filter((event) => event.sessionId === session.id).map((event) => [targetKey(event.target), event]))
-  const counts = { known: 0, hard: 0, again: 0 }
-  for (const event of events.values()) counts[event.rating]++
-  return <section className="panel finish">
-    <span className="empty-icon"><CheckCircle2 size={28}/></span>
-    <h2>{session.mode === 'book' ? '这一组词读完了' : practice ? '这轮练习已完成' : '这轮卡片已完成'}</h2>
-    <p>{session.mode === 'book' ? `已浏览 ${session.items.length} 个词，可以用卡片检查回忆情况。`
-      : `已为 ${events.size} 个词条安排下次复习。`}</p>
-    {session.mode === 'cards' && <div className="finish-stats">{(['known', 'hard', 'again'] as const).map((rating) =>
-      <div key={rating} className={rating}><strong>{counts[rating]}</strong><span>{ratingLabels[rating]}</span></div>)}</div>}
-    <div className="actions">{session.mode === 'cards' && session.undo && <GlassButton className="button secondary" onClick={undo}><Undo2 size={17}/> 撤销上一题</GlassButton>}
-      <GlassLink className="button secondary" href="#/">回到主页</GlassLink>
-      {practice && <GlassLink className="button secondary" href={back}>返回专项练习</GlassLink>}
-      {session.scope && <GlassLink className="button secondary" href={back}>返回词书</GlassLink>}
-      {session.mode === 'book' && openCards ? <GlassButton className="button primary" onClick={openCards}><WalletCards size={18}/> 开始卡片检验</GlassButton>
-        : <GlassLink className="button primary" href="#/review">查看复习</GlassLink>}</div>
-  </section>
 }

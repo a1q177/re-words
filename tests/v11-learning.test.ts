@@ -135,7 +135,7 @@ test('difficult practice ranks repeated misses, uses the latest missed sense and
   assert.deepEqual(report.counts, [19, 3, 0, 0, 0])
   assert.deepEqual(report.difficult.map(w => [w.key, w.misses]), [['adapt', 3], ['maintain', 2]])
   assert.equal(report.chapters.get('U1R1')?.weak, 3)
-  assert.equal(report.chapters.get('U2R1')?.weak, 1)
+  assert.equal(report.chapters.get('U2R1')?.weak, 0, 'both missed senses belong to U1R1')
   assert.deepEqual(difficultSession(book, report.difficult).items, [words[0], maintain[1]])
   const mastered = { ...answer(words[0], now), streak: 2, stability: 14 * DAY }
   assert.deepEqual(bookProgress(book, [mastered, ...misses], now).difficult.map(w => w.key), ['maintain'])

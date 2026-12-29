@@ -66,7 +66,7 @@ export function College({ install, books=[], only }: { install: Install; books?:
   const samples = preview?.volume.samples.map((word,i)=>preview.book.entries.find(e=>e.word===word) ?? preview.book.entries[i])
   const entry = samples?.[index]
   return <section className="catalog">
-    <div className="section-head"><h2>内置词书</h2><span className="quiet">可先试读，进度单独保存</span></div>
+    <div className="section-head"><h2>内置词书</h2><span className="quiet">试读 3 词，再决定是否加入</span></div>
     <div className="volumes" data-count={available.length}>{available.map(v=><article key={v.id} className="volume-option" data-accent={v.accent}>
       <ShelfGlass/>
       <button className="cover-hit" aria-label={'试读'+v.name} disabled={!!busy} onClick={()=>void open(v,true)}><Cover id={v.id}/></button>

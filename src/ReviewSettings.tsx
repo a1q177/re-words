@@ -1,3 +1,5 @@
+import './sync.css'
+import { OfflinePanel } from './OfflinePanel.tsx'
 import { GlassButton, GlassFileButton, GlassLink, GlassSwitch } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { Appearance } from './Appearance.tsx'
@@ -18,7 +20,6 @@ import './settings.css'
 
 function download(data: Data, sync = false) {
   const blob = new Blob([sync ? transferPayload(data) : writeBackup(data)], { type: 'application/json;charset=utf-8' })
-  if (sync && blob.size > 64_000_000) throw new Error('词书与记录超过 64 MB，无法生成同步文件。')
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
@@ -42,7 +43,9 @@ export function SettingsPage({ data, update, restore, deleteBook, showGuide }: {
     setStatus(lastSync())
   }
   function exportCurrent() {
-    download(data)
+    try { download(data) }
+    catch { setError('无法生成完整备份，请尝试关闭其他标签页后重新导出。'); return }
+    setError('')
     const time = new Date().toISOString()
     setLastExport(time)
     remember('last-export',time)
@@ -69,11 +72,15 @@ export function SettingsPage({ data, update, restore, deleteBook, showGuide }: {
     setError('')
     setRestoring(true)
     try {
-      if (file.size > 64_000_000) throw new Error('备份超过 64 MB，无法在当前版本恢复。')
+      // The WebRTC message limit does not apply to files. Older formatted
+      // exports can exceed it even for a relatively small imported dictionary.
       const imported = readImport(await file.text())
       if (imported.sync) setFiles('start')
       inspect(imported.data)
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '读取备份失败。') }
+    } catch (cause) {
+      setError(cause instanceof Error && /[\u4e00-\u9fff]/.test(cause.message) ? cause.message :
+        '无法读取备份，请检查文件或在可用内存更大的设备上重试。当前数据保持原样。')
+    }
     finally { setRestoring(false) }
   }
   function closeImport() {
@@ -96,11 +103,22 @@ export function SettingsPage({ data, update, restore, deleteBook, showGuide }: {
       </div>
       <p className="page-intro">同步学习进度，管理本机数据与偏好。</p>
     </div></div>
+    <nav className="settings-jump" aria-label="跳转到设置分类">
+      {[['local-data','导入与备份'],['sync','同步'],['offline','离线资源'],['appearance','外观'],['preferences','偏好'],['manage-books','管理词书']].map(([id,label])=>
+        <button key={id} type="button" onClick={()=>{
+          const section=document.getElementById(id)
+          if(!section) return
+          section.tabIndex=-1
+          section.focus({preventScroll:true})
+          section.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
+        }}>{label}</button>)}
+    </nav>
     <SyncPanel data={data} restore={restore} choose={inspect} download={download} exportCurrent={exportCurrent} lastExport={lastExport}
       status={status} completed={() => synced('pair')} files={() => { setFiles('start'); setError('') }}/>
+    <OfflinePanel/>
     <Appearance/>
     <div className="settings-grid">
-      <section className="panel settings-panel">
+      <section id="preferences" className="panel settings-panel">
         <div className="section-head"><div><h2><Settings2 size={20}/> 学习偏好</h2><p>用于下一张卡片或下一页词条。</p></div></div>
         <label className="setting-row"><span><strong>默认遮住中文释义</strong><small>书本模式先尝试回忆，再点按揭示。</small></span>
           <GlassSwitch checked={data.settings.mask} onChange={(event) => {remember('mask-en','no');update({ ...data.settings, mask: event.target.checked })}}/></label>
@@ -111,7 +129,7 @@ export function SettingsPage({ data, update, restore, deleteBook, showGuide }: {
         <PadSettings mode={data.settings.touchpad ?? 'natural'} change={touchpad => update({...data.settings,touchpad})}/>
         {embeddedSpeech() && <p className="hint">这份网页内置美式英语合成朗读。多音词和专有名词可能读错，请参考对应音标。词书内没有录音的词和例句按上面的设置朗读。</p>}
       </section>
-      <section className="panel settings-panel">
+      <section id="local-data" className="panel settings-panel">
         <div className="section-head"><div><h2><HardDrive size={20}/> 本地数据</h2><p>{data.books.length} 本词书 · {numberLabel(data.events.length)} 条学习记录</p></div></div>
         <p>备份包含词条、例句、校对结果和复习记录。换设备、换浏览器或清理数据前，请先导出。</p>
         {embeddedSpeech() && <p className="hint">转到另一台设备时，请同时保留这份网页和最新备份。音频保存在网页中。</p>}
@@ -125,7 +143,7 @@ export function SettingsPage({ data, update, restore, deleteBook, showGuide }: {
         </div>
       </section>
     </div>
-    <section className="panel entry-panel"><div className="section-head"><div><h2><Archive size={20}/> 管理词书</h2><p>删除单本词书及其学习记录。</p></div></div>
+    <section id="manage-books" className="panel entry-panel"><div className="section-head"><div><h2><Archive size={20}/> 管理词书</h2><p>删除单本词书及其学习记录。</p></div></div>
       {data.books.length ? <div className="entry-list">{data.books.map((book) => <article key={book.id} className="managed-book">
         <strong>{book.title}</strong><button className="icon-button danger-text" aria-label={`删除 ${book.title}`} onClick={() => { setError(''); setRemove(book) }}><Trash2 size={18}/></button>
       </article>)}</div> : <p className="muted">暂无词书。</p>}

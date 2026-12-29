@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { previewImport, appendImport, makeBook, readFileText } from '../src/importer.ts'
-import { readBackup, writeBackup } from '../src/backup.ts'
+import { previewImport, appendImport, makeBook, readFileText, newImportEntries } from '../src/importer.ts'
+import { readBackup, readImport, writeBackup } from '../src/backup.ts'
+import { mergeData, transferPayload } from '../src/merge.ts'
 import { emptyScope, filterEntries, getReviewQueue, groupEntries, rateCard, startCards, undoRating } from '../src/model.ts'
 import type { Data } from '../src/model.ts'
 import { demoBook, makeInitialData } from '../src/demo.ts'
@@ -40,6 +41,40 @@ test('retains chapter membership and neighboring meanings instead of merging dup
   const book = makeBook('Test', preview.entries)
   assert.equal(filterEntries(book, { ...emptyScope(book.id), unit: 'U6', letter: 'M' })[0].senses[0].zh, '维持')
   assert.equal(appendImport(book, preview.entries).added, 0)
+})
+
+test('re-importing synced TXT skips equivalent entries without hiding distinct meanings', () => {
+  const text = 'adapt /əˈdæpt/ v. 适应 U1R1\nmaintain /meɪnˈteɪn/ v. 保持 U1R1'
+  const book = makeBook('高频词', previewImport([], text).entries)
+  const local = { ...makeInitialData(), books: [book] }
+  const remote = mergeData({ ...local, books: [] }, readImport(transferPayload(local)).data).data.books[0]
+  assert.ok(remote.entries.every(entry => !entry.source))
+  assert.equal(appendImport(remote, previewImport([], text).entries).added, 0)
+  const extra = ['adapt /əˈdæpt/ v. 适应 U2R1', 'adapt /əˈdæpt/ v. 改编 U1R1',
+    'adapt /əˈdæpt/ vt. 适应 U1R1', 'adapt /ˈædæpt/ v. 适应 U1R1']
+  const input = previewImport([], [text, ...extra].join('\n')).entries
+  assert.deepEqual(newImportEntries(remote, input), input.slice(2))
+  assert.equal(appendImport(remote, input).added, 4)
+  book.entries[0].senses[0].zh = '手动校正后的释义'
+  assert.equal(appendImport(book, input).added, 4)
+})
+
+test('compact backups and legacy indented JSON keep the same envelope and learning scope', () => {
+  const data = makeInitialData()
+  const scope = { ...emptyScope(demoBook.id), cetMode: 'weak' as const, cetWords: ['maintain'] }
+  data.session = startCards(demoBook, scope, 'word', false)
+  data.settings = { ...data.settings, plan: { bookId: demoBook.id, limit: 20, adaptive: true, examDate: '2027-03-04' } }
+  const compact = writeBackup(data)
+  const parsed = JSON.parse(compact)
+  const indented = JSON.stringify(parsed, null, 2)
+  assert.ok(compact.length < indented.length)
+  assert.deepEqual(readImport(compact), { data, sync: false })
+  assert.deepEqual(readImport('\uFEFF' + indented), { data, sync: false })
+  parsed.data.settings.plan.examDate = '2027-02-29'
+  assert.throws(() => readBackup(JSON.stringify(parsed)), /不完整/)
+  delete parsed.data.settings.plan.examDate
+  delete parsed.data.session.scope.cetWords
+  assert.throws(() => readBackup(JSON.stringify(parsed)), /不完整/)
 })
 
 test('recognizes multiple pronunciations and keeps ambiguous phrase rows visible for review', async () => {

@@ -34,11 +34,24 @@ export type Entry = {
 export const coverColors = ['indigo','sea','amber','plum','umber','rosewood'] as const
 export type BookCover = { changed:string; color?:typeof coverColors[number]; label?:string; image?:string }
 export type Book = { cover?:BookCover; id: string; title: string; createdAt: string; entries: Entry[]; demo?: boolean; cetRevision?: number }
-export type Scope = { bookId: string; unit: string; letter: string; search: string; markedOnly?: boolean }
+export type CetMode = 'extra' | 'unmastered' | 'weak'
+export type Scope = {
+  bookId: string; unit: string; letter: string; search: string; markedOnly?: boolean
+  // Freeze the matching headwords for the current reading/self-test pair.
+  // Progress on another book must not alter an unfinished session.
+  cetMode?: CetMode; cetWords?: string[]
+}
 export type Target = { kind: 'word' | 'sense'; id: string; bookId: string }
 export type StudyItem = { target: Target; entryIds: string[]; senseId?: string }
 export type CardStyle = 'word' | 'example'
-export const sharedPurposes = ['starred','mistakes','spelling','dictation'] as const
+export const quizPurposes = ['enZh','zhEn','cloze','confusable','rapid'] as const
+export const sharedPurposes = ['starred','mistakes','spelling','dictation',...quizPurposes] as const
+export function isQuiz(session: Session) {
+  return quizPurposes.some(kind => kind === session.purpose)
+}
+export function usesDeck(session: Session) {
+  return session.mode === 'cards' && session.purpose !== 'spelling' && session.purpose !== 'dictation' && !isQuiz(session)
+}
 export type Session = {
   id: string
   title: string
@@ -69,7 +82,7 @@ export type ReviewEvent = {
   /** v3 memory state: minutes until recall is estimated at 90%. */
   stability?: number
 }
-export type Plan = { bookId: string; limit: number; adaptive: boolean; shuffle?: boolean }
+export type Plan = { bookId: string; limit: number; adaptive: boolean; shuffle?: boolean; examDate?: string }
 export type Settings = { plan?: Plan; mask: boolean; mnemonics: boolean; packRevision?: number; touchpad?: PadMode }
 export type Data = {
   books: Book[]; events: ReviewEvent[]; session: Session | null; settings: Settings
@@ -141,6 +154,7 @@ export function isMarked(entry: Entry) {
 
 export function filterEntries(book: Book, scope: Scope) {
   const search = wordKey(scope.search)
+  const cetWords = scope.cetMode ? new Set(scope.cetWords) : undefined
   return book.entries.filter((entry) => {
     if (scope.markedOnly && !isMarked(entry)) return false
     if (scope.unit === '未分组' && entry.chapter) return false
@@ -149,6 +163,7 @@ export function filterEntries(book: Book, scope: Scope) {
       isUnit ? entry.chapter.match(/^U\d+/)?.[0] !== scope.unit : entry.chapter !== scope.unit
     )) return false
     const word = wordKey(entry.word)
+    if (cetWords && !cetWords.has(word)) return false
     if (scope.letter === '#' ? /^[a-z]/.test(word) : Boolean(scope.letter && !word.startsWith(scope.letter.toLowerCase()))) return false
     return !search || word.includes(search) || entry.senses.some((sense) =>
       wordKey(`${sense.zh} ${sense.en}`).includes(search))
@@ -339,6 +354,8 @@ export function canResumeSelfTest(reading: Session, cards: Session) {
   const a = reading.scope, b = cards.scope
   return !!a && !!b && sessionKind(cards) === 'cards' && a.bookId === b.bookId &&
     a.unit === b.unit && a.letter === b.letter && wordKey(a.search) === wordKey(b.search) &&
+    a.cetMode === b.cetMode && (!a.cetMode || (a.cetWords?.length === b.cetWords?.length &&
+      a.cetWords?.every((word,i)=>word===b.cetWords?.[i]) === true)) &&
     !!a.markedOnly === !!b.markedOnly && reading.includeSupplements === cards.includeSupplements &&
     !reading.extraSenseIds?.some(id => !cards.items.some(item=>item.senseId === id))
 }
@@ -368,7 +385,10 @@ export function removeBook(data: Data, bookId: string, now = new Date()): Data {
   for (const kind of bookTasks) taskTimes[kind + ':' + bookId] = stamp
   if (settings.plan?.bookId === bookId) {
     const fallback = data.books.find(b=>b.id!==bookId)
-    if (fallback) settings.plan = {...settings.plan,bookId:fallback.id}
+    if (fallback) {
+      const {examDate: _exam, ...defaults} = settings.plan
+      settings.plan = {...defaults,bookId:fallback.id}
+    }
     else delete settings.plan
   }
   const sessions = [data.session, data.paused, ...(data.savedSessions ?? [])].flatMap(s => {

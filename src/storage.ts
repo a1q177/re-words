@@ -1,7 +1,10 @@
 import { upgradeCet } from './cetResources.ts'
 import type { Book, Data, ReviewEvent, Session, Settings } from './model.ts'
 import { compareReviews, makeId } from './model.ts'
-import { readBackup, validateData } from './backup.ts'
+import { readBackup } from './backup.ts'
+import { checkpoint, chunkPrefix, readCheckpoint, sharedPrefix } from './checkpoint.ts'
+import type { DayCache, Guard, Snapshot } from './checkpoint.ts'
+export type { Guard, Snapshot } from './checkpoint.ts'
 import { applyPack, collegeId, textbookBId, upgradeHints } from './pack.ts'
 import previousHintsUrl from './oldHints.json?url'
 import catalogUrl from './college.json?url'
@@ -26,8 +29,7 @@ export async function loadCollegeBook(id: typeof collegeId | typeof textbookBId 
 type Metadata = { key: 'app'; session: Session | null; paused?: Session | null; savedSessions?: Session[]; settings: Settings; revision?: string; revoked?: string[]; sessionUpdatedAt?: string; taskTimes?: Data['taskTimes'] }
 let revision: string | undefined
 export const backupChanges = new EventTarget()
-export type Guard = '删除前' | '合并前' | '恢复前' | '编辑前' | '升级前'
-export type Snapshot = { id: string; time: string; reason: Guard | '每日备份'; books: number; reviews: number; split?: boolean }
+let committedDay: DayCache | undefined
 let databasePromise: Promise<IDBDatabase> | undefined
 
 function database() {
@@ -67,6 +69,7 @@ export async function loadData(onWarning?: (message: string) => void): Promise<{
   books.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   events.sort(compareReviews)
   revision = metadata?.revision
+  committedDay = undefined
   const saved = metadata && { books, events, session: metadata.session, settings: metadata.settings,
     ...(metadata.paused ? { paused: metadata.paused } : {}),
     ...(metadata.savedSessions?.length ? {savedSessions:metadata.savedSessions} : {}),
@@ -110,8 +113,12 @@ function saveRecords<T extends { id: string }>(store: IDBObjectStore, next: T[],
     for (const record of next) store.put(record)
     return
   }
-  const old = new Map(previous.map((record) => [record.id, record]))
-  for (const record of next) {
+  // Appending or undoing the latest rating needs no full-history Map.
+  const start = sharedPrefix(previous, next)
+  const old = new Map<string, T>()
+  for (let i = start; i < previous.length; i++) old.set(previous[i].id, previous[i])
+  for (let i = start; i < next.length; i++) {
+    const record = next[i]
     if (old.get(record.id) !== record) store.put(record)
     old.delete(record.id)
   }
@@ -127,36 +134,12 @@ export async function snapshots(): Promise<Snapshot[]> {
 export async function openSnapshot(id: string): Promise<Data> {
   const db = await database()
   const store = db.transaction('meta').objectStore('meta')
-  const [record, books] = await Promise.all([result(store.get(id)),result(store.get(id+'-books'))])
-  if (!record?.data) throw new Error('备份已更新，请重新打开列表。')
-  return validateData(record.split ? {...record.data, books:books?.value} : record.data)
-}
-
-function checkpoint(store: IDBObjectStore, rows: Snapshot[], next: Data, previous?: Data, guard?: Guard, rewrite = false) {
-  const now = new Date()
-  const day = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
-  const fresh: Snapshot[] = []
-  function add(data: Data, id: string, reason: Snapshot['reason']) {
-    fresh.push({ id, reason, time: now.toISOString(), books: data.books.length, reviews: data.events.length })
-    if (reason === '每日备份') {
-      // A rating changes history, not the several thousand entries in a CET book.
-      // Reuse this day's snapshot of books, within the very same IDB transaction.
-      if (rewrite || previous?.books !== data.books || !rows.some(row=>row.id===id && row.split)) {
-        store.put({ key:id+'-books', value:data.books })
-      }
-      fresh[0].split = true
-      store.put({ key:id, split:true, data:{ ...data, books:undefined } })
-    } else store.put({ key:id, data })
-  }
-  if (next.books.length || next.events.length) add(next, 'day-' + day, '每日备份')
-  if (guard && previous && (previous.books.length || previous.events.length)) add(previous, 'guard-' + makeId(), guard)
-  let days = 0, guards = 0
-  const kept = [...fresh, ...rows.filter(row => !fresh.some(item => item.id === row.id))].filter(row => {
-    const keep = row.reason === '每日备份' ? ++days <= 7 : ++guards <= 4
-    if (!keep) { store.delete(row.id); if (row.split) store.delete(row.id+'-books') }
-    return keep
-  })
-  store.put({ key: 'backups', rows: kept })
+  const prefix = chunkPrefix(id)
+  const [record, books, chunks] = await Promise.all([
+    result(store.get(id)), result(store.get(id + '-books')),
+    result(store.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'))),
+  ])
+  return readCheckpoint(record, books?.value, chunks)
 }
 
 // One atomic transaction for the progress, its recovery point and the list shown in Settings.
@@ -165,7 +148,9 @@ export async function saveData(next: Data, previous?: Data, guard?: Guard, rewri
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(['books', 'reviews', 'meta'], 'readwrite')
     const id = makeId()
+    let pendingDay: DayCache | undefined
     transaction.oncomplete = () => {
+      committedDay = pendingDay
       revision = id
       resolve()
       backupChanges.dispatchEvent(new Event('saved'))
@@ -182,7 +167,7 @@ export async function saveData(next: Data, previous?: Data, guard?: Guard, rewri
         saveRecords(transaction.objectStore('reviews'), next.events, rewrite ? undefined : previous?.events)
         store.put({ key: 'app', revision: id, session: next.session, paused: next.paused ?? null, savedSessions: next.savedSessions, settings: next.settings, revoked: next.revoked,
           taskTimes: next.taskTimes, sessionUpdatedAt: next.sessionUpdatedAt } satisfies Metadata)
-        checkpoint(store, index.result?.rows ?? [], next, previous, guard, rewrite)
+        pendingDay = checkpoint(store, index.result?.rows ?? [], next, previous, guard, rewrite ? undefined : committedDay)
       } catch (error) {
         transaction.abort()
         reject(error)

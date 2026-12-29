@@ -1,10 +1,12 @@
 import { GlassButton } from './GlassControls.tsx'
 import type { Session } from './model.ts'
 import { Dialog } from './ui.tsx'
+import { cetLabels } from './cetTransition.ts'
 
 function range(session: Session) {
   const scope = session.scope
-  return [scope?.unit, scope?.letter, scope?.search, scope?.markedOnly && '书签和批注', session.shuffled && '乱序']
+  return [scope?.cetMode && cetLabels[scope.cetMode], scope?.unit, scope?.letter, scope?.search,
+    scope?.markedOnly && '书签和批注', session.shuffled && '乱序']
     .filter(Boolean).join(' · ') || '全书'
 }
 

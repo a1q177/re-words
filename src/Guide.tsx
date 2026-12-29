@@ -1,7 +1,7 @@
 import { GlassButton } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { useContext, useRef, useState } from 'react'
-import { ArrowRight, Check, ChevronLeft, Eye, FlipHorizontal2, Globe, Palette, Search, Shuffle, Smartphone, SunMoon, Upload } from 'lucide-react'
+import { ArrowRight, Check, ChevronLeft, Eye, FlipHorizontal2, Globe, Palette, Search, Shuffle, Smartphone, Upload } from 'lucide-react'
 import { Dialog } from './ui.tsx'
 import { Landscape } from './CardArt.tsx'
 import { MemoryChart } from './Curve.tsx'
@@ -12,11 +12,11 @@ import { swipeCommit } from './gesture.ts'
 import { OpenLookup } from './WordActions.tsx'
 
 const steps = [
-  ['welcome', '欢迎使用词页', '手机、平板和笔记本都能用。实测在平板和笔记本上阅读和翻卡更舒适。'],
-  ['book', '先选一本词书', '在首页或「我的词书」点「加入词书」。有自己的单词表？在「设置与备份」的「本地数据」下点「导入词书」，选择 TXT 文件或粘贴文本。'],
-  ['plan', '给每天定个小目标', '点首页「今日进度」的百分比圆环，选择词书，设置每天要学的新词数。开启「乱序背新词」后，每轮会从全书没学过的词中随机抽取。'],
+  ['welcome', '欢迎使用词页', '选一本词书，每天学一组新词。给卡片评分后，词页会安排下次复习。学习进度保存在这个浏览器中。'],
+  ['book', '先选一本词书', '在首页或「我的词书」点「加入词书」。有自己的单词表？在「我的词书」点「导入词书」，选择 TXT 文件或粘贴文本。'],
+  ['plan', '给每天定个小目标', '点首页「调整计划」或进度圆环，选择词书，设置每天要学的新词数。开启「乱序背新词」后，每轮会从全书没学过的词中随机抽取。'],
   ['read', '先读例句，再回想词义', '点上面的遮挡，看看猜对了没。书本阅读时可以遮住英文或中文，也可以切换到卡片布局，左右滑动翻页。阅读不计分。'],
-  ['card', '点按翻面，左右滑动评分', '在上方试滑，不计分。翻面后答对记为「待强化」。正式学习时，左右推底部滑钮选牌，上滑松手确认。'],
+  ['card', '点按翻面，左右滑动评分', '在上方试滑，不计分。翻面后选「核对后正确」会记为「待强化」。正式学习时，左右推底部滑钮选牌，上滑松手确认。'],
   ['lookup', '随时查词', '在首页搜索框输入英文或中文，在其他页面点右上角的放大镜。也可以直接点例句里的单词。只有选择联网查词时才会发送查询词。'],
   ['review', '查看复习计划和学习进度', '评分后，点「复习」标题旁的「复习计划」，查看未来七天的安排。在「学习统计」标题旁切换词书，查看各自的学习进度。'],
   ['sync', '换设备，先同步进度', '词书和进度保存在当前浏览器。到「设置与备份」同步进度，清理浏览器数据前请导出完整备份。以后也能在那里重看新手教程。'],
@@ -28,18 +28,6 @@ function Devices() {
     <div className="guide-tablet"><b lang="en">retain</b><span>记住，保留</span></div>
     <div className="guide-phone"><img src="./mark.svg" alt=""/></div>
   </div>
-}
-
-function DisplayTips() {
-  return <aside className="guide-notice">
-    <h4><SunMoon size={18} aria-hidden="true"/>注意 · 如果页面颜色异常</h4>
-    <p>安卓版夸克等浏览器的夜间模式可能与词页的配色冲突。</p>
-    <ol>
-      <li>关闭浏览器夜间模式，改用<strong>浅色</strong>。</li>
-      <li>在词页打开「设置与备份」→「页面主题」，选择<strong>「浅色」</strong>。</li>
-    </ol>
-    <p>喜欢深色的话，保持浏览器为浅色，单独开启词页的「深色」即可。</p>
-  </aside>
 }
 
 function PracticeCard() {
@@ -128,7 +116,6 @@ export function Guide({ close }: { close: () => void }) {
       </div>}
       <div aria-live="polite" aria-atomic="true">
         <h3>{title}</h3><p>{description}</p>
-        {id==='welcome' && <DisplayTips/>}
         {id==='card' && <aside className="guide-notice">
           <h4><Smartphone size={17} aria-hidden="true"/>长单词没显示全？</h4>
           <p>鸿蒙手机浏览器中，若拼写显示不全，可在单词上左右滑动查看。实测安卓版 Edge 能完整显示同一个词。</p>

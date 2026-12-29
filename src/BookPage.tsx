@@ -4,15 +4,66 @@ import { CoverEditor } from './CoverEditor.tsx'
 import { OpenLookup } from './WordActions.tsx'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { BookOpenText, Bookmark, Filter, Pencil, Plus, Search, WalletCards } from 'lucide-react'
-import { emptyScope, filterEntries, groupEntries, isMarked, makeId, newSense, sessionKey, startCards, startReading, studyOrder } from './model.ts'
-import type { Book, BookCover, CardStyle, Entry, Session } from './model.ts'
+import { emptyScope, entryIndex, filterEntries, groupEntries, isMarked, makeId, newSense, sessionKey, startCards, startReading, studyOrder, wordKey } from './model.ts'
+import type { Book, BookCover, CardStyle, CetMode, Data, Entry, Session } from './model.ts'
 import { cet4Id, cet6Id, collegeId, textbookBId } from './pack.ts'
 import { CetCredits, Cover } from './College.tsx'
 import { chapterLabel, Dialog, Empty, Listen, numberLabel, Select, EntryPreview } from './ui.tsx'
 import { Word } from './Word.tsx'
 import { recall, remember } from './preferences.ts'
+import { cetGroups, cetLabels } from './cetTransition.ts'
+import fourUrl from './cet4.json?url'
+import './cet-transition.css'
 
-export function BookPage({ book, mnemonics, start, edit, sessions, planned, plan, setCover }: { setCover:(cover:BookCover)=>void; book: Book; mnemonics: boolean; start: (session: Session) => void; edit: (bookId: string, entry: Entry) => void; sessions: Session[]; planned:boolean; plan:()=>void }) {
+let fourHeadwords:ReadonlySet<string> | undefined
+function CetSelection({data,book,mode,change}: {
+  data:Data; book:Book; mode?:CetMode; change:(mode?:CetMode, words?:string[])=>void
+}) {
+  const four = data.books.find(b=>b.id===cet4Id)
+  const [dictionary,setDictionary] = useState(fourHeadwords)
+  const [failed,setFailed] = useState(false)
+  const [attempt,retry] = useState(0)
+  useEffect(()=>{
+    if (dictionary) return
+    // Compare against the bundled list without installing it or loading
+    // examples. Personal additions to CET-4 must not redefine the overlap.
+    const request = new AbortController()
+    setFailed(false)
+    fetch(fourUrl,{signal:request.signal}).then(response=>{
+      if (!response.ok) throw new Error()
+      return response.json()
+    }).then((rows:string[][])=>{
+      if (!rows.length) throw new Error()
+      fourHeadwords = new Set(rows.map(([word])=>wordKey(word)))
+      setDictionary(fourHeadwords)
+    }).catch(()=>{ if (!request.signal.aborted) setFailed(true) })
+    return ()=>request.abort()
+  },[dictionary,attempt])
+  const groups = useMemo(()=>dictionary && cetGroups(book,four,dictionary,data.events,new Date()),[book,four,dictionary,data.events])
+  if (!groups) return <p className="hint" role="status">{failed ? <>四级对照词表暂不可用。
+    <button className="text-link" onClick={()=>retry(n=>n+1)}>重试</button></> : '正在读取四级对照词表…'}</p>
+  const skipped = entryIndex(book).words.size - groups.unmastered.length
+  const help = {
+    extra:'四级词表以外的词头。两本书分别计分。',
+    unmastered:skipped ? '已排除四级中掌握的 '+numberLabel(skipped)+' 个重合词。' : '四级还没有已掌握的重合词，保留全部词汇。',
+    weak:'两本书都收录，且在任一本中为「陌生」或「模糊」的词。',
+  }
+  return <div className="cet-selection">
+    <Select label="四六级衔接" value={mode ?? ''} change={value=>{
+      const selected = value as CetMode | ''
+      if (selected) change(selected,groups[selected])
+      else change()
+    }}>
+      <option value="">全部六级词汇</option>
+      {(Object.keys(cetLabels) as CetMode[]).map(id=><option key={id} value={id}>
+        {cetLabels[id]} · {numberLabel(groups[id].length)}
+      </option>)}
+    </Select>
+    <p className="hint" aria-live="polite">{mode ? help[mode] : '按四级掌握度筛选，两本书分别计分。'}</p>
+  </div>
+}
+
+export function BookPage({ data, book, mnemonics, start, edit, sessions, planned, plan, setCover }: { data:Data; setCover:(cover:BookCover)=>void; book: Book; mnemonics: boolean; start: (session: Session) => void; edit: (bookId: string, entry: Entry) => void; sessions: Session[]; planned:boolean; plan:()=>void }) {
   const lookup = useContext(OpenLookup)
   const [pending, setPending] = useState<{previous: Session; next: Session}>()
   function begin(next: Session) {
@@ -43,7 +94,7 @@ export function BookPage({ book, mnemonics, start, edit, sessions, planned, plan
   useEffect(() => { remember('last-book', book.id) }, [book.id])
   return <>
     <div className="page-heading book-heading"><div><p className="context-label"><a href="#/books">我的词书</a> / 词书详情</p><h1>{book.title}</h1>
-      <p className="page-intro">选择范围学习，或用本书<a className="text-link" href={'#/practice/'+encodeURIComponent(book.id)}>练拼写与听写 →</a></p></div>
+      <p className="page-intro">选择范围学习，或用本书做<a className="text-link" href={'#/practice/'+encodeURIComponent(book.id)}>专项练习 →</a></p></div>
       <GlassButton className="button secondary" onClick={() => edit(book.id, { id: makeId(), word: '', chapter: scope.unit === '未分组' ? '' : scope.unit,
         flags: [], senses: [newSense()] })}><Plus size={18}/> 添加词条</GlassButton>
     </div>
@@ -54,10 +105,12 @@ export function BookPage({ book, mnemonics, start, edit, sessions, planned, plan
       <GlassButton className="button compact primary" onClick={plan}>{planned?'查看今日计划':'设为每日学习词书'}</GlassButton>
       <a className="text-link" href={'#/stats/'+encodeURIComponent(book.id)}>查看掌握度 →</a>
     </div>
-    {sessions.map(s=><button className="resume-line" key={s.id} onClick={()=>start(s)}><Bookmark size={16}/>继续{s.mode==='book'?'上次阅读':s.purpose==='daily'?'每日新词':'自由练习'}{s.shuffled && ' · 乱序'}<span>{s.position+1} / {s.items.length} →</span></button>)}
+    {sessions.map(s=><button className="resume-line" key={s.id} onClick={()=>start(s)}><Bookmark size={16}/>继续{s.mode==='book'?'上次阅读':s.purpose==='daily'?'每日新词':'自由练习'}{s.scope?.cetMode && ' · '+cetLabels[s.scope.cetMode]}{s.shuffled && ' · 乱序'}<span>{s.position+1} / {s.items.length} →</span></button>)}
     <section className="panel scope-panel">
       <div className="section-head"><div><h2><Filter size={19}/> 学习范围</h2><p>已选择 {numberLabel(words)} 个词 · {numberLabel(senses)} 个义项</p></div>
-        {(scope.unit || scope.letter || scope.search || scope.markedOnly) && <button className="text-link" onClick={() => { setScope(emptyScope(book.id)); setPage(0) }}>清除筛选</button>}</div>
+        {(scope.unit || scope.letter || scope.search || scope.markedOnly || scope.cetMode) && <button className="text-link" onClick={() => { setScope(emptyScope(book.id)); setPage(0) }}>清除筛选</button>}</div>
+      {book.id===cet6Id && <CetSelection data={data} book={book} mode={scope.cetMode}
+        change={(cetMode,cetWords)=>{ setScope({...scope,cetMode,cetWords}); setPage(0) }}/>}
       <div className="filter-grid">
         <Select label="章节" value={scope.unit} change={(unit) => { setScope({ ...scope, unit }); setPage(0) }}>
           <option value="">全部章节</option>

@@ -128,3 +128,29 @@
   .app.at-table .table-top { padding:4px 14px 7px; }
   .app.at-table .card-picker { padding-top:6px; }
 }
+
+.first-swipe { display:none; }
+@media (max-width:599px), (pointer:coarse) {
+  .app.at-table .deck-tray .first-swipe {
+    display:flex; align-items:center; gap:clamp(12px,4vw,23px); font-size:clamp(.73rem,3.3vw,.9rem); color:#fff;
+    padding:6px 12px; border-radius:22px; white-space:nowrap; background:#0018374f;
+  }
+  .app.at-table .first-swipe+.piles { position:absolute; visibility:hidden; }
+}
+@media (max-width:599px) and (orientation:portrait) {
+  .app.at-table .table-view[data-long-answer] .felt {
+    --air:8px;
+    --card-h:clamp(182px,var(--play-height) - 268px + var(--card-delta,0px) - var(--control-shift,0px),610px);
+  }
+  .app.at-table [data-long-answer] .turner .flashcard.solution { padding:8px 14px 10px; }
+  .app.at-table [data-long-answer] .turner .solution .answer-center { gap:3px; padding-block:3px; }
+  .app.at-table [data-long-answer] .ex-lines { margin-block:5px; line-height:1.42; }
+  .app.at-table [data-long-answer] .card-answer .ink-note { margin-top:5px; }
+  .app.at-table [data-long-answer][data-size=normal] .stack { width:min(410px,100% - 24px); }
+  .app.at-table [data-long-answer] .solution .card-foot:empty { display:none; }
+  .app.at-table [data-long-answer] .deck-tray:not(.with-undo) { min-height:32px; }
+}
+@media (max-width:599px) and (orientation:portrait) and (max-height:675px) {
+  .app.at-table [data-long-answer] .turner .solution .answer-center .word-speech .face-word { font-size:calc(1.54rem * var(--type-scale,1)); }
+  .app.at-table [data-long-answer] .turner .solution .answer-center .card-answer .ex-lines>div { font-size:1.04em; }
+}

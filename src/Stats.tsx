@@ -2,14 +2,15 @@ import { GlassButton, GlassLink } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Flame, Layers3 } from 'lucide-react'
-import type { Data, Session } from './model.ts'
-import { unfinishedSessions } from './model.ts'
+import type { Data, Plan, Session } from './model.ts'
+import { sessionKind, unfinishedSessions } from './model.ts'
 import { useReviewClock } from './Curve.tsx'
-import { bookProgress, calendar, dayKey, difficultSession, levels, planFor, shiftDay } from './learning.ts'
+import { bookProgress, calendar, dailyPlan, dayKey, difficultSession, levels, planFor, shiftDay } from './learning.ts'
 import { Empty, numberLabel, Select } from './ui.tsx'
 import { readMinutes } from './studyTime.ts'
 import { dailyHistory, examProjection, periodReport, type DailyHistory } from './studyReport.ts'
 import { option, recall, remember } from './preferences.ts'
+import { adjustedLimit, examLimit, examPace } from './examPlan.ts'
 import './report.css'
 
 const rateLabel = (rate?:number) => rate === undefined ? '—' : rate+'%'
@@ -61,29 +62,52 @@ function Trend({history,now}: {history:DailyHistory; now:Date}) {
   </section>
 }
 
-function Exam({bookId,now,fresh,unseen,total,limit}: {
-  bookId:string; now:Date; fresh:number; unseen:number; total:number; limit:number
+function Exam({bookId,now,fresh,unseen,total,plan,save,reviews}: {
+  bookId:string; now:Date; fresh:number; unseen:number; total:number; plan:Plan
+  save:(plan:Plan)=>void; reviews:number
 }) {
   const key = 'exam-'+bookId
-  const [date,change] = useState(()=>recall(key))
+  const today = dayKey(now)
+  const planned = bookId===plan.bookId
+  const active = planned && plan.examDate && plan.examDate>today ? plan.examDate : ''
+  const [date,change] = useState(()=>active || recall(key))
   const update = (value:string) => {change(value);remember(key,value)}
-  const estimate = examProjection(dayKey(now),date,limit,fresh,unseen)
-  return <section className="panel exam">
+  const pace = examPace(today,date,fresh,unseen)
+  const target = pace && adjustedLimit(pace.limit,plan.adaptive,reviews)
+  const estimate = examProjection(today,date,plan.limit,fresh,unseen)
+  const shortfall = target && estimate ? Math.max(0,unseen-Math.max(0,target-fresh)-(estimate.days-1)*examLimit) : 0
+  const stop = () => {
+    const {examDate,...fixed} = plan
+    save(fixed)
+  }
+  return <section className="panel exam" id="exam-plan">
     <div className="section-head"><h2>考前进度估算</h2>
-      {date ? <button className="text-link" onClick={()=>update('')}>清除日期</button>
+      {date ? <button className="text-link" onClick={()=>update('')}>清除试算日期</button>
         : <button className="text-link" onClick={()=>update(dayKey(shiftDay(now,30)))}>试算 30 天</button>}
     </div>
     <label className="exam-field">考试日期
       <input type="date" value={date} min={dayKey(shiftDay(now,1))} onChange={event=>update(event.target.value)}/>
     </label>
     <div className="exam-estimate" aria-live="polite">
-      {estimate ? <>
-        考前 {estimate.days} 天还能新学 <strong>{numberLabel(estimate.extra)}</strong> 词
-        <p>预计已学 {numberLabel(total-estimate.left)} / {numberLabel(total)} 词，{estimate.left
-          ? '还差 '+numberLabel(estimate.left)+' 词学完全书。' : '可学完全书。'}</p>
+      {estimate && pace && target ? <>
+        距考试 {estimate.days} 天，{unseen ? <>每天需新学约 <strong>{numberLabel(pace.needed)}</strong> 词。</> : '本书新词已全部学完。'}
+        {!!unseen && <>
+          <p>固定每天 {plan.limit} 词，考前预计学完 {numberLabel(total-estimate.left)} / {numberLabel(total)} 词
+            {estimate.left ? '，还差 '+numberLabel(estimate.left)+' 词。' : '。'}</p>
+          <p>动态计划今天安排 {target} 词{target<pace.limit && '（复习较多，已减半）'}，已学 {fresh} 词。</p>
+          {shortfall>0 && <p>每天最多 {examLimit} 词，考前至少还差 {numberLabel(shortfall)} 词。建议集中练习薄弱词。</p>}
+        </>}
       </> : date ? '请选择今天之后的考试日期。' : '本书还有 '+numberLabel(unseen)+' 个新词，选个日期看看能学多少。'}
     </div>
-    <p className="report-note">假设每天为本书安排 {limit} 个新词，扣除今天已学的 {fresh} 个，不计考试当天和复习多时的减量。估算的是已学词数，掌握程度另计。日期仅保存在本机，不改变学习计划。</p>
+    {active && <p className="report-note" role="status">已启用动态计划 · 考试日期 {active}，届时恢复每天 {plan.limit} 词。</p>}
+    {pace && !!unseen && !planned && <p className="report-note">启用后会将每日学习词书切换为本书{plan.examDate && plan.examDate>today ? '，替换原考前计划' : ''}。</p>}
+    <div className="actions">
+      {pace && !!unseen && date!==active && <GlassButton className="button primary compact"
+        onClick={()=>save({...plan,bookId,examDate:date})}>{active?'更新考试日期':'启用考前动态计划'}</GlassButton>}
+      {active && <><GlassButton className="button secondary compact" onClick={stop}>改用固定词量</GlassButton>
+        <a className="text-link" href="#/">查看今日计划 <ArrowRight size={15}/></a></>}
+    </div>
+    <p className="report-note">试算不改变计划。动态计划根据每日开始时剩余的新词和天数调整，上限 {examLimit} 词，沿用复习减量设置。考试当天不计入备考。固定词量估算未扣除复习减量。</p>
   </section>
 }
 
@@ -120,19 +144,20 @@ function Activity({data,now,history,limit}: {data:Data; now:Date; history:DailyH
   </section>
 }
 
-export function Stats({data,start,initial}: {data:Data; start:(s:Session)=>void; initial:string}) {
+export function Stats({data,start,initial,save}: {data:Data; start:(s:Session)=>void; initial:string; save:(plan:Plan)=>void}) {
   const now = useReviewClock()
   const [id,setId] = useState(initial || planFor(data).bookId)
   const book = data.books.find(b=>b.id===id) ?? data.books[0]
   const report = useMemo(()=>book && bookProgress(book,data.events,now),[data.events,book,now])
   const history = useMemo(()=>book && dailyHistory(book,data.events),[book,data.events])
-  const {limit} = planFor(data)
+  const plan = planFor(data)
+  const task = useMemo(()=>book && dailyPlan(data,book,now),[data,book,now])
   const [page,setPage] = useState(0)
   const [expanded,expand] = useState(false)
   const wordList = useRef<HTMLElement>(null)
   const [level,setLevel] = useState<number>()
   const practice = unfinishedSessions(data).find(s=>s.purpose==='difficult' && s.items[0]?.target.bookId===book?.id)
-  if (!book || !report || !history) return <section className="panel"><Empty title="从第一本词书开始" text="每次评分都会更新学习日历和掌握度。"
+  if (!book || !report || !history || !task) return <section className="panel"><Empty title="从第一本词书开始" text="每次评分都会更新学习日历和掌握度。"
     action={<GlassLink className="button primary" href="#/books">选择词书</GlassLink>}/></section>
   const {counts, words, difficult, chapters} = report
   const orderedChapters = [...chapters].sort(([a],[b])=>a.localeCompare(b,'en',{numeric:true}))
@@ -141,7 +166,30 @@ export function Stats({data,start,initial}: {data:Data; start:(s:Session)=>void;
   const size = 50
   const pages = Math.ceil(list.length/size)
   const index = Math.min(page,Math.max(0,pages-1))
-  const train = ()=>start(difficultSession(book,list.slice(0,20)))
+  const train = ()=>start(difficultSession(book,difficult.slice(0,20)))
+  const parked = unfinishedSessions(data).find(s=>sessionKind(s)==='review')
+  const newWords = plan.bookId===book.id && (task.resume || task.remaining)
+  const target = task.examDays && task.goal ? task.goal : plan.limit
+  function nextAction() {
+    if (parked) return {
+      note:'上次复习还剩 '+(parked.items.length-parked.position)+' 张，先完成这一轮。',
+      label:'继续复习', run:()=>start(parked),
+    }
+    if (task.due) return {
+      note:'全部词书有 '+task.due+' 张卡片到期，本书占 '+task.bookDue+' 张。',
+      label:'先复习 '+Math.min(task.due,30)+' 张', run:()=>start(task.review()),
+    }
+    if (practice) return {note:'本书有一轮未完成的顽固词训练。', label:'继续训练', run:()=>start(practice)}
+    if (difficult.length) return {
+      note:'有 '+difficult.length+' 个词反复遗忘，先练错得最多的词。',
+      label:'训练 '+Math.min(difficult.length,20)+' 词', run:train,
+    }
+    if (newWords) return {
+      note:task.remaining ? '今日还可新学 '+task.remaining+' 词。' : '新词目标已完成，再巩固本轮错词。',
+      label:'继续今日计划', run:()=>start(task.resume ?? task.newCards()),
+    }
+  }
+  const suggestion = nextAction()
   return <>
     <div className="page-heading title-actions stats-heading"><h1>学习统计</h1>
       <div className="stats-book">
@@ -150,6 +198,10 @@ export function Stats({data,start,initial}: {data:Data; start:(s:Session)=>void;
         </Select>
       </div>
     </div>
+    {suggestion && <aside className="report-action" aria-label="学习建议">
+      <span>{suggestion.note}</span>
+      <GlassButton className="button primary compact" onClick={suggestion.run}>{suggestion.label}<ArrowRight size={16}/></GlassButton>
+    </aside>}
     <div className="reports">
       <Trend history={history} now={now}/>
       <div className="report-column">
@@ -190,12 +242,13 @@ export function Stats({data,start,initial}: {data:Data; start:(s:Session)=>void;
               <button className="text-link" disabled={index+1===pages} onClick={()=>setPage(index+1)}>下一页</button>
             </div>}</>}
         </section>
-        <Exam key={book.id} bookId={book.id} now={now} fresh={report.fresh} unseen={counts[0]} total={words.length} limit={limit}/>
+        <Exam key={book.id} bookId={book.id} now={now} fresh={report.fresh} unseen={counts[0]} total={words.length} plan={plan} save={save} reviews={task.reviewGoal}/>
       </div>
       <div className="report-column">
-        <Activity data={data} now={now} history={history} limit={limit}/>
+        <Activity data={data} now={now} history={history} limit={target}/>
         <section className="panel chapters">
           <div className="section-head"><h2><Layers3 size={19}/>章节进度</h2><span className="quiet">已学 / 总数</span></div>
+          <p className="report-note">单词卡计入该词所在的所有章节。例句卡只计入对应义项所在的章节。</p>
           {orderedChapters.slice(0,expanded?undefined:5).map(([name,c])=><div key={name} className="chapter-row">
             <b>{name||'未分组'}</b><span className="book-progress"><span style={{width:(c.studied*100/c.total)+'%'}}/></span><span>{c.studied} / {c.total}</span>
           </div>)}

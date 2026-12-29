@@ -142,7 +142,7 @@ export function SyncPanel({ data, restore, choose, download, files, lastExport, 
   }
   return <>
     <div className="settings-grid">
-      <section className="panel pair-panel">
+      <section id="sync" className="panel pair-panel">
         <div className="pair-devices"><Laptop size={26}/><ArrowLeftRight size={17}/><Smartphone size={23}/></div>
         <h2>扫码同步</h2>
         <p>{issue || '连接同一 Wi-Fi，一台发起，另一台扫码。再用发起设备扫回传码，核对并合并记录。'}</p>
