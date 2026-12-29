@@ -3,7 +3,9 @@ import { LookupButton } from './Lookup.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import { Layers, Pencil } from 'lucide-react'
-import { Landscape } from './Cards.tsx'
+import { CardThemeButton } from './CardThemePicker.tsx'
+import { CardArt } from './CardArt.tsx'
+import { readCardTheme } from './cardThemes.ts'
 import { resolveItem } from './model.ts'
 import type { Book, Data, Entry, Session } from './model.ts'
 import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
@@ -27,6 +29,7 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
   const senses = entries.flatMap(owner => owner.senses.filter(s => s.origin === 'book' || session.includeSupplements)
     .map(sense => ({ owner, sense })))
   const [shift, setShift] = useState(0)
+  const [theme,setTheme]=useState(readCardTheme)
   const [device] = useState(readDeckOptions)
   const [phase, setPhase] = useState<'idle' | 'drag' | 'leaving' | 'entering'>('idle')
   const [audioNotice, setAudioNotice] = useState('')
@@ -106,10 +109,11 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
   const place = String(position + 1).padStart(3, '0')
   const many = senses.length > 1
   return <section className={'table-view browse-stage hand-' + hand} aria-label="全览卡片"
-    data-size={device.cardSize} data-font={device.cardFont}
+    data-card-theme={theme} data-size={device.cardSize} data-font={device.cardFont}
     onTouchStartCapture={event => { if (event.touches.length > 1) pointerLost() }}>
     <div className="browse-bar">
       <span className="browse-title"><Layers size={16}/><strong>全览卡片</strong><small>左滑下一词 · 右滑上一词</small></span>
+      <CardThemeButton place="browse" theme={theme} change={setTheme}/>
       <HandToggle hand={hand} onChange={setHand}/>
     </div>
     <div className="stack browse-stack">
@@ -123,7 +127,7 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
             <StarButton bookId={book.id} entry={entry}/><LookupButton word={word}/><button className="icon-button" aria-label="校对词条" title="校对词条" onClick={() => edit(book.id, entry)}><Pencil size={17}/></button>
           </div>
           <div className="answer-center browse-answer">
-            <div className="word-speech"><Word className="face-word" text={word} min={21}/><Listen text={word} label="朗读词头" notify={setAudioNotice} preload/></div>
+            <div className="word-speech"><Word key={theme} className="face-word" text={word} min={21}/><Listen text={word} label="朗读词头" notify={setAudioNotice} preload/></div>
             {senses.map(({ owner, sense }, index) => <section key={sense.id} className={'card-answer browse-sense' + (many ? ' multiple' : '')}>
               {(many || sense.origin === 'supplement' || owner.flags.length > 0) && <div className="card-sense-head">
                 {many && <b className="card-sense-number">{index + 1}</b>}
@@ -142,7 +146,7 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
             </section>)}
           </div>
           {entry.mark?.note && <p className="browse-note">批注 · {entry.mark.note}</p>}
-          <div className="browse-watermark" aria-hidden="true"><Landscape/></div>
+          <div className="browse-watermark" aria-hidden="true"><CardArt theme={theme}/></div>
         </article>
       </div>
       {audioNotice && <div className="audio-notice" role="status">{audioNotice}</div>}

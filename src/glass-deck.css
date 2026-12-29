@@ -1,0 +1,243 @@
+/* The table always uses light controls against a dark backdrop. Paper and
+   text colours remain independent so existing card designs can be kept. */
+:root[data-surface=glass] .table-view {
+  --bevel:inset 0 1px 1px #fffe, inset 1px 0 1px #fff4, inset -1px -1px 1px #fff6, inset 0 -4px 9px #fff1;
+  --glint:#ffffff61;
+  --frost:linear-gradient(152deg,#ffffff25,#cad8fe09 53%,#effbff1c);
+  --deck-raised:var(--bevel),0 4px 15px -5px #02133277;
+  --gold:#b5eaff;
+  color:#f8fbff;
+  .rate-button,.pick-knob,.table-options button,.hand-toggle,.table-exit a {
+    --shine:radial-gradient(ellipse 68% 116% at var(--lens-x,26%) var(--lens-y,-20%),var(--glint),transparent 86%);
+  }
+
+  /* One optical layer for the bar. Its individual controls only need a rim. */
+  .table-top {
+    border-bottom-color:#f8fcff40;
+    background:linear-gradient(171deg,#e2f6ff28,#a8d3ff10 49%,#cbe3ff20),#09143333;
+    box-shadow:inset 0 -1px 1px #fff2,0 6px 22px #000d3021;
+    -webkit-backdrop-filter:blur(14px) saturate(145%);
+    backdrop-filter:var(--refraction,blur(0)) blur(14px) saturate(145%);
+  }
+  .table-exit h1,.browse-title strong,.table-options button,.hand-toggle,.table-exit a,
+  .piles,.pile b { color:#fff; }
+  .table-exit span,.browse-title small,.commands .deck-guide,
+  .card-picker .pick-caption,.card-picker .pick-count { color:#eef6ff; }
+  .piles,.deck-guide,.browse-title,.pick-caption { text-shadow:0 1px 3px #01153652; }
+  .table-options {
+    width:max-content; justify-self:end; border-radius:50px; gap:0;
+    box-shadow:inset 0 1px 1px #fffa,inset 0 -1px 1px #e1f3ff6e,0 2px 8px #07193120;
+    background:var(--frost);
+  }
+  .table-options button,.table-exit a,.hand-toggle { border-radius:50px; }
+  .table-options button:first-child { color:#fff; }
+  .table-exit a,.hand-toggle {
+    background:var(--frost); border-color:#fff4;
+    box-shadow:inset 0 1px #fff6,inset 0 -1px 1px #effbff35,0 2px 7px #0013391f;
+  }
+  .deck-progress div {
+    background:#000c293d;
+    box-shadow:inset 0 1px 2px #00092766,0 1px 1px #efffff42;
+  }
+  .deck-progress i { background:linear-gradient(90deg,#bcd2ff,#a6f8ff); box-shadow:0 0 9px #87e6ff70; }
+
+  .pile i {
+    border-radius:6px; box-shadow:inset 0 1px #ffffffe0,inset 0 -1px 2px #13316638,-3px 1px #e5f8ff55;
+    background:linear-gradient(138deg,#fff9,transparent 65%),var(--chip);
+  }
+  .pile-again,.rate-button.again { --chip:#ffb4ab; --dark:#8c2f30; }
+  .pile-hard,.rate-button.hard { --chip:#c1d9ff; --dark:#284899; }
+  .pile-known,.rate-button.known { --chip:#9ff3de; --dark:#065649; }
+  .felt .known-peek,.miss-note,.thumb-listen .icon-button {
+    -webkit-backdrop-filter:blur(14px) saturate(140%);
+    backdrop-filter:blur(14px) saturate(140%);
+    box-shadow:var(--deck-raised);
+    border-color:#fcfeff52;
+  }
+  .felt .known-peek { background:var(--frost),#10275361; border-radius:17px; }
+  .felt .known-peek strong,.felt .known-peek small { color:#fff; }
+  .thumb-listen .icon-button {
+    background:radial-gradient(ellipse at 26% 6%,#fff,transparent 50%),linear-gradient(145deg,#faffffcc,#b5deff9e),#e4f7ff85;
+    color:#0b4186; border-color:#e7f7ffaa;
+  }
+  .thumb-listen[data-speech=playing] .icon-button { color:#fff; background:var(--frost),#1368d8d9; }
+
+  /* The coloured core and a moving specular spot distinguish the actions
+     without a permanent animation on the study surface. */
+  .commands .rate-button {
+    --core:#d7ecffb8;
+    background:var(--shine),linear-gradient(145deg,#fff7,#fff2 62%,#fff4),var(--core);
+    border:1px solid #ffffff73; color:#0d3265; border-radius:26px;
+    box-shadow:var(--deck-raised);
+    -webkit-backdrop-filter:blur(14px) saturate(150%);
+    backdrop-filter:blur(14px) saturate(150%);
+  }
+  .commands .rate-button.again { --core:#ffc8baca; color:#782734; }
+  .commands .rate-button.known { --core:#a3fae0bf; color:#044b43; }
+  .commands .rate-copy small { color:inherit; opacity:.9; }
+  .rate-icon { box-shadow:inset 0 1px #fff9,0 2px 5px #13264f20; }
+  .commands kbd { border-radius:7px; opacity:.74; }
+  .miss-note { background:var(--frost),#14295e4a; border-radius:24px; color:white; }
+  .miss-note button { border-radius:26px; }
+  .miss-note .move-on { background:var(--frost),#dceeffd9; box-shadow:var(--deck-raised); color:#153767; }
+
+  .card-picker .pick-caption b,.card-picker .pick-hint { color:#e6f9ff; }
+  .card-picker.is-disabled .pick-caption { color:#d7e5f5c9; }
+  .card-picker .pick-rail {
+    height:7px; background:#111a432b;
+    box-shadow:inset 0 1px 3px #00132d80,0 1px 1px #f1fbff60;
+  }
+  .pick-mid { background:#cdf7ffa3; box-shadow:none; }
+  .card-picker .pick-knob {
+    background:var(--shine),var(--frost),#e2f5ff18;
+    border:1px solid #eefcff85;
+    box-shadow:var(--deck-raised),inset 0 -3px 6px #b2dfff4d;
+    -webkit-backdrop-filter:blur(3px) saturate(165%);
+    backdrop-filter:var(--refraction,blur(0)) blur(3px) saturate(165%);
+  }
+  .card-picker.is-picking .pick-knob {
+    background-color:#b6ecff45;
+    box-shadow:var(--bevel),0 0 0 4px #d5faff26,0 6px 24px #00143270;
+  }
+  .card-picker.is-picking .pick-rail { background:linear-gradient(90deg,#9ed7ff59,#b9faffba,#9ed7ff59); }
+  .card-picker.is-ready .pick-knob {
+    background-color:#84ffed77; border-color:#ecfff7;
+    box-shadow:var(--bevel),0 0 0 4px #b9fff637,0 0 24px #8bf9ff64;
+  }
+  .card-picker.is-ready .pick-hint { color:#c8fffa; }
+  .pick-grip { filter:drop-shadow(0 1px 1px #000d3966); }
+  .pick-knob:focus-visible { outline-color:#d9f1ff; }
+}
+:root[data-surface=glass][data-scheme=dark] .table-view {
+  --bevel:inset 0 1px 1px #edffffae,inset 1px 0 1px #efffff28,inset -1px -1px 1px #fff5,inset 0 -4px 9px #fff1;
+  --glint:#fff3;
+  .commands .rate-button {
+    --core:#172d5abb; color:#e4efff; border-color:#b2d9ff42;
+    background:var(--shine),linear-gradient(145deg,#9ac6ff19,transparent 66%),var(--core);
+  }
+  .commands .rate-button.again { --core:#69333fc4; color:#ffe0df; }
+  .commands .rate-button.known { --core:#0c524cc2; color:#ccffef; }
+  .thumb-listen .icon-button { background:var(--frost),#0c365eae; color:#fff; }
+}
+@media (max-width:700px),(max-height:570px) {
+  :root[data-surface=glass] .table-view .commands .rate-button { border-radius:20px; }
+}
+@media (hover:hover) {
+  :root[data-surface=glass] .table-view :is(.hand-toggle,.table-options button,.table-exit a):not(:disabled):hover {
+    background:var(--shine),#fff2; box-shadow:var(--deck-raised);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-surface=glass] .table-view {
+    .table-options button,.hand-toggle,.table-exit a,.thumb-listen .icon-button,.commands .rate-button {
+      transition:transform .34s cubic-bezier(.25,1.55,.45,1),box-shadow .2s,background-color .2s;
+    }
+    :is(.table-options button,.hand-toggle,.table-exit a,.thumb-listen .icon-button,.commands .rate-button):active:not(:disabled) {
+      transform:scale(.95,.91); transition-duration:.09s;
+    }
+    .card-picker.is-picking .pick-knob {
+      transform:translate(-50%,-50%) translate(var(--pick-x,0px),max(-38px,var(--pick-y,0px))) scale(1.09,1.02);
+    }
+  }
+}
+
+/* Crystal cards can also be chosen independently of the surrounding UI.
+   Only the two card faces filter the backdrop. Their common rotating parent
+   keeps its 3D context so text on the opposite face cannot bleed through. */
+:root .table-view[data-card-theme=glass] {
+  --prism:inset 0 1.5px 1px #fffd,inset 1px 0 1px #fff8,inset -1px -1px 1px #ffffffb3,
+    inset 0 -7px 15px #66abf123,inset 0 0 0 3px #fff2;
+  --depth:0 28px 56px -24px #02134485,0 4px 16px -2px #092a5840;
+  /* Off-centre ellipses intersect behind the card. Their specular edges
+     stay away from the title and the controls in either orientation. */
+  background:
+    linear-gradient(#06133a21 18%,transparent 35% 60%,#02154129 79%),
+    radial-gradient(ellipse 79% 51% at 16% 84%,transparent 72%,#8edfff28 94%,#bcf8ff57 99.5%,transparent 100%),
+    radial-gradient(ellipse 87% 46% at 13% 78%,transparent 57%,#80d7ff20 93%,#a9edff29 99.4%,transparent 100%),
+    radial-gradient(ellipse 80% 70% at 78% -15%,transparent 54%,#c4e5ff24 99.6%,#bcfaff64 99.84%,transparent 100%),
+    var(--desk);
+  .stack .sleeve {
+    border:1px solid #effcff77;
+    box-shadow:var(--prism),0 14px 28px -9px #0b1b5850;
+  }
+  .stack .sleeve.saffron {
+    transform:translate(-3%,0) rotate(-5deg);
+    background:radial-gradient(ellipse at 4% 22%,#e1c4ffbb,transparent 63%),linear-gradient(170deg,#7f83ff72,#5cc8ff57);
+  }
+  .stack .sleeve.pine {
+    transform:translate(3%,0) rotate(5deg);
+    background:radial-gradient(ellipse at 96% 4%,#71f7ffac,transparent 56%),linear-gradient(165deg,#65cbff47,#c5d4ff52);
+  }
+  &.browse-stage .stack .sleeve.saffron { transform:translate(-1.5%,0) rotate(-2deg); }
+  &.browse-stage .stack .sleeve.pine { transform:translate(1.5%,0) rotate(2deg); }
+  .stack .sleeve::after,.stack .sleeve::before { display:none; }
+  .stack .hand { box-shadow:none; }
+  .stack .flashcard {
+    border:1px solid #effbffac;
+    box-shadow:var(--prism),var(--depth);
+    -webkit-backdrop-filter:blur(12px) saturate(145%);
+    backdrop-filter:blur(12px) saturate(145%);
+  }
+  .stack .flashcard::before {
+    inset:0; border:0; border-radius:inherit; z-index:-1;
+    background:radial-gradient(ellipse 74% 40% at calc(8% + var(--drag,0px)) -12%,#fff8,transparent 81%),
+      radial-gradient(ellipse 64% 36% at calc(108% + var(--drag,0px)) 112%,#daffff85,transparent 77%),
+      radial-gradient(ellipse 120% 58% at 15% 120%,transparent 55%,#fff1 98%,#fff4 99.2%,transparent 100%);
+  }
+  @supports ((-webkit-mask-composite:xor) or (mask-composite:exclude)) {
+    .stack .flashcard::after {
+      content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+      background:linear-gradient(121deg,#fff8 3%,transparent 20% 42%,#efffff90 59%,transparent 75% 84%,#e0fcffd4);
+      padding:2px;
+      -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+      -webkit-mask-composite:xor;
+      mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+      mask-composite:exclude;
+    }
+  }
+  .stack .flashcard.relearning { box-shadow:var(--prism),inset 0 0 0 4px #ed8c6f,var(--depth); }
+  .stack .paper-center .face-word::after {
+    width:62px; height:3px;
+    background:linear-gradient(90deg,transparent,#4b81ce,#77dbfa,transparent);
+  }
+  .stack .card-art { filter:drop-shadow(0 6px 9px #0455ce35); }
+  .stack .flashcard :is(.flip-mark,.sense-count,.card-sense-number,.icon-button,.card-foot button,.browse-note) {
+    background:#f3fdff5c; color:var(--detail);
+    box-shadow:inset 0 1px 1px #fff9,inset 0 -1px #ffffff30,0 2px 7px #05498015;
+  }
+  .stack .flashcard .word-star[aria-pressed=true] { color:#0148ae; }
+  .stack .flashcard .listen[data-speech=playing] .icon-button { color:#fff; background:#1160bf; }
+  .stack .flashcard .stamp-row i { color:var(--detail); }
+  .stack .flashcard .ink-note { color:var(--detail); }
+  .stack .picker-card {
+    /* An opaque backing keeps neighbouring words out of the selected card. */
+    background:var(--stock),#c0dcff;
+    -webkit-backdrop-filter:none; backdrop-filter:none;
+    box-shadow:var(--prism),0 8px 24px #041b4d4d;
+  }
+}
+:root[data-scheme=dark] .table-view[data-card-theme=glass] {
+  --prism:inset 0 1.5px 1px #d5edff90,inset 1px 0 1px #c9dcff40,inset -1px -1px 1px #a0e1ff9e,inset 0 0 0 3px #fff1;
+  .stack .flashcard { border-color:#afdbff6e; }
+  .stack .flashcard::before { opacity:.35; }
+  .stack .flashcard::after { opacity:.62; }
+  .stack .flashcard :is(.flip-mark,.sense-count,.card-sense-number,.icon-button,.card-foot button,.browse-note) {
+    background:#d9edff16; box-shadow:inset 0 1px 1px #fff5,inset 0 -1px #91cbff17,0 2px 7px #0113452b;
+  }
+  .stack .flashcard .word-star[aria-pressed=true] { color:#98efff; }
+  .stack .picker-card { background:var(--stock),#152b58; }
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+  :root[data-surface=glass][data-scheme] .table-view {
+    :is(.table-top,.commands .rate-button,.commands .miss-note,.card-picker .pick-knob,.felt .known-peek,.thumb-listen .icon-button) {
+      -webkit-backdrop-filter:none; backdrop-filter:none;
+    }
+    .table-top,.commands .miss-note,.card-picker .pick-knob,.felt .known-peek { background:#213961; }
+    .commands .rate-button:is(.again,.hard,.known) { color:var(--dark); background:var(--chip); }
+    .thumb-listen .icon-button { color:#0b4186; background:#e4f7ff; }
+  }
+  :root .table-view[data-card-theme=glass] .stack .flashcard {
+    -webkit-backdrop-filter:none; backdrop-filter:none;
+    background:var(--white);
+  }
+}

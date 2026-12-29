@@ -1,3 +1,6 @@
+import { CardThemeButton } from './CardThemePicker.tsx'
+import { CardArt } from './CardArt.tsx'
+import { readCardTheme, type CardTheme } from './cardThemes.ts'
 import { ExampleText, StarButton } from './WordActions.tsx'
 import { LookupButton } from './Lookup.tsx'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
@@ -17,25 +20,6 @@ import { isSwipeControl, resistedDrag, scrollingVertically, swipeCommit, swipeOr
 import { KnownPeek, type KnownPeekInfo } from './KnownPeek.tsx'
 import { prefetchPronunciations } from './audioCache.ts'
 import { PICK_UP_THRESHOLD, pickerKnobOffset, pickerSpeed, pickerTarget, pickerWindow } from './picker.ts'
-
-export function Landscape() {
-  return <svg className="print-scene" viewBox="0 0 180 94" aria-hidden="true">
-    <g fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M30 72a60 60 0 0 1 120 0" strokeWidth=".8"/>
-      <path d="M34 72a56 56 0 0 1 112 0" strokeDasharray="1 3" strokeWidth=".7"/>
-      <circle cx="95" cy="49" r="14.5" fill="#df9d39" stroke="none"/>
-      {Array.from({length:17},(_,i)=><path d={i%2?'M95 31v-3':'M95 31v-6'} key={i} stroke="#c18a38" strokeWidth="1"
-        transform={'rotate('+(-100+i*12.5)+' 95 49)'}/>)}
-      <path d="M16 71 43 62 67 43 84 56 91 54 102 63 124 47 144 64 166 71" fill="#faf4dd"/>
-      <path d="m43 62 24-19-10 17 8-4-3 8 12-8-7-13 17 13 7-2 11 9 22-16-6 15 9-5 10 7" strokeWidth="1"/>
-      <path d="M17 71Q37 63 55 66T92 67Q130 56 162 71M29 74H151M41 78H92M100 78H139M55 82H72M81 82H128M70 86H111M83 90H97"/>
-      {[24,31,39,48,133,141,149,155].map((x,i)=><path key={i} transform={'translate('+x+' 72) scale('+[.6,1,1.25,.75,.9,1.45,1,.65][i]+')'} fill="currentColor" stroke="none"
-        d="M0 -21l-4 8h2l-4 6h3l-5 6H-1v2h2v-2h7L3-7h3l-4-6h2Z"/>)}
-      <path d="M50 36q4-1 6 2 1-4 6-5m-1-6q3 0 4 2 1-3 4-3M126 31q3 0 5 3 0-4 4-5"/>
-      <path d="m17 34 2 6 5 2-5 1-2 6-1-6-6-1 6-2zM159 28l1 4 4 1-4 1-1 4-1-4-4-1 4-1z" stroke="none" fill="#b68539"/>
-    </g>
-  </svg>
-}
 
 const options = [
   { id:'again', name:'需重学', icon:X, key:'3' },
@@ -68,7 +52,8 @@ function fly(el: HTMLElement | null, rating: Rating) {
 
 // Front-only preview used while the picker is fanning the remaining queue.
 // It has no audio controls or buttons; only text that already exists on the real card.
-const PickerPreview = memo(function PickerPreview({lookup,item,includeSupplements,place,relearn}:{
+const PickerPreview = memo(function PickerPreview({lookup,item,includeSupplements,place,relearn,theme}:{
+  theme:CardTheme
   lookup:ReturnType<typeof createCardLookup>;item:StudyItem;includeSupplements:boolean;place:number;relearn:boolean
 }) {
   const {sense,word,entries}=lookup(item)
@@ -76,8 +61,8 @@ const PickerPreview = memo(function PickerPreview({lookup,item,includeSupplement
   const answers=sense?[sense]:entries.flatMap(entry=>entry.senses.filter(s=>s.origin==='book'||includeSupplements))
   return <div className={'flashcard question picker-card'+(relearn?' relearning':'')}>
     <div className="stamp-row"><span>{relearn&&<span className="relearn-mark">再看</span>}№ {String(place).padStart(3,'0')}</span><i>✦</i></div>
-    <div className="paper-center">
-      <Landscape/>
+    <div className="paper-center" data-long={word.length>22}>
+      <CardArt theme={theme}/>
       <Word className="face-word" text={word} min={21}/>
       {answers.length>1&&<span className="sense-count">共 {answers.length} 个义项</span>}
       {prompt&&<div className="prompt-line"><p lang="en">{prompt.en}</p></div>}
@@ -116,6 +101,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const [dragHint,setDragHint]=useState<'left'|'right'|null>(null)
   const [fullscreen,setFullscreen]=useState(false)
   const [device,setDevice]=useState(readDeckOptions)
+  const [theme,setTheme]=useState(readCardTheme)
   const [customize,setCustomize]=useState(false)
   const reverse = device.grading==='reverse'
   const [audioNotice,setAudioNotice]=useState('')
@@ -182,7 +168,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     area.addEventListener('scroll',update,{passive:true})
     update()
     return ()=>{resize.disconnect();area.removeEventListener('scroll',update)}
-  },[turned,picking,entries,phonics])
+  },[turned,picking,entries,phonics,theme])
   // A hint can appear below the fold on a multi-sense card. Reveal the closest
   // one inside the card without moving the rating buttons or the page.
   useEffect(()=>{
@@ -445,7 +431,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const fullscreenSupported=typeof document!=='undefined'&&(document as FullscreenDocument).fullscreenEnabled!==false&&
     Boolean((document.documentElement as FullscreenRoot).requestFullscreen||(document.documentElement as FullscreenRoot).webkitRequestFullscreen)
   return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}
-    data-size={device.cardSize} data-font={device.cardFont} data-controls={device.controls} data-reach={device.reach} data-grading={device.grading}
+    data-card-theme={theme} data-size={device.cardSize} data-font={device.cardFont} data-controls={device.controls} data-reach={device.reach} data-grading={device.grading}
     onTouchStartCapture={event=>{if(event.touches.length>1){cancelDrag();cancelPick()}}}>
     <div className="table-top">
       <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
@@ -463,6 +449,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
         <button type="button" disabled={picking || !pickAvailable} onClick={shuffle} title="打乱当前及剩余卡片，保留评分">
           <Shuffle size={18}/><span>{session.shuffled?'再打乱':'乱序背'}</span>
         </button>
+        <CardThemeButton place="review" theme={theme} change={setTheme} disabled={picking||knownPeek?.fresh}/>
         {openBook&&<button disabled={picking||knownPeek?.fresh} onClick={openBook} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
         <button type="button" disabled={!fullscreenSupported||picking} aria-label={fullscreen?'退出全屏':'进入全屏'} aria-pressed={fullscreen}
           title={!fullscreenSupported?'当前浏览器不支持网页全屏':fullscreen?'退出全屏':'全屏'} onClick={()=>{void toggleFullscreen()}}>
@@ -493,7 +480,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
               opacity:Math.max(.28,1-Math.max(0,distance-2.6)*.28),
             }
             return <div className="picker-slot" key={index} data-index={index} style={style}>
-              <PickerPreview lookup={lookup} item={preview} includeSupplements={session.includeSupplements}
+              <PickerPreview theme={theme} lookup={lookup} item={preview} includeSupplements={session.includeSupplements}
                 place={session.position+index+1} relearn={roundReviews.get(targetKey(preview.target))?.rating==='again'}/>
             </div>
           })}
@@ -522,9 +509,9 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
           <div className={'turner'+(turned?' turned':'')}>
             <div className={'flashcard question'+(relearning?' relearning':'')} inert={turned}>
               <div className="stamp-row"><span>{relearning&&<span className="relearn-mark">再看</span>}№ {place}</span><i>✦</i></div>
-              <div className="paper-center">
-                <Landscape/>
-                <Word key={device.cardFont} className="face-word" text={word} min={21}/>
+              <div className="paper-center" data-long={word.length>22}>
+                <CardArt theme={theme}/>
+                <Word key={theme+device.cardFont} className="face-word" text={word} min={21}/>
                 {multiple&&<span className="sense-count">共 {answers.length} 个义项</span>}
                 {prompt&&<div className="prompt-line"><p lang="en"><ExampleText text={prompt.en}/></p><Listen text={prompt.en} label="朗读例句" notify={setAudioNotice}/></div>}
               </div>
@@ -536,7 +523,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
                   <StarButton bookId={item.target.bookId} entry={entries.find(e=>e.mark?.star) ?? entries[0]} disabled={knownPeek?.fresh}/><LookupButton word={word} disabled={knownPeek?.fresh}/><button className="icon-button" disabled={knownPeek?.fresh} aria-label="校对词条" title="校对词条" onClick={()=>edit(item.target.bookId,entries[0])}><Pencil size={17}/></button>
                 </div>
                 <div ref={answerArea} className={'answer-center'+(more?' has-content-below':'')} role="region" aria-label="释义与例句">
-                  <div className="word-speech"><Word key={device.cardFont} className="face-word" text={word}/><Listen text={word} label="朗读词头" notify={setAudioNotice} preload/></div>
+                  <div className="word-speech"><Word key={theme+device.cardFont} className="face-word" text={word}/><Listen text={word} label="朗读词头" notify={setAudioNotice} preload/></div>
                   {answers.map((a,index)=><div key={a.id} className={'card-answer'+(multiple?' multiple':'')}>
                     {multiple&&<div className="card-sense-head"><b className="card-sense-number">{index+1}</b>{a.origin==='supplement'&&<span className="card-sense-origin">补充</span>}</div>}
                     {a.ipa&&<span className="ipa">/{a.ipa}/</span>}

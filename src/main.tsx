@@ -32,9 +32,14 @@ import { initTheme } from './Appearance.tsx'
 import './lookup.css'
 import './appearance.css'
 import './mobile.css'
+import './card-themes.css'
 import './viewport.ts'
 import { Practice } from './Practice.tsx'
 import './practice.css'
+import { GlassEffects } from './GlassEffects.tsx'
+import './glass.css'
+import { NavLens } from './NavLens.tsx'
+import './glass-deck.css'
 import { dailyPlan, planFor } from './learning.ts'
 import { useStudyTime } from './studyTime.ts'
 
@@ -303,6 +308,7 @@ function App() {
   const atTable = path === '/study' && data?.session?.mode === 'cards' && data.session.purpose !== 'spelling' && data.session.purpose !== 'dictation' && data.session.position < data.session.items.length
   const inReader=path==='/study' && data?.session?.mode==='book' && data.session.position<data.session.items.length
   return <div className={atTable ? 'app at-table' : inReader ? 'app in-reader' : 'app'}>
+    <GlassEffects/>
     <a className="skip-link" href="#main-content" onClick={(event) => {
       event.preventDefault()
       document.getElementById('main-content')?.focus()
@@ -310,6 +316,7 @@ function App() {
     <aside className="sidebar">
       <a href="#/" className="brand"><img className="brand-mark" src="./mark.svg" alt=""/><span><strong>词页</strong><small>我的词汇书</small></span></a>
       <nav aria-label="主导航" className="desktop-nav">
+        <NavLens active={selectedNav}/>
         {navigation.map(({ key, label, icon: Icon }) => <a key={key} href={`#${key}`} className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={20}/>{label}</a>)}
       </nav>
       <div className="sidebar-bottom"><span className="local-icon"><HardDrive size={17}/></span><span><strong>本地词库</strong><small>保存在此浏览器</small></span></div>
@@ -330,9 +337,9 @@ function App() {
           if(book) bookmark(book,entry)
         }}><OpenLookup value={setLookup}><Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense></OpenLookup></ToggleStar>
       </main>
-      <footer className="content-footer"><span>词页 v1.3</span><a href="#/settings">备份与同步</a></footer>
+      <footer className="content-footer"><span>词页 v1.4</span><a href="#/settings">备份与同步</a></footer>
     </div>
-    <nav aria-label="移动端导航" className="mobile-nav">{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
+    <nav aria-label="移动端导航" className="mobile-nav"><NavLens active={selectedNav}/>{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>
     {lookup!==undefined && data && <Lookup save={(query,defs)=>persist(prior=>({...prior,books:saveDefinition(prior.books,query,defs)}))} bookmark={bookmark} initial={lookup} books={data.books} mnemonics={data.settings.mnemonics} close={()=>setLookup(undefined)}/>}
     {guide && <Guide lookup={data ? setLookup : undefined} close={()=>{remember('welcome','seen');setGuide(false)}}/>}

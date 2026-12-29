@@ -1,5 +1,7 @@
+import { CardThemeButton } from './CardThemePicker.tsx'
+import { readCardTheme, readSurface } from './cardThemes.ts'
 import { useState } from 'react'
-import { Check, Monitor, Moon, Palette, Sun } from 'lucide-react'
+import { Check, Droplets, PanelsTopLeft, Monitor, Moon, Palette, Sun } from 'lucide-react'
 import { option, remember } from './preferences.ts'
 import { PhoneSettings } from './PhoneOptions.tsx'
 
@@ -19,6 +21,7 @@ function applyTheme() {
 }
 
 export function initTheme() {
+  root.dataset.surface = readSurface()
   root.dataset.theme = option('theme', themes, 'sky')
   root.dataset.mode = option('mode', modes, 'system')
   applyTheme()
@@ -26,11 +29,23 @@ export function initTheme() {
 }
 
 export function Appearance() {
+  const [surface,setSurface]=useState(root.dataset.surface)
+  const [cardTheme,setCardTheme] = useState(readCardTheme)
   const [theme,setTheme] = useState(root.dataset.theme)
   const [mode,setMode] = useState(root.dataset.mode)
-  return <section className="panel appearance">
+  return <section className="panel appearance" id="appearance">
     <div className="section-head"><div><h2><Palette size={19}/>页面主题</h2>
-      <p>切换页面和卡片配色，保存在此浏览器。阅读纸张可单独设置。</p></div></div>
+      <p>页面配色、卡片主题与阅读纸张可以分别设置。</p></div></div>
+    <div className="surface-options segmented" role="group" aria-label="网站外观">
+      {(['glass','original'] as const).map(s=>
+        <button key={s} type="button" aria-pressed={s===surface} onClick={()=>{
+          root.dataset.surface=s
+          remember('surface',s)
+          setSurface(s)
+          setCardTheme(readCardTheme())
+          applyTheme()
+        }}>{s==='glass'?<><Droplets size={17}/>液态玻璃</>:<><PanelsTopLeft size={17}/>原版</>}</button>)}
+    </div>
     <div className="segmented appearance-mode" role="group" aria-label="显示模式">
       {modes.map((key,i)=>{
         const Icon = modeIcons[i]
@@ -44,6 +59,7 @@ export function Appearance() {
         setTheme(key); root.dataset.theme=key; applyTheme(); remember('theme',key)
       }}><span>{key===theme && <Check size={16}/>}</span>{labels[i]}</button>
     )}</div>
+    <CardThemeButton place="settings" theme={cardTheme} change={setCardTheme}/>
     <PhoneSettings/>
   </section>
 }

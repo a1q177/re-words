@@ -397,7 +397,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .table-view .felt > .stack { animation: deck-arrive .26s cubic-bezier(.2,.75,.2,1); }
-  .table-view .hand .question .print-scene g > path:last-child {
+  .table-view .hand .question .print-scene:not(.card-art) g > path:last-child {
     transform-box: fill-box; transform-origin: center; animation: deck-glint .8s ease-out;
   }
   .pile b { animation: pile-pulse .22s ease-out; }

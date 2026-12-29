@@ -1,7 +1,7 @@
 import { Appearance } from './Appearance.tsx'
 import { localVoiceOnly } from './audioCache.ts'
 import { useMemo, useState } from 'react'
-import { AlertCircle, Archive, Download, HardDrive, Settings2, ShieldCheck, Trash2, Upload } from 'lucide-react'
+import { AlertCircle, Archive, Download, HardDrive, Palette, Settings2, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import type { Book, Data, Settings } from './model.ts'
 import { Dialog, embeddedSpeech, numberLabel } from './ui.tsx'
 import { readImport, writeBackup } from './backup.ts'
@@ -83,7 +83,13 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
       onChange={event => { if (event.target.files?.[0]) void choose(event.target.files[0]); event.target.value = '' }}/>
   }
   return <>
-    <div className="page-heading"><div><h1>设置与备份</h1><p className="page-intro">同步手机和电脑的进度，管理本机数据与学习偏好。</p></div></div>
+    <div className="page-heading"><div><h1>设置与备份</h1><p className="page-intro">同步手机和电脑的进度，管理本机数据与学习偏好。</p></div>
+      <button type="button" className="button secondary compact" onClick={()=>{
+        const panel=document.getElementById('appearance')
+        panel?.scrollIntoView({block:'center'})
+        panel?.querySelector<HTMLButtonElement>('.surface-options [aria-pressed=true]')?.focus({preventScroll:true})
+      }}><Palette size={16}/>外观与卡片</button>
+    </div>
     <SyncPanel data={data} restore={restore} choose={inspect} download={download} exportCurrent={exportCurrent} lastExport={lastExport}
       status={status} completed={() => synced('pair')} files={() => { setFiles('start'); setError('') }}/>
     <Appearance/>
