@@ -9,11 +9,11 @@ function connect(lens: HTMLSpanElement) {
 
   // Keep the glass behind the real links. The current page and the tab being
   // previewed are separate until the pointer is released.
-  function place(link: HTMLAnchorElement, offset = 0) {
+  function place(link: HTMLAnchorElement) {
     const { offsetWidth, offsetHeight, offsetLeft, offsetTop } = link
     lens.style.width = offsetWidth+'px'
     lens.style.height = offsetHeight+'px'
-    lens.style.setProperty('--nav-x',offsetLeft + offset+'px')
+    lens.style.setProperty('--nav-x',offsetLeft+'px')
     lens.style.setProperty('--nav-y',offsetTop+'px')
     lens.toggleAttribute('data-ready',offsetWidth > 0)
   }
@@ -22,7 +22,7 @@ function connect(lens: HTMLSpanElement) {
   const size = new ResizeObserver(align)
   size.observe(bar)
   size.observe(selected)
-  const unbind = bar.classList.contains('mobile-nav') ? enableSlide(bar,selected,place) : undefined
+  const unbind = bar.classList.contains('mobile-nav') ? enableSlide(bar,lens,selected,place) : undefined
   return () => {
     unbind?.()
     size.disconnect()
@@ -33,10 +33,10 @@ function connect(lens: HTMLSpanElement) {
 type Slide = {
   id: number; x: number; y: number
   target?: HTMLAnchorElement
-  tabs: { link: HTMLAnchorElement; center: number }[]
+  tabs: { link: HTMLAnchorElement; center: number; left:number }[]
 }
 
-function enableSlide(bar:HTMLElement, selected:HTMLAnchorElement, place:(link:HTMLAnchorElement, offset?:number)=>void) {
+function enableSlide(bar:HTMLElement, lens:HTMLSpanElement, selected:HTMLAnchorElement, place:(link:HTMLAnchorElement)=>void) {
   let slide: Slide | undefined
   let suppressClick = false
   const finish = (commit: boolean) => {
@@ -60,7 +60,7 @@ function enableSlide(bar:HTMLElement, selected:HTMLAnchorElement, place:(link:HT
     if (!swipeOriginAllowed(x,window.innerWidth,window.visualViewport?.scale)) return
     const tabs = Array.from(bar.querySelectorAll('a'),link=>{
       const rect = link.getBoundingClientRect()
-      return {link,center:rect.left+rect.width/2}
+      return {link,center:rect.left+rect.width/2,left:link.offsetLeft}
     })
     slide = {id:event.pointerId, x, y:event.clientY, tabs}
   }
@@ -82,8 +82,9 @@ function enableSlide(bar:HTMLElement, selected:HTMLAnchorElement, place:(link:HT
       slide.target = tab.link
       tab.link.setAttribute('data-preview','')
     }
-    // A gentle pull towards the closest stop, with no movement past either end.
-    place(tab.link, (center-tab.center)*.84)
+    // The mobile tabs share a size. Only translate the lens during a drag,
+    // without reading layout after updating the preview styles.
+    lens.style.setProperty('--nav-x',tab.left+(center-tab.center)*.84+'px')
     bar.style.setProperty('--nav-flare', Math.round(18+64*(center-first)/(last-first))+'%')
   }
   const end = (event: PointerEvent) => {

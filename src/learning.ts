@@ -1,5 +1,5 @@
 import { DAY, estimatedRecall, memoryOf } from './memory.ts'
-import { compareReviews, emptyScope, getReviewQueue, groupEntries, randomOrder, startReview, targetKey, unfinishedSessions } from './model.ts'
+import { compareReviews, emptyScope, entryIndex, groupEntries, latestReviews, queueFromLatest, randomOrder, startReview, targetKey, unfinishedSessions } from './model.ts'
 import type { Book, Data, Plan, ReviewEvent, Session, StudyItem } from './model.ts'
 
 export const levels = ['未学习', '陌生', '模糊', '熟悉', '掌握'] as const
@@ -91,10 +91,11 @@ export function planFor(data: Data): Plan {
 
 export function dailyPlan(data: Data, book: Book, now: Date) {
   const plan = planFor(data)
-  const due = getReviewQueue(data,'due',now)
+  const { words, senses } = entryIndex(book)
+  const seen = new Set<string>()
   const previous = new Map<string, ReviewEvent>()
   const today = dayKey(now)
-  let reviewed = 0
+  let reviewed = 0, fresh = 0
   // Stored events are ordered by time. Imported backups may be out of order.
   const outOfOrder = data.events.some((e,i)=>i>0 && compareReviews(e,data.events[i-1])<0)
   for (const e of outOfOrder ? [...data.events].sort(compareReviews) : data.events) {
@@ -102,22 +103,35 @@ export function dailyPlan(data: Data, book: Book, now: Date) {
     const prior = previous.get(key)
     if (prior && Date.parse(prior.dueAt)<=Date.parse(e.occurredAt) && dayKey(new Date(e.occurredAt))===today) reviewed++
     previous.set(key,e)
+    // The plan only needs each word's first encounter, not its full mastery
+    // report. A new sense of a previously learned word is not another new word.
+    if (e.target.bookId !== book.id) continue
+    const word = e.target.kind === 'word' ? e.target.id : senses.get(e.target.id)?.word
+    if (!word || seen.has(word) || !words.has(word)) continue
+    seen.add(word)
+    if (dayKey(new Date(e.occurredAt))===today) fresh++
   }
-  const progress = bookProgress(book,data.events,now)
-  const { fresh, counts } = progress
+  // Ties in the queue retain the original insertion order, including on imports.
+  const due = queueFromLatest(data.books,outOfOrder ? latestReviews(data.events) : previous,'due',now)
+  const unseen = words.size - seen.size
   const reviewGoal = reviewed+due.length
   const adjusted = plan.adaptive && reviewGoal >= plan.limit*2 ? Math.ceil(plan.limit/2) : plan.limit
-  const goal = Math.min(adjusted, counts[0]+fresh)
+  const goal = Math.min(adjusted, unseen+fresh)
   const remaining = Math.max(0, goal-fresh)
   const total = goal + reviewGoal
   const percent = total ? Math.floor((Math.min(fresh,goal)+reviewed)*100/total) : 100
-  const daysLeft = Math.ceil(Math.max(0,counts[0]-remaining)/plan.limit)
-  const seen = new Set(progress.words.filter(word=>word.level>0).map(word=>word.key))
+  const daysLeft = Math.ceil(Math.max(0,unseen-remaining)/plan.limit)
   function drawNew(count: number, shuffle?: boolean, queued?: Set<string>): StudyItem[] {
-    const unseen = progress.words.filter(word => !word.level && !queued?.has(word.key))
-    return (shuffle ? randomOrder(unseen) : unseen).slice(0,count).map(word => ({
-      target: { bookId: book.id, kind: 'word', id: word.key },
-      entryIds: word.entries.map(entry => entry.id),
+    if (!count) return []
+    const candidates: string[] = []
+    for (const key of words.keys()) {
+      if (seen.has(key) || queued?.has(key)) continue
+      candidates.push(key)
+      if (!shuffle && candidates.length===count) break
+    }
+    return (shuffle ? randomOrder(candidates) : candidates).slice(0,count).map(key => ({
+      target: { bookId: book.id, kind: 'word', id: key },
+      entryIds: [...words.get(key)!],
     }))
   }
   function newCards(): Session {
@@ -155,5 +169,5 @@ export function dailyPlan(data: Data, book: Book, now: Date) {
   const resume = resumeDaily()
   const review = () => startReview(due.slice(0,30).map(row=>row.item),'到期复习')
   return { goal, adjusted, fresh, remaining, reviewed, due:due.length, reviewGoal, percent, daysLeft,
-    resume, totalWords:progress.words.length, unseen:counts[0], newCards, review }
+    resume, totalWords:words.size, unseen, newCards, review }
 }

@@ -1,4 +1,4 @@
-# 词页 v1.5
+# 词页 v1.6
 
 手机和电脑都能使用的个人词书网站。用 TXT 建立自己的词书，也可以从内置精读词汇、B 版教材、四级或六级词书开始。学习记录保存在当前浏览器，支持离线学习、导出 JSON 备份和扫码或文件同步。点顶栏「新手教程」可试用乱序、翻面、滑动评分和查词。
 
@@ -40,9 +40,9 @@
 
 在「设置 → 页面主题」选择晴空蓝、松林绿、暖杏橙或丁香紫，明暗默认跟随系统，也可固定浅色或深色。「手机与单手操作」可以切换惯用手、单手布局、触屏评分方向和灵敏度，调整卡片大小、字号和底部操作区高度。主题和手机偏好只保存在当前浏览器，阅读纸张可单独设置。
 
-液态玻璃模式使用 [Liquid Glass UI 的 WebGL2 引擎](https://github.com/bilalgursen/liquid-glass/blob/64e81488d06060c6e5d3a4625a25d8fcf31afc0b/src/components/liquid-glass/engine.ts)。主页计划卡、进度环、查词框、按钮、桌面侧栏和词书卡片会折射本地绘制的背景。玻璃层只读取背景图，正文和输入内容保持清晰。手机底部导航可以点按，也可以横拖选中块，松手后进入目标页面。
+液态玻璃模式把湖景插画收在主页的计划卡和欢迎区里。插画随配色和明暗模式变化，页面滚动时无需重新绘制。手机底部导航可以点按，也可以横拖选中块，松手后进入目标页面。系统开启「减少透明度」或强制配色时，页面关闭装饰背景。
 
-浏览器未启用 WebGL2 或绘图中断时，页面会使用 CSS 和 SVG 显示半透明效果。系统开启「减少透明度」或强制配色时，页面会关闭玻璃背景。导航和辅助效果也参考了 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 与 [Liquid Glass React](https://github.com/rdev/liquid-glass-react)。所有主题资源随网站提供，可离线使用。引擎许可见[第三方声明](public/THIRD_PARTY_NOTICES.txt)。
+支持精细指针的宽屏浏览器使用 [Liquid Glass UI 的 WebGL2 引擎](https://github.com/bilalgursen/liquid-glass/blob/64e81488d06060c6e5d3a4625a25d8fcf31afc0b/src/components/liquid-glass/engine.ts) 绘制进度环下的折射效果。触屏手机、窄屏设备、启用「减少动态效果」或不支持 WebGL2 的浏览器使用轻量半透明样式。导航和辅助效果也参考了 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 与 [Liquid Glass React](https://github.com/rdev/liquid-glass-react)。所有主题资源随网站提供，可离线使用。引擎许可见[第三方声明](public/THIRD_PARTY_NOTICES.txt)。
 
 在词书详情点「自定义封面」，选颜色并输入最多四个字，也可以选用不超过 15 MB 的 JPG、PNG 或 WebP 图片，移动滑块调整裁剪位置。网页只保存 300 × 400 像素的 JPEG 缩略图。点「恢复默认」后再保存可撤销自定义封面。
 

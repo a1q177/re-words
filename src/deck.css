@@ -15,6 +15,7 @@
 .table-exit div {min-width:0}
 .table-exit h1 {font-size:1.06rem;line-height:1.4;font-weight:630;color:#fffbef;letter-spacing:.02em;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .table-exit span {display:block;font-size:.77rem;color:#b8d6c9;margin-top:3px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.table-view .table-exit h1 span {display:inline;font:inherit;color:inherit}
 .deck-progress {gap:14px;font:500 .86rem/1.2 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.04em;white-space:nowrap}
 .deck-progress div {flex:1;height:5px;border-radius:6px;background:#e5fff72a}
 .deck-progress i {display:block;min-width:5px;height:100%;background:var(--gold);border-radius:inherit}

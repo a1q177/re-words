@@ -1,4 +1,3 @@
-import { LiquidLens } from './GlassEffects.tsx'
 import { useState } from 'react'
 import { BookOpen, Plus } from 'lucide-react'
 import type { Book, BookCover } from './model.ts'
@@ -65,7 +64,6 @@ export function College({ install, books=[], only }: { install: Install; books?:
   return <section className="catalog">
     <div className="section-head"><h2>内置词书</h2><span className="quiet">可先试读，进度单独保存</span></div>
     <div className="volumes">{available.map(v=><article key={v.id} className="volume-option">
-      <LiquidLens/>
       <button className="cover-hit" aria-label={'试读'+v.name} disabled={!!busy} onClick={()=>void open(v,true)}><Cover id={v.id}/></button>
       <div><h3>{v.name}</h3><p>{v.count} 个词 · {v.note.split(' · ')[0]}</p>
         <div className="volume-actions">

@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bevelMap } from '../src/optics.ts'
+import { artSize, lensCrop } from '../src/optics.ts'
 import { cardThemes, readCardTheme, readSurface, saveCardTheme } from '../src/cardThemes.ts'
 import { remember } from '../src/preferences.ts'
 import { drawWallpaper } from '../src/wallpaper.ts'
 
-test('the shared background accepts minified colours and stops when the original palette returns',t=>{
+test('the plan landscape accepts minified colours and stops when the original palette returns',t=>{
   let glass=true
   let stops=0
   const gradient={
@@ -16,13 +16,14 @@ test('the shared background accepts minified colours and stops when the original
     },
   }
   const context={
-    createRadialGradient:()=>gradient,fillRect(){},scale(){},save(){},restore(){},translate(){},rotate(){},
+    createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,drawImage(){},fillRect(){},scale(){},save(){},restore(){},translate(){},
+    beginPath(){},moveTo(){},lineTo(){},arc(){},fill(){},
   }
   const canvas={clientWidth:1366,clientHeight:900,getContext:()=>context} as unknown as HTMLCanvasElement
   for(const [key,value] of Object.entries({
     document:{documentElement:{dataset:{scheme:'light'}}},
-    getComputedStyle:()=>({getPropertyValue:(name:string)=>glass ? name==='--ice'?'#fff':' #1fa2df ' : ''}),
-    devicePixelRatio:3,
+    getComputedStyle:()=>({getPropertyValue:(name:string)=>glass ? name==='--mist'?'#fff':' #1fa2df ' : ''}),
+    devicePixelRatio:3,Path2D:class {},
   })){
     const before=Object.getOwnPropertyDescriptor(globalThis,key)
     Object.defineProperty(globalThis,key,{value,configurable:true})
@@ -30,7 +31,7 @@ test('the shared background accepts minified colours and stops when the original
   }
   assert.equal(drawWallpaper(canvas),true)
   assert.ok(stops>0)
-  assert.equal(canvas.width,2400)
+  assert.ok(canvas.width*canvas.height<=960000)
   glass=false
   assert.equal(drawWallpaper(canvas),false)
 })
@@ -41,23 +42,20 @@ test('no drawing context or no visible area leaves the CSS fallback in place',()
   for(const item of [unavailable,hidden])assert.equal(drawWallpaper(item as unknown as HTMLCanvasElement),false)
 })
 
-test('lens maps leave the center flat and refract symmetrically along curved edges',()=>{
-  const width=160,height=52
-  const pixels=bevelMap(width,height,26,11)
-  function pixel(x:number,y:number) {
-    const offset=(y*width+x)*4
-    return [...pixels.subarray(offset,offset+4)]
+test('lens sampling is independent of scroll position and cropped to the ring at the image resolution',()=>{
+  const sky={width:1800,height:450}
+  const crop=(top:number)=>lensCrop(sky,{left:150,top,width:1200,height:300},{left:950,top:top+60,width:180,height:180})
+  assert.deepEqual(crop(345),[1200,90,270,270])
+  assert.deepEqual(crop(-50),crop(345))
+})
+
+test('the plan caps backing pixels on high DPI devices while keeping its aspect ratio',()=>{
+  assert.deepEqual(artSize(360,190,3),{width:720,height:380})
+  for(const [w,h] of [[1920,280],[600,1050],[1200,760]]){
+    const {width,height}=artSize(w,h,3)
+    assert.ok(width<=1800 && width*height<=960000)
+    assert.ok(Math.abs(width/height-w/h)<.02)
   }
-  assert.deepEqual(pixel(80,26),[128,128,128,255])
-  assert.deepEqual(pixel(0,0),pixel(80,26))
-  assert.ok(pixel(0,26)[0]>pixel(6,26)[0])
-  assert.ok(pixel(6,26)[0]>128)
-  assert.equal(pixel(0,26)[0]+pixel(159,26)[0],256)
-  assert.equal(pixel(80,0)[1]+pixel(80,51)[1],256)
-  assert.ok(pixel(9,9)[0]>128 && pixel(9,9)[1]>128)
-  // The centerline of this even-height capsule falls between rows 25 and 26.
-  assert.equal(pixel(0,26)[1]+pixel(0,25)[1],256)
-  assert.equal(pixel(80,0)[0],128)
 })
 
 test('each surface keeps its own card style and an unknown preference falls back safely',t=>{

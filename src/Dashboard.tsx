@@ -1,10 +1,10 @@
-import { LiquidLens } from './GlassEffects.tsx'
+import { PlanPanel } from './GlassEffects.tsx'
 import { PracticeLinks } from './Practice.tsx'
 import { useContext, useMemo, useState } from 'react'
 import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Clock3, Flame, Plus, RotateCcw, Search, SlidersHorizontal, WalletCards } from 'lucide-react'
 import { OpenLookup } from './WordActions.tsx'
 import type { Book, Data, Plan, Session } from './model.ts'
-import { groupEntries, sessionKind, unfinishedSessions, wordKey } from './model.ts'
+import { entryIndex, sessionKind, unfinishedSessions } from './model.ts'
 import { calendar, dailyPlan, planFor, shiftDay } from './learning.ts'
 import { readMinutes } from './studyTime.ts'
 import { dateLabel, Dialog, numberLabel, Select } from './ui.tsx'
@@ -15,10 +15,8 @@ import { recall } from './preferences.ts'
 export function bookUrl(book: Book) { return '#/books/'+encodeURIComponent(book.id) }
 
 export function BookTile({ book, studied }: { book: Book; studied: number }) {
-  const words = groupEntries(book.entries).length
-  const sections = new Set(book.entries.map(entry=>entry.chapter).filter(Boolean)).size
+  const { words:{size:words}, sections } = entryIndex(book)
   return <a className="book-tile" href={bookUrl(book)}>
-    <LiquidLens/>
     <Cover id={book.id} cover={book.cover}/>
     <span className="book-tile-main"><strong>{book.title}</strong>
       <span>已学 {numberLabel(studied)} / {numberLabel(words)} 个词{sections ? ' · '+sections+' 个小节' : ''}</span>
@@ -35,7 +33,6 @@ function HomeSearch() {
     open(query.trim())
     setQuery('')
   }}>
-    <LiquidLens material="field"/>
     <input type="search" value={query} onChange={event=>setQuery(event.target.value)} maxLength={200}
       aria-label="主页全站查词" placeholder="全站查词" spellCheck={false} autoCapitalize="none" autoComplete="off" enterKeyHint="search"/>
     <button type="submit" aria-label="全站查词" aria-haspopup="dialog"><Search size={18}/></button>
@@ -69,16 +66,6 @@ function PlanDialog({data,save,close}: {data:Data; save:(v:Plan)=>void; close:()
   </Dialog>
 }
 
-function Ring({value}:{value:number}) {
-  return <div className={'today-ring'+(value===100?' complete':'')}>
-    <LiquidLens material="orb"/>
-    <svg viewBox="0 0 152 152" aria-hidden="true"><circle cx="76" cy="76" r="66"/>
-      <circle cx="76" cy="76" r="66" pathLength="100" strokeDasharray={value+' 100'} transform="rotate(-90 76 76)"/>
-    </svg>
-    <b>{value}<small>%</small></b><span>今日进度</span>
-  </div>
-}
-
 const taskLabel = { book:'书本阅读', cards:'自由练习', review:'复习', daily:'每日新词', difficult:'顽固词训练',
   starred:'生词练习', mistakes:'错词练习', spelling:'拼写', dictation:'听写' }
 
@@ -99,13 +86,12 @@ export function Dashboard({data,install,start,save}: Props) {
     <h1>今天，翻几页。</h1>
   </div>
   if (!book || !task) return <div className="welcome">
-    <section className="welcome-banner">
-      <LiquidLens/>
+    <PlanPanel>
       {heading}
       <p>选一本词书，开始每天的阅读和复习。</p>
-      <div className="actions"><HomeSearch/><a href="#/import" className="button primary"><LiquidLens material="control"/><Plus size={17}/>导入自己的词书</a></div>
+      <div className="actions"><HomeSearch/><a href="#/import" className="button primary"><Plus size={17}/>导入自己的词书</a></div>
       <div className="paper-art" aria-hidden="true"><i/><i/><div><b>Aa</b><span>vocabulary</span><em/><em/></div></div>
-    </section>
+    </PlanPanel>
     <College install={install}/>
   </div>
   const hasDue = !!(review || task.due)
@@ -121,24 +107,22 @@ export function Dashboard({data,install,start,save}: Props) {
     <div className="day-heading">{heading}
       <div className="day-tools">
         <HomeSearch/>
-        <button className="button secondary compact" onClick={()=>setEditing(true)}><LiquidLens material="control"/><SlidersHorizontal size={16}/>调整计划</button>
+        <button className="button secondary compact" onClick={()=>setEditing(true)}><SlidersHorizontal size={16}/>调整计划</button>
       </div>
     </div>
-    <section className="day-plan">
-      <LiquidLens/>
+    <PlanPanel progress={task.percent}>
       <div className="day-copy">
         <a className="book-caption" href={bookUrl(book)}><BookOpen size={16}/>{book.title}<ChevronRight size={15}/></a>
         <h2>{complete ? '今日计划已完成' : hasDue ? review ? '继续上次复习' : '先复习 '+task.due+' 张卡片' : daily ? task.remaining ? '今天还有 '+task.remaining+' 个新词' : '再练本轮错词' : '今天还有 '+task.remaining+' 个新词'}</h2>
         <div className="day-numbers"><span>{task.goal ? <>{(daily ? daily.shuffled : plan.shuffle) && '乱序'}新词 <b>{task.fresh}</b> / {task.goal}</> : '全书已学'}</span><span>{task.reviewGoal ? <>复习 <b>{task.reviewed}</b> / {task.reviewGoal}</> : '暂无到期复习'}</span></div>
         <div className="actions">
-          {hasDue && <button className="button primary" onClick={goReview}><LiquidLens material="control"/><RotateCcw size={16}/>{review?'继续复习':'开始复习'}</button>}
-          {hasNew && <button className={'button '+(hasDue?'secondary':'primary')} onClick={goNew}><LiquidLens material="control"/>{daily?'继续背单词':'学习新词'}<ArrowRight size={16}/></button>}
-          {complete && <a href="#/stats" className="button primary"><LiquidLens material="control"/><Check size={16}/>查看学习统计</a>}
-          {(!hasNew || !hasDue) && last && <a href={bookUrl(last)} className="button secondary"><LiquidLens material="control"/>进入上次词书</a>}
+          {hasDue && <button className="button primary" onClick={goReview}><RotateCcw size={16}/>{review?'继续复习':'开始复习'}</button>}
+          {hasNew && <button className={'button '+(hasDue?'secondary':'primary')} onClick={goNew}>{daily?'继续背单词':'学习新词'}<ArrowRight size={16}/></button>}
+          {complete && <a href="#/stats" className="button primary"><Check size={16}/>查看学习统计</a>}
+          {(!hasNew || !hasDue) && last && <a href={bookUrl(last)} className="button secondary">进入上次词书</a>}
         </div>
       </div>
-      <Ring value={task.percent}/>
-    </section>
+    </PlanPanel>
     <div className="day-notes">
       <a href="#/stats"><Flame size={16}/>连续练习 {streak} 天</a><span title="本机今日学习用时"><Clock3 size={16}/>今日 {minutes} 分钟</span>
       <span>{task.adjusted<plan.limit?'今日新词减半 · ':''}{remaining ? '按计划预计 '+(task.daysLeft?finishLabel:'今天')+' 学完全书新词' : '全书已学完'}</span>
@@ -157,8 +141,14 @@ export function Dashboard({data,install,start,save}: Props) {
 }
 
 export function studiedWords(data: Data, book: Book) {
-  const senses = new Map(book.entries.flatMap(entry=>entry.senses.map(sense=>[sense.id,wordKey(entry.word)] as const)))
-  return new Set(data.events.filter(e=>e.target.bookId===book.id).map(e=>e.target.kind==='word'?e.target.id:senses.get(e.target.id)).filter(Boolean)).size
+  const { senses } = entryIndex(book)
+  const studied = new Set<string>()
+  for (const {target} of data.events) {
+    if (target.bookId!==book.id) continue
+    const word = target.kind==='word' ? target.id : senses.get(target.id)?.word
+    if (word) studied.add(word)
+  }
+  return studied.size
 }
 
 export function Library({data,install}:Pick<Props,'data'|'install'>) {

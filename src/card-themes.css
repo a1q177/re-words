@@ -22,18 +22,18 @@
   --wash:#ffffff12;
 }
 [data-card-theme=glass] {
-  --desk:radial-gradient(ellipse 64% 86% at 74% 40%,#30a2c7,transparent 74%),
-    radial-gradient(ellipse 60% 60% at 15% 48%,#8067d7,transparent 83%),
-    linear-gradient(145deg,#20376b,#3449a1 45%,#064d76);
-  --stock:linear-gradient(135deg,#ffffffdc,#e4f4ffbf 63%,#dcf7ffcf);
-  --print:#112b52; --detail:#29476a; --rule:#ffffffc9; --wash:#3070c814;
-  --sleeve-a:#808df5aa; --sleeve-b:#60d9f5a8; --display:var(--sans-display); --weight:630; --cut:30px;
+  --desk:radial-gradient(ellipse 74% 52% at 63% 44%,#8ab9c94f,transparent 75%),
+    linear-gradient(175deg,#1f3753,#52738b 47%,#355771 65%,#1c334d);
+  --stock:linear-gradient(148deg,#fdfefefa,#eaf4fbef 67%,#dcebf7ed);
+  --print:#142f4c; --detail:#405d76; --rule:#829aaf5e; --wash:#426d9210;
+  --sleeve-a:#afc6e38a; --sleeve-b:#b0e5eb82; --display:var(--sans-display); --weight:600; --cut:25px;
 }
 [data-scheme=dark] [data-card-theme=glass] {
-  --desk:radial-gradient(ellipse at 72% 34%,#137296,transparent 54%),
-    radial-gradient(ellipse at 24% 48%,#5147a2,transparent 63%),#0e1537;
-  --stock:linear-gradient(145deg,#283d68c9,#151f42bc 62%,#283551c7);
-  --print:#f0faff; --detail:#d3e7ff; --rule:#c1ecff80;
+  --desk:radial-gradient(ellipse 80% 50% at 63% 44%,#689ebd33,transparent 75%),
+    linear-gradient(175deg,#0e1a2f,#263e55 47%,#172e46 65%,#091629);
+  --stock:linear-gradient(148deg,#263e56f7,#172e46f5 67%,#1e3951f2);
+  --print:#f3f9ff; --detail:#c9deed; --rule:#c1ecff47; --wash:#bcd7e714;
+  --sleeve-a:#7194bb6b; --sleeve-b:#7caab968;
 }
 [data-card-theme=coast] {
   --desk:radial-gradient(ellipse at 42% 24%,#187b91 0%,#145574 47%,#0c324e 100%);
@@ -266,7 +266,7 @@
 }
 .theme-stack { display:flex; position:relative; height:100%; width:clamp(130px,23vh,188px); min-height:0; }
 .theme-stage { grid-template-rows:minmax(0,1fr); }
-.theme-gallery button[data-card-theme=glass] .theme-thumb { background:linear-gradient(125deg,#8977db,#c7f5ff 67%,#90c7ff); }
+.theme-gallery button[data-card-theme=glass] .theme-thumb { background:linear-gradient(135deg,#456580,#cde5f5 62%,#7ba2b5); }
 .theme-stack::before,.theme-stack::after { content:""; position:absolute; inset:0; border-radius:13px; border:2px solid #fff9; z-index:-1; }
 .theme-stack::before { transform:rotate(-7deg) translateX(-6px); background:var(--sleeve-a); }
 .theme-stack::after { transform:rotate(6deg) translateX(6px); background:var(--sleeve-b); }

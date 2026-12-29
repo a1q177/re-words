@@ -135,6 +135,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const meaning=answers.map(a=>a.zh||a.en).filter(Boolean).join('；')||'—'
   const isLast=session.position===session.items.length-1
   const header = [...new Set(entries.map(e=>chapterLabel(e.chapter)))].join(' / ')
+  const titleBreak = session.purpose==='daily' ? session.title.indexOf(' · ') : -1
   const place = String(session.position+1).padStart(3,'0')
   const progress=(session.position+(miss?1:0))/session.items.length
   function flip(){
@@ -435,7 +436,11 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     onTouchStartCapture={event=>{if(event.touches.length>1){cancelDrag();cancelPick()}}}>
     <div className="table-top">
       <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
-        <div><h1>{session.title}</h1><span>{session.shuffled && '乱序 · '}{prompt?'例句提示':'只看单词'} · {header}</span></div>
+        <div>
+          <h1 title={session.title} aria-label={session.title}>{titleBreak<0 ? session.title :
+            <>{session.title.slice(0,titleBreak)}<span>{session.title.slice(titleBreak)}</span></>}</h1>
+          <span>{session.shuffled && '乱序 · '}{prompt?'例句提示':'只看单词'} · {header}</span>
+        </div>
       </div>
       <div className="deck-progress">
         <div role="progressbar" aria-label="本轮进度" aria-valuemin={0} aria-valuemax={session.items.length} aria-valuenow={session.position+(miss?1:0)}>

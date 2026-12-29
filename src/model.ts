@@ -105,6 +105,36 @@ export function groupEntries(entries: Entry[]): Group[] {
   return [...groups.values()]
 }
 
+// Edits and imports replace the entries array. Keep IDs, never session items or
+// time-based review decisions, and let old indices expire with the old entries.
+type EntryIndex = {
+  words: ReadonlyMap<string, readonly string[]>
+  senses: ReadonlyMap<string, { word: string; entryId: string }>
+  positions: ReadonlyMap<string, number>
+  sections: number
+}
+const entryIndices = new WeakMap<Entry[], EntryIndex>()
+export function entryIndex(book: Book): EntryIndex {
+  const previous = entryIndices.get(book.entries)
+  if (previous) return previous
+  const words = new Map<string, string[]>()
+  const senses = new Map<string, { word: string; entryId: string }>()
+  const positions = new Map<string, number>()
+  const chapters = new Set<string>()
+  for (const [position,entry] of book.entries.entries()) {
+    positions.set(entry.id,position)
+    const word = wordKey(entry.word)
+    const ids = words.get(word)
+    if (ids) ids.push(entry.id)
+    else words.set(word, [entry.id])
+    if (entry.chapter) chapters.add(entry.chapter)
+    for (const sense of entry.senses) senses.set(sense.id,{word, entryId:entry.id})
+  }
+  const index = { words, senses, positions, sections:chapters.size }
+  entryIndices.set(book.entries,index)
+  return index
+}
+
 export function isMarked(entry: Entry) {
   return !!(entry.mark?.star || entry.mark?.note || entry.mark?.color)
 }
@@ -187,45 +217,49 @@ export function compareReviews(a: ReviewEvent, b: ReviewEvent) {
 }
 
 export function resolveItem(book: Book, item: StudyItem) {
-  const desired = new Set(item.entryIds)
-  const entries = book.entries.filter((entry) => desired.has(entry.id))
+  // A restored card may list the same ID twice, or list chapters out of order.
+  // Visit only the requested entries, in their original order in the book.
+  const { positions } = entryIndex(book)
+  const indices = new Set<number>()
+  for (const id of item.entryIds) {
+    const position = positions.get(id)
+    if (position!==undefined) indices.add(position)
+  }
+  const entries = [...indices].sort((a,b)=>a-b).map(index=>book.entries[index])
   const owner = item.senseId ? entries.find((entry) => entry.senses.some((sense) => sense.id === item.senseId)) : entries[0]
   return { entries, word: owner?.word ?? '', sense: owner?.senses.find((sense) => sense.id === item.senseId) }
 }
 
 export function lookupTarget(books: Book[], target: Target): StudyItem | null {
-  const book = books.find(({ id }) => id === target.bookId)
+  return indexedItem(books.find(({ id }) => id === target.bookId), target)
+}
+
+function indexedItem(book: Book | undefined, target: Target): StudyItem | null {
   if (!book) return null
+  const index = entryIndex(book)
   if (target.kind === 'sense') {
-    const owner = book.entries.find((entry) => entry.senses.some((sense) => sense.id === target.id))
-    return owner ? { target, senseId: target.id, entryIds: [owner.id] } : null
+    const owner = index.senses.get(target.id)
+    return owner ? { target, senseId: target.id, entryIds: [owner.entryId] } : null
   }
-  const entryIds = book.entries.filter((entry) => wordKey(entry.word) === target.id).map(({ id }) => id)
-  return entryIds.length ? { target, entryIds } : null
+  const ids = index.words.get(target.id)
+  return ids ? { target, entryIds: [...ids] } : null
 }
 
 export function getReviewQueue(data: Data, filter: 'due' | 'all' | Rating, now = new Date()) {
-  const timeline = [...latestReviews(data.events).values()]
-    .filter(event => filter === 'all' || (filter === 'due' ? Date.parse(event.dueAt) <= now.getTime() : event.rating === filter))
-  if (!timeline.length) return []
-  const words = new Map<string, string[]>()
-  const senses = new Map<string, string>()
-  for (const book of data.books) for (const entry of book.entries) {
-    const key = targetKey({ bookId: book.id, kind: 'word', id: wordKey(entry.word) })
-    const ids = words.get(key) ?? []
-    ids.push(entry.id)
-    words.set(key, ids)
-    for (const sense of entry.senses) senses.set(targetKey({ bookId: book.id, kind: 'sense', id: sense.id }), entry.id)
+  return queueFromLatest(data.books, latestReviews(data.events), filter, now)
+}
+
+export function queueFromLatest(books: Book[], latest: ReadonlyMap<string,ReviewEvent>, filter: 'due' | 'all' | Rating, now: Date) {
+  const byId = new Map(books.map(book=>[book.id,book]))
+  const rows: { event:ReviewEvent; item:StudyItem; recall:number }[] = []
+  const time = now.getTime()
+  for (const event of latest.values()) {
+    const matches = filter === 'all' || (filter === 'due' ? Date.parse(event.dueAt) <= time : event.rating === filter)
+    if (!matches) continue
+    const item = indexedItem(byId.get(event.target.bookId), event.target)
+    if (item) rows.push({event,item,recall:estimatedRecall(event,time)})
   }
-  return timeline.flatMap((event) => {
-    const target = event.target
-    const key = targetKey(target)
-    const owner = senses.get(key)
-    const ids = words.get(key)
-    const item: StudyItem | undefined = owner ? { target, entryIds: [owner], senseId: target.id } :
-      ids ? { target, entryIds: ids } : undefined
-    return item ? [{ event, item, recall: estimatedRecall(event, now.getTime()) }] : []
-  }).sort((a,b) => (filter === 'due' ? a.recall - b.recall : 0) ||
+  return rows.sort((a,b) => (filter === 'due' ? a.recall - b.recall : 0) ||
     Date.parse(a.event.dueAt) - Date.parse(b.event.dueAt) || (b.event.difficulty ?? 5) - (a.event.difficulty ?? 5))
 }
 
@@ -363,14 +397,21 @@ export function rateCard(data: Data, sessionId: string, position: number, rating
   if (!session || session.id !== sessionId || session.position !== position || session.mode !== 'cards') return data
   const item = session.items[position]
   if (!item || session.viewingMiss) return data
-  const key = targetKey(item.target)
-  const previous = latestReviews(data.events).get(key)
+  // A rating only needs the history of this target. Check the repeat rule in
+  // the same pass, including earlier misses superseded by a later rating.
+  let previous: ReviewEvent | undefined
+  let alreadyReturned = false
+  for (const event of data.events) {
+    const target = event.target
+    if (target.id!==item.target.id || target.kind!==item.target.kind || target.bookId!==item.target.bookId) continue
+    if (!previous || compareReviews(previous, event) <= 0) previous = event
+    if (event.sessionId===sessionId && event.rating==='again') alreadyReturned=true
+  }
   const { dueAt, difficulty, streak, stability } = nextReview(previous, rating, now.getTime())
   const event: ReviewEvent = {
     id: makeId(), sessionId, target: item.target, rating, occurredAt: now.toISOString(),
     dueAt, difficulty, streak, stability, ruleVersion: RULE_VERSION,
   }
-  const alreadyReturned = data.events.some((entry) => entry.sessionId === sessionId && entry.rating === 'again' && targetKey(entry.target) === key)
   const insert = rating === 'again' && !alreadyReturned && position + 1 < session.items.length
   const index = Math.min(position + 5, session.items.length)
   const items = insert ? [...session.items.slice(0,index), item, ...session.items.slice(index)] : session.items

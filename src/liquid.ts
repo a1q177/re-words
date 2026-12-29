@@ -1,169 +1,100 @@
-import type { GlassEngine, GlassView, Rgb } from './vendor/liquid-glass/engine.ts'
+import { lensCrop } from './optics.ts'
+import type { GlassEngine, GlassView } from './vendor/liquid-glass/engine.ts'
 import { drawWallpaper } from './wallpaper.ts'
 
-export type Material = 'sheet' | 'control' | 'orb' | 'field'
-
-// The only image behind these surfaces is our own background. Sample its
-// visible rectangle directly, so the renderer never needs to read page text,
-// photos, or the contents of search fields.
-type Kit = typeof import('./vendor/liquid-glass/engine.ts')
-function createScene(sky:HTMLCanvasElement,engine:GlassEngine,{stepSpring,SPRINGS}:Kit) {
-  const views=new Map<Element,GlassView>()
-  let generation=0
-  const resize=new ResizeObserver(entries=>{
-    for(const {target} of entries){
-      const view=views.get(target)
-      if(view)view.dirty=true
-    }
-    engine.wake()
-  })
-  const visible=new IntersectionObserver(entries=>{
-    for(const {target,isIntersecting} of entries){
-      const view=views.get(target)
-      if(!view)continue
-      view.visible=isIntersecting
-      if(isIntersecting)view.dirty=true
-    }
-    engine.wake()
-  })
-  const scroll=()=>{
-    for(const view of views.values())if(view.visible)view.repaint=true
-    engine.wake()
-  }
-  addEventListener('scroll',scroll,{passive:true})
-  // Re-align with the wallpaper once a page's entrance animation has settled.
-  document.addEventListener('animationend',scroll)
-  function refresh() {
-    generation++
-    for(const view of views.values())view.dirty=true
-    engine.wake()
-  }
-
-  function mount(canvas:HTMLCanvasElement,material:Material) {
-    const host=canvas.parentElement!
-    const ctx=canvas.getContext('2d')
-    if(!ctx)return
-    const sheet=material==='sheet',orb=material==='orb',button=material==='control'
-    const interactive=button||material==='field'
-    const spring={x:0,v:0}
-    let sampled='',radius=0,accent:Rgb|undefined
-    const wake=()=>engine.wake()
-    const events=['pointerenter','pointerleave','focusin','focusout','pointerdown','pointerup','pointercancel']
-    if(interactive)for(const event of events)host.addEventListener(event,wake)
-    const reset=()=>{delete host.dataset.glassReady}
-    const view:GlassView={
-      canvas,ctx,visible:false,dirty:true,parts:sheet?['face']:['bend','lit'],
-      step(dt,reduce){
-        if(!interactive||!view.visible)return false
-        if(reduce){
-          const changed=spring.x!==0
-          spring.x=spring.v=0
-          return changed
-        }
-        const target=host.matches(':active') ? 1 : host.matches(':hover,:focus-within') ? .48 : 0
-        return stepSpring(spring,target,SPRINGS.press,dt)
-      },
-      flash:button?1:0,
-      lens(remeasure){
-        const rect=host.getBoundingClientRect()
-        const pad=2.5*spring.x
-        const width=rect.width+2*pad,height=rect.height+2*pad
-        const left=rect.left-pad,top=rect.top-pad
-        if(!rect.width||!rect.height)return null
-        const hx=width/2,hy=height/2
-        if(remeasure){
-          const style=getComputedStyle(host)
-          radius=parseFloat(style.borderTopLeftRadius)
-          accent=undefined
-          if(button&&host.classList.contains('primary')){
-            const [r,g,b]=engine.resolveColor(style.getPropertyValue('--solid').trim()||style.getPropertyValue('--accent').trim())
-            accent=[r,g,b]
-          }
-        }
-        const r=sheet?Math.min(radius,hx,hy):Math.min(hx,hy)
-        const unit=Math.min(1,Math.min(width,height)/120)
-        const dark=document.documentElement.dataset.scheme==='dark'
-        const tint:Rgb=dark?[.045,.076,.15]:[1,1,1]
-        const depth=Math.min(r*.87,sheet?26:orb?28:14)
-        return {
-          left:-host.clientLeft-pad,top:-host.clientTop-pad,width,height,unit,
-          cx:hx,cy:hy,hx,hy,radius:r,bodyX:0,bevel:Math.min(50,r/unit*(sheet ? .61 : 1)),
-          screenX:left+hx,screenY:top+hy,
-          color:accent??tint,surface:tint,edgeClear:.2,strength:1,cursorLight:true,
-          shadow:0,shadowSoftness:20,shadowOffset:11,
-          tune:{rim:1.35,rimWidth:1,inner:.8,frostEdge:.28,saturation:1.12,mirror:0},
-          border:[1,1,1],borderWidth:.9,borderAlpha:dark ? .34 : .57,
-          face:sheet?{
-            dark,gamma:1,lift:dark ? .01 : .33,gain:dark ? .74 : .68,curve:0,saturation:1,
-            bezel:depth,pull:Math.min(2.6,180/Math.min(width,height)),split:.23,
-            shine:.33,sheen:.56,hairline:.06,hairlineCap:.5,follow:.7,
-            shadow:{y:0,sigma:1,alpha:0},
-          }:undefined,
-          refraction:{
-            front:false,
-            paint(back,_front,kept){
-              const key=[generation,left,top,width,height].join('|')
-              if(kept&&sampled===key)return false
-              sampled=key
-              back.drawImage(sky,-left,-top,sky.clientWidth,sky.clientHeight)
-            },
-            bezel:sheet?undefined:{depth,bend:depth*(orb ? 3.2 : 3.5),split:.24,shine:.86,zoom:orb ? 1.22 : 1+spring.x*.09},
-            refract:44,magnify:0,dispersion:.16,blurCenter:.35,blurEdge:2.2,
-            frost:accent ? .95 : dark ? .33 : material==='field' ? .55 : orb ? .35 : .39,
-            blur:sheet ? 2.25 : 1,
+// The progress lens and its landscape scroll as one picture. Render just this
+// small circle once for each layout or palette, then keep its pixels at rest.
+function attachLens(engine:GlassEngine,sky:HTMLCanvasElement,canvas:HTMLCanvasElement) {
+  const ctx=canvas.getContext('2d')
+  if(!ctx)return
+  const host=canvas.parentElement!
+  const clear=()=>{delete host.dataset.glassReady}
+  const view:GlassView={
+    canvas,ctx,dirty:true,visible:true,parts:['bend','lit'],
+    step:()=>false,
+    lens(){
+      const box=host.getBoundingClientRect()
+      const backdrop=sky.getBoundingClientRect()
+      if(!box.width||!box.height||!backdrop.width||!backdrop.height)return null
+      const {width,height}=box
+      const radius=Math.min(width,height)/2
+      const dark=document.documentElement.dataset.scheme==='dark'
+      const depth=radius*.31
+      return {
+        left:-host.clientLeft,top:-host.clientTop,width,height,
+        unit:Math.min(1,radius/60),cx:width/2,cy:height/2,hx:width/2,hy:height/2,
+        radius,bodyX:0,bevel:32,screenX:box.left+radius,screenY:box.top+radius,
+        color:dark?[.06,.13,.22]:[1,1,1],surface:dark?[.07,.14,.21]:[1,1,1],
+        edgeClear:.22,strength:1,cursorLight:false,pointerLight:false,
+        shadow:0,shadowSoftness:20,shadowOffset:11,
+        tune:{rim:1.12,inner:.36,frostEdge:.3,mirror:0},
+        border:[1,1,1],borderWidth:1,borderAlpha:dark ? .28 : .6,
+        refraction:{
+          paint(back){
+            back.drawImage(sky,...lensCrop(sky,backdrop,box),0,0,width,height)
           },
-        }
-      },
-      drawn:()=>{if(!host.hasAttribute('data-glass-ready'))host.dataset.glassReady=''},
-      lost:reset,
-    }
-    views.set(host,view)
-    resize.observe(host)
-    visible.observe(host)
-    engine.add(view)
-    return ()=>{
-      if(interactive)for(const event of events)host.removeEventListener(event,wake)
-      views.delete(host)
-      resize.unobserve(host)
-      visible.unobserve(host)
-      engine.remove(view)
-      reset()
-    }
+          bezel:{depth,bend:depth*1.85,split:.16,shine:.72,zoom:1.12},
+          refract:44,magnify:0,dispersion:.16,blurCenter:.35,blurEdge:2,
+          frost:dark ? .55 : .68,blur:2.5,
+        },
+      }
+    },
+    drawn(){
+      host.dataset.glassReady=''
+      view.visible=false
+    },
+    lost:clear,
   }
-  return {mount,refresh,dispose(){
-    removeEventListener('scroll',scroll)
-    document.removeEventListener('animationend',scroll)
-    resize.disconnect()
-    visible.disconnect()
-  }}
+  engine.add(view)
+  return {
+    refresh(){view.visible=true;view.dirty=true;engine.wake()},
+    dispose(){engine.remove(view);clear()},
+  }
 }
-export type Scene=ReturnType<typeof createScene>
 
-// Load the shared WebGL engine only when the glass interface is visible.
-export function showWallpaper(sky:HTMLCanvasElement,ready:(scene:Scene)=>void) {
-  let scene:Scene|undefined
-  let disposed=false,requested=false
-  function refresh(){
-    if(disposed||document.documentElement.dataset.surface!=='glass'||!drawWallpaper(sky))return
-    scene?.refresh()
-    if(requested||!window.IntersectionObserver)return
-    requested=true
-    void import('./vendor/liquid-glass/engine.ts').then(kit=>{
-      if(disposed)return
-      const engine=kit.getGlassEngine()
-      if(!engine)return
-      scene=createScene(sky,engine,kit)
-      ready(scene)
-    }).catch(()=>{ /* CSS and SVG remain active if the GPU or chunk is unavailable. */ })
+// Skip WebGL compilation and texture transfers on touch-first or small screens.
+const detailed='(min-width:781px) and (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)'
+export function showPlanArt(sky:HTMLCanvasElement,ring:HTMLCanvasElement|null) {
+  const query=matchMedia(detailed)
+  const root=document.documentElement
+  let lens:ReturnType<typeof attachLens>,stopped=false,loading=false
+  let frame=0,last=''
+  function update(){
+    frame=0
+    if(stopped||root.dataset.surface!=='glass')return
+    const key=[sky.clientWidth,sky.clientHeight,devicePixelRatio,root.dataset.scheme,root.dataset.theme].join('/')
+    if(key!==last){
+      if(!drawWallpaper(sky))return
+      last=key
+    }
+    if(!ring||!query.matches){
+      lens?.dispose()
+      lens=undefined
+      return
+    }
+    if(lens){lens.refresh();return}
+    if(loading)return
+    loading=true
+    void import('./vendor/liquid-glass/engine.ts').then(({getGlassEngine})=>{
+      if(stopped||!query.matches)return
+      const engine=getGlassEngine()
+      if(engine)lens=attachLens(engine,sky,ring)
+    }).catch(()=>{ /* The translucent CSS ring is already visible. */ })
+      .finally(()=>{loading=false})
   }
-  const sizing=new ResizeObserver(refresh)
-  sizing.observe(sky)
-  const style=new MutationObserver(refresh)
-  style.observe(document.documentElement,{attributes:true,attributeFilter:['data-scheme','data-theme']})
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(update)}
+  const observer=new ResizeObserver(schedule)
+  observer.observe(sky)
+  if(ring)observer.observe(ring.parentElement!)
+  const colors=new MutationObserver(schedule)
+  colors.observe(root,{attributes:true,attributeFilter:['data-scheme','data-theme']})
+  query.addEventListener('change',schedule)
   return ()=>{
-    disposed=true
-    sizing.disconnect()
-    style.disconnect()
-    scene?.dispose()
+    stopped=true
+    cancelAnimationFrame(frame)
+    observer.disconnect()
+    colors.disconnect()
+    query.removeEventListener('change',schedule)
+    lens?.dispose()
   }
 }
