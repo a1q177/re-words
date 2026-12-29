@@ -23,6 +23,9 @@ const OPTICS = (OPTION_UNITS * 1.35) / 120
 /** The lens swells while it travels: width +12 %, height +35 %. */
 const TRAVEL_W = 0.12
 const TRAVEL_H = 0.35
+// A sidebar follows a continuous centre, unlike the discrete tab targets.
+const SIDEBAR_FOLLOW = { omega: 82, zeta: 1 }
+const SIDEBAR_SETTLE = { omega: 21, zeta: .88 }
 /** An option's centre and size; `r` = its corner radius in px, null for a pill. */
 type Box = { x: number; y: number; w: number; h: number; r: number | null }
 
@@ -168,6 +171,8 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
     let active = false
     const vertical = root.classList.contains('desktop-nav')
     let preview: Box | null = null
+    let reportCenter: ((center: number) => void) | null = null
+    let labelsDirty = true
     let lost = false
     let color: Rgb = [0, 0, 0]
     let surface: Rgb = [1, 1, 1]
@@ -187,7 +192,10 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
     }
     // Beneath the clear lens a label takes the selected colour too, so the colour changes at the
     // lens's edge. Not where the label would be lost on the track: there it keeps its own.
-    const through = (own: string) => (reads(selectedColor) >= reads(own) ? selectedColor : own)
+    const through = (own: string) => {
+      const minimum = vertical ? Math.min(4.5, reads(own)) : reads(own)
+      return reads(selectedColor) >= minimum ? selectedColor : own
+    }
     const mx: Spring = { x: 0, v: 0 }
     const my: Spring = { x: 0, v: 0 }
     const mw: Spring = { x: 0, v: 0 }
@@ -208,6 +216,7 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
       active = false
       press.x = press.v = 0
       preview = null
+      reportCenter = null
       if (target) place(target)
       // (The page is pictured again when the lens next moves.)
       page.canvas.width = page.canvas.height = 0
@@ -227,6 +236,7 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
     // A lens over a track of glass: the page behind the track, pictured once for each place the track is seen at.
     const page = { canvas: document.createElement('canvas'), key: '', stale: true }
     const again = () => {
+      labelsDirty = true
       view.dirty = true
       engine.wake()
     }
@@ -284,7 +294,8 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
         const goal = preview ?? target
         const spring = preview ? SPRINGS.drag : SPRINGS.slide
         const a = stepSpring(mx, goal.x, spring, dt)
-        const b = stepSpring(my, goal.y, spring, dt)
+        const ySpring = reportCenter ? SIDEBAR_FOLLOW : vertical && !preview ? SIDEBAR_SETTLE : spring
+        const b = stepSpring(my, goal.y, ySpring, dt)
         const c = stepSpring(mw, goal.w, spring, dt)
         const d = stepSpring(mh, goal.h, spring, dt)
         const f = goal.r !== null && stepSpring(mr, goal.r, spring, dt)
@@ -293,8 +304,7 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
         if (wasTraveling && !traveling && !preview) engine.light(view, { brief: true })
         wasTraveling = traveling
         const open = !!preview || traveling
-        if (!open) delete root.dataset.glassTraveling
-        else if ('glassMoving' in root.dataset) root.dataset.glassTraveling = ''
+        if ('glassMoving' in root.dataset) root.toggleAttribute('data-glass-traveling', open)
         const e = stepSpring(press, open ? 1 : 0, SPRINGS.press, dt)
         const moving = a || b || c || d || e || f
         // The lens has landed, and stays for as long as its light does: handed back to the flat
@@ -316,14 +326,18 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
         const box = root.getBoundingClientRect()
         // The optics follow the lens's own height, so they scale as it changes size.
         const unit = mh.x / OPTION_UNITS
-        const swell = 1 + TRAVEL_H * p
+        const swell = 1 + (vertical ? .25 : TRAVEL_H) * p
         const hx = (mw.x / 2) * (1 + TRAVEL_W * p)
         const hy = (mh.x / 2) * swell
         const bevel = lerp(OPTION_UNITS * 0.42, 62 * OPTICS, pc)
         const pill = target.r === null
         // The highlight's corners, growing with the glass; a pill stays a pill.
         const radius = pill ? 999 : Math.min(mr.x * swell, hx, hy)
-        const paint = (back: CanvasRenderingContext2D, front: CanvasRenderingContext2D | null) => {
+        const paint = (back: CanvasRenderingContext2D, front: CanvasRenderingContext2D | null, kept?: boolean) => {
+          // A held sidebar has stationary labels. Reuse their textures until
+          // an icon loads, the palette changes or the drag ends.
+          if (vertical && preview && !overGlass && kept && !labelsDirty) return false
+          labelsDirty = false
           back.translate(padX, padTop)
           front?.translate(padX, padTop)
           if (overGlass) {
@@ -349,9 +363,9 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
           // within the corner, and the bend keeps the depth it has on a pill.
           bevel: pill ? bevel : Math.min(bevel, (radius / unit) * 1.2),
           band: pill ? undefined : bevel * 0.35,
-          shadow: 0.12 * lerp(0.55, 1, pc),
+          shadow: (vertical ? .085 : .12) * lerp(0.55, 1, pc),
           shadowSoftness: 34 * OPTICS * lerp(0.6, 1, pc),
-          shadowOffset: 22 * OPTICS * lerp(0.5, 1, pc),
+          shadowOffset: (vertical ? 14 : 22) * OPTICS * lerp(0.5, 1, pc),
           strength: pc,
           color,
           surface,
@@ -362,13 +376,13 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
             tab: frosted ? { lift: Math.max(pc, 1e-4), size: Math.max(0, p), zoom: 1 + 0.16 * Math.max(0, p), dark: root.dataset.glassTone === 'dark', px: (2 * hy) / 78 } : undefined,
             // The clear lens bends the labels with the track, as it does over a plain one, and over glass it is clear from the start: no label rides on top of it.
             // The frosted lens bends them by themselves: it magnifies them, and not the track. It reads them about its own middle.
-            paint: overGlass && !frosted ? (back) => paint(back, null) : (back, front) => paint(back, front),
-            refract: lerp(6, 37, pc) * OPTICS * lerp(0.06, 1, pc),
-            magnify: 0.12 * pc,
+            paint: overGlass && !frosted ? (back) => paint(back, null) : paint,
+            refract: lerp(6, vertical ? 28 : 37, pc) * OPTICS * lerp(0.06, 1, pc),
+            magnify: (vertical ? .08 : .12) * pc,
             dispersion: 0.12 * pc,
             // (Over a track of glass the pill is painted under the lens as it clears, so the lens itself has no flat colour to clear from.)
-            blurCenter: overGlass ? 0.35 * pc : lerp(0.35, 4, frost),
-            blurEdge: overGlass ? 2.2 * pc : lerp(2.2, 4, frost),
+            blurCenter: overGlass ? 0.35 * pc : lerp(vertical ? 0 : .35, 4, frost),
+            blurEdge: overGlass ? 2.2 * pc : lerp(vertical ? 1.45 : 2.2, 4, frost),
             frost: overGlass ? 0 : frost,
           },
           cursorLight: true,
@@ -392,6 +406,7 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
       },
       // The flat highlight hides only once the lens has drawn its first frame.
       drawn: () => {
+        reportCenter?.(my.x)
         if (!active || 'glassMoving' in root.dataset) return
         root.dataset.glassMoving = ''
         root.dataset.glassTraveling = ''
@@ -414,12 +429,24 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
       // The links transition through their idle colours during travel, but
       // the highlight always carries the current palette's selected ink.
       selectedColor = highlight.color
+      labelsDirty = true
       const c = engine.resolveColor(highlight.backgroundColor)
       color = [c[0], c[1], c[2]]
       const s = engine.resolveColor(surfaceColorOf(root.parentElement))
       surface = [s[0], s[1], s[2]]
+      if (vertical) {
+        // Composite the sidebar's translucent wash over the page. Treating it
+        // as solid made the lens flash white on landing and hid dark-mode text.
+        const mix = (base: readonly number[], top: readonly number[], alpha = top[3]): Rgb =>
+          [lerp(base[0], top[0], alpha), lerp(base[1], top[1], alpha), lerp(base[2], top[2], alpha)]
+        const page = engine.resolveColor(highlight.getPropertyValue('--page').trim())
+        const tint = engine.resolveColor(highlight.getPropertyValue('--lens-fill').trim())
+        const wash = mix(page, s)
+        color = mix(mix(wash, c), tint)
+        surface = mix(wash, color, .45)
+      }
       const t = engine.resolveColor(getComputedStyle(root).backgroundColor)
-      track = [lerp(s[0], t[0], t[3]), lerp(s[1], t[1], t[3]), lerp(s[2], t[2], t[3])]
+      track = [lerp(surface[0], t[0], t[3]), lerp(surface[1], t[1], t[3]), lerp(surface[2], t[2], t[3])]
       const st = getComputedStyle(el)
       // The corners the highlight shows: its own, or its option's when the option clips it.
       let r = cornerOf(hl, b.width, b.height)
@@ -467,6 +494,7 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
     gesture.current = {
       press(_event, item) {
         if (lost || !target || !view.visible || reduced.matches) return false
+        labelsDirty = true
         start()
         aim(item)
         return true
@@ -474,7 +502,18 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
       move(_event, item) {
         aim(item)
       },
-      release() {
+      followY(center, drawn) {
+        if (!preview) return
+        if (!reportCenter) drawn(my.x)
+        preview.y = center
+        reportCenter = drawn
+        engine.wake()
+      },
+      release(choose, center) {
+        // Set the landing point immediately, before hashchange updates the link.
+        if (choose && target && center !== undefined) target.y = center
+        if (reportCenter) my.v = 0
+        reportCenter = null
         pending = null
         preview = null
         engine.wake()

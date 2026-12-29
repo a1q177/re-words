@@ -70,23 +70,13 @@ function loadTemplate(volume: typeof catalog[number]) {
   return pending
 }
 
-export function Lookup({ initial, books, mnemonics, bookmark, save, close }: {
-  initial:string; save:Save; books:Book[]; bookmark:(book:Book,entry:Entry)=>void; mnemonics:boolean; close:()=>void
-}) {
-  const [recent,setRecent] = useState(readRecent)
-  const [input,setInput] = useState(initial)
-  const query = input.trim()
-  const [limit,setLimit] = useState(20)
-  const [selected,setSelected] = useState<Hit>()
-  const field = useRef<HTMLInputElement>(null)
+// Both the floating preview and the full dictionary use the same cached
+// editions. A local copy takes precedence over an uninstalled template.
+export function useLookupSources(books: Book[], started: boolean) {
   const [extra,setExtra] = useState<Book[]>([])
   const [failed,setFailed] = useState<string[]>([])
   const [attempt,setAttempt] = useState(0)
   const missing = useMemo(()=>catalog.filter(v=>!books.some(b=>b.id===v.id)),[books])
-  const started = !!query
-  useEffect(()=>{
-    if (!initial) field.current?.focus()
-  },[initial])
   useEffect(()=>{
     if (!started) return
     let active = true
@@ -100,6 +90,22 @@ export function Lookup({ initial, books, mnemonics, bookmark, save, close }: {
   },[started,missing,attempt])
   const sources = useMemo(()=>[...books,...missing.flatMap(v=>extra.find(b=>b.id===v.id) ?? [])],[books,extra,missing])
   const loading = sources.length+failed.length < books.length+missing.length
+  return {sources,loading,failed,retry:()=>setAttempt(n=>n+1)}
+}
+
+export function Lookup({ initial, initialHit, books, mnemonics, bookmark, save, close }: {
+  initial:string; initialHit?:Hit; save:Save; books:Book[]; bookmark:(book:Book,entry:Entry)=>void; mnemonics:boolean; close:()=>void
+}) {
+  const [recent,setRecent] = useState(readRecent)
+  const [input,setInput] = useState(initial)
+  const query = input.trim()
+  const [limit,setLimit] = useState(20)
+  const [selected,setSelected] = useState<Hit | undefined>(initialHit)
+  const field = useRef<HTMLInputElement>(null)
+  const {sources,loading,failed,retry} = useLookupSources(books,!!query)
+  useEffect(()=>{
+    if (!initial) field.current?.focus()
+  },[initial])
   const hits = useMemo(()=>searchBooks(sources,query),[sources,query])
   const alternatives = useMemo(()=>suggestions(sources,query),[sources,query])
   const basic = basicMeaning(query)
@@ -113,6 +119,7 @@ export function Lookup({ initial, books, mnemonics, bookmark, save, close }: {
     setRecent(next)
     remember('recent-lookup',JSON.stringify(next))
   }
+  useEffect(()=>{ if(initialHit)record(initialHit.entry.word) },[initialHit])
   function follow(text:string) {
     setSelected(undefined)
     change(text)
@@ -143,7 +150,7 @@ export function Lookup({ initial, books, mnemonics, bookmark, save, close }: {
         <div className="lookup-summary" role="status">站内 · {sources.length} 本词书 · {numberLabel(hits.length)} 条
           {loading && ' · 加载中…'}</div>
         {!!failed.length && <div className="lookup-warning" role="alert">{failed.join('、')} 未加载，结果可能不全。
-          <button className="text-link" onClick={()=>setAttempt(attempt+1)}>重试</button></div>}
+          <button className="text-link" onClick={retry}>重试</button></div>}
         {!hits.length && !loading && <p>已加载的词书中没有匹配项。试试原形、简短释义或联网查词。</p>}
         {hits.slice(0,limit).map(hit=><button key={JSON.stringify([hit.book.id,hit.entry.id])} className="lookup-row" onClick={()=>{record(hit.entry.word);setSelected(hit)}}>
           <span>{hit.entry.mark?.star && <Bookmark size={14} fill="currentColor" aria-label="书签"/>} <b lang="en">{hit.entry.word}</b> {hit.meaning || '待补充释义'}

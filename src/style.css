@@ -68,11 +68,6 @@ input[type="checkbox"] { accent-color: var(--blue); }
 .sidebar-bottom strong { font-size: .875rem; }
 .sidebar-bottom small { color: var(--muted); margin-top: 2px; font-size: .75rem; }
 .workspace { margin-left: var(--sidebar-width); min-height: 100dvh; display: flex; flex-direction: column; }
-.topbar { min-width: 0; border-bottom: 1px solid var(--border); background: var(--white); }
-.topbar-inner { min-height: 68px; max-width: 1316px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; padding: 0 44px; }
-.top-location { font-size: .9rem; color: var(--sub); font-weight: 630; }
-.top-import { min-height: 38px !important; border: 1px solid #d8e2fc !important; background: #f7f9ff; color: var(--blue-dark); }
-.top-import:hover { background: var(--blue-pale); }
 .mobile-brand, .mobile-nav { display: none; }
 .content { width: 100%; max-width: 1316px; padding: 42px 44px 36px; margin: 0 auto; flex: 1; outline: 0; }
 .content-footer { display: flex; justify-content: space-between; color: var(--muted); width: 100%; max-width: 1316px; padding: 0 44px 22px; margin: 0 auto; font-size: .8rem; }
@@ -329,17 +324,16 @@ kbd { display: inline-block; font: inherit; font-size: .77rem; padding: 1px 6px;
 
 @media (max-width: 1090px) {
   :root { --sidebar-width: 195px; }
-  .topbar-inner, .content, .content-footer { padding-left: 28px; padding-right: 28px; }
+  .content, .content-footer { padding-left: 28px; padding-right: 28px; }
   .sidebar { padding-left: 13px; padding-right: 13px; }
   .panel { padding: 20px; }
   .hero-copy { padding-left: 24px; }
 }
 
 @media (max-width: 780px) {
-  .sidebar, .top-location { display: none; }
+  .sidebar { display: none; }
   .mobile-brand { display: inline-flex; align-self: center; margin: 0; }
   .mobile-brand .brand-mark { width: 37px; height: 37px; border-radius: 10px; }
-  .topbar-inner { min-height: 59px; padding: 0 17px; }
   .workspace { margin-left: 0; padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
   .mobile-nav {
     position: fixed; z-index: 5; display: grid; inset: auto 0 0 0; grid-template-columns: repeat(4,1fr);

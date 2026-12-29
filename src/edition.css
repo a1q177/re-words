@@ -1,14 +1,11 @@
 /* Reading edition · navigation and type */
 :root { --pine: #175c4c; --pine-dark: #123d35; --linen: #fcfaf2; }
-.top-tools, .guide-help, .table-exit a, .reader-top, .reader-tools, .reader-tabs, .reader-tabs button,
+.table-exit a, .reader-top, .reader-tools, .reader-tabs, .reader-tabs button,
 .reader-switch, .exit-reader, .reader-word, .read-meta, .read-meta>div, .read-icon, .folio, .read-bottom,
 .page-turn, .reader-page, .ink-cover, .view-entry, .resume-line, .margin-note, .guide-meter,
 .forecast-title, .forecast-title h2, .recall-summary>div { display: flex; align-items: center; gap: 7px; }
-.top-tools { gap: 19px; }
-.guide-help, .read-icon, .reader-tabs button, .reader-switch, .reader-page, .view-entry,
+.read-icon, .reader-tabs button, .reader-switch, .reader-page, .view-entry,
 .guide-meter button, .guide-card, .margin-note { background: transparent; border: 0; padding: 0; }
-.guide-help { font-size: .9rem; font-weight: 570; color: var(--sub); min-height: 40px; }
-.guide-help:hover { color: var(--blue); }
 .fit-word { min-width: 0; max-width: 100%; word-break: normal; white-space: normal; hyphens: none;
   overflow-wrap: normal; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; padding: .065em 0 .085em; }
 .fit-word [data-fit] { letter-spacing: -.024em; color: inherit; font-size: inherit; line-height: inherit; word-break: normal; overflow-wrap: normal; }
@@ -33,7 +30,7 @@
 
 /* Focused reader */
 .in-reader { background:#eef1eb; color:var(--pine-dark); }
-.in-reader :is(.sidebar,.mobile-nav,.content-footer,.topbar) { display:none; }
+.in-reader :is(.sidebar,.mobile-nav,.content-footer) { display:none; }
 .in-reader .workspace {margin:0; padding:0; min-height:100dvh;}
 .in-reader .content {padding:0 24px; margin:auto; max-width:1110px;}
 .in-reader .global-error { position:relative; z-index:9; background:white; margin:0; padding:14px; }
@@ -210,8 +207,6 @@
   .reader .read-bottom {margin-top:19px;}
 }
 @media(max-width:700px){
-  .top-tools {gap:14px;}
-  .guide-help {font-size:.82rem;gap:4px;}
   .reader-top {min-height:47px;gap:7px;}
   .reader-top h1 {font-size:.87rem;}
   .reader-switch span {display:none;}
@@ -263,7 +258,7 @@
   .guide-sample {padding:12px 15px;}
 }
 @media(max-width:365px){
- .reader-switch.go-deck svg,.guide-help svg,.guide-actions .button svg {display:none;}
+ .reader-switch.go-deck svg,.guide-actions .button svg {display:none;}
  .in-reader .content {padding-inline:9px;}
  .reader-tools .reader-tabs button {font-size:.76rem;}
  .reader-tools {gap:4px;}
@@ -278,7 +273,6 @@
  .reading-paper {padding-inline:17px 11px;}
  .guide-book,.guide-file {width:108px;}
  .guide-file {padding-left:13px;}
- .top-tools {gap:10px;}
  .reader-settings .reader-tabs button {font-size:.76rem;}
  .reader-settings .paper-dot {width:11px;height:11px;}
 }

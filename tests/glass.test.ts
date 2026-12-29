@@ -4,7 +4,7 @@ import { artSize, bendLens, lensCrop } from '../src/optics.ts'
 import { cardThemes, readCardTheme, readSurface, saveCardTheme } from '../src/cardThemes.ts'
 import { remember } from '../src/preferences.ts'
 import { drawWallpaper } from '../src/wallpaper.ts'
-import { snapIndex, snapSwitch } from '../src/glassSelection.ts'
+import { sidebarCenter, snapIndex, snapSwitch } from '../src/glassSelection.ts'
 import { createTabBarMotion, TAB_BAR } from '../src/vendor/liquid-glass/glass-tab-bar-motion.ts'
 
 const mobileBar = {
@@ -22,6 +22,32 @@ test('glass options snap across unequal widths and wrapped rows without jitter a
   assert.equal(snapIndex(boxes,58,20,0),1)
   assert.equal(snapIndex(boxes,55,51,1),2)
   assert.equal(snapIndex(boxes,170,20,2),1)
+})
+
+test('the sidebar follows the displacement of the glass even when the pointer is in a different row',()=>{
+  const centers=[24,81,138,195,252]
+  const boxes=centers.map(c=>({left:0,right:180,top:c-24,bottom:c+24}))
+  const grab=centers[0]+18
+  const pointerY=centers[2]-18
+  const glassY=sidebarCenter(centers,0,pointerY-grab)
+  assert.equal(snapIndex(boxes,90,pointerY),2)
+  assert.equal(snapIndex(boxes,90,glassY),1)
+  assert.equal(sidebarCenter(centers,2,-300),centers[0])
+  assert.equal(sidebarCenter(centers,2,300),centers[4])
+})
+
+test('the sidebar eases towards each centre without jumps or dead zones between uneven rows',()=>{
+  const centers=[20,77,142,193]
+  const y=(v:number)=>sidebarCenter(centers,2,v-centers[2])
+  for (const c of centers)assert.equal(y(c),c)
+  for(let i=1;i<centers.length;i++){
+    const a=centers[i-1], b=centers[i]
+    assert.ok(y(a+10)<a+10 && y(b-10)>b-10)
+    for(let row=a+1;row<=b;row++){
+      assert.ok(y(row)>y(row-1))
+      assert.ok(Math.abs(y(row)-row)<5)
+    }
+  }
 })
 
 test('a switch can snap in either direction and return before release',()=>{

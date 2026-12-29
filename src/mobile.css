@@ -32,7 +32,7 @@
 @media (max-width:780px), (pointer:coarse) {
   .app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   .sidebar { overflow-y: auto; }
-  .topbar, .table-view:not(.browse-stage) { padding-top: var(--safe-top); }
+  .table-view:not(.browse-stage) { padding-top: var(--safe-top); }
   .reader-head { padding-top: calc(6px + var(--safe-top)); }
   .read-bottom { bottom: calc(10px + var(--safe-bottom)); }
   .control input, .control textarea, .control select { font-size: max(1rem,16px); }
@@ -41,7 +41,7 @@
   .icon-button, .entry-meta .icon-button, .read-icon, .table-options button {
     min-height: 40px; min-width: 40px; justify-content: center;
   }
-  .button.compact, .reader-tabs button, .guide-help, .check { min-height: 40px; }
+  .button.compact, .reader-tabs button, .check { min-height: 40px; }
   .check input { width: 20px; height: 20px; }
   .toast { pointer-events: none; }
   .sample-page, .managed-book, .folio, .browse-chapter { overflow-wrap: anywhere; }
@@ -70,7 +70,6 @@
   html { scroll-padding-bottom: calc(74px + var(--safe-bottom)); }
   .mobile-nav { padding-left: max(6px,env(safe-area-inset-left)); padding-right: max(6px,env(safe-area-inset-right)); }
   .mobile-nav a { min-height: 46px; }
-  .top-tools .guide-help { white-space: nowrap; }
   .book-filter .text-link { min-height: 40px; }
   .entry-meta { max-width: 32vw; }
 }
@@ -97,10 +96,7 @@
   .dialog-actions { padding-block: 10px; }
 }
 @media (max-width:365px) {
-  .topbar-inner { padding-inline: 12px; }
   .mobile-brand { gap: 7px; }
-  .top-tools { gap: 12px; }
-  .top-tools .guide-help:not(.lookup-trigger) svg { display: none; }
   .book-tools { gap: 5px; }
   .book-tools .text-link, .book-tools .button { font-size: .78rem; }
   .book-tools .button { padding-inline: 7px; }

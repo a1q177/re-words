@@ -1,0 +1,34 @@
+.day-plan button.today-ring {
+  appearance:none;
+  border:0;
+  padding:0;
+}
+.plan-ring-label {
+  display:grid;
+  grid-template-columns:auto 1fr;
+  align-items:center;
+  column-gap:.3em;
+  line-height:1.5;
+  white-space:nowrap;
+}
+.app .day-plan button.today-ring .plan-ring-label svg {
+  position:static;
+  width:1em;
+  height:1em;
+  stroke:var(--blue-dark);
+  stroke-width:2.3;
+}
+.plan-ring-label > span { grid-area:1/2; }
+.plan-ring-label > span:first-of-type { opacity:calc(1 - var(--show-edit,0)); }
+.plan-ring-label > span:last-of-type { opacity:var(--show-edit,0); }
+.today-ring:focus-visible { --show-edit:1; }
+@media (hover:hover) {
+  .today-ring:hover { --show-edit:1; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .plan-ring-label > span { transition:opacity .16s; }
+}
+@media (max-width:550px) {
+  .app .day-plan button.today-ring .plan-ring-label > span { letter-spacing:0; }
+  .plan-ring-label { column-gap:.2em; line-height:1.25; }
+}

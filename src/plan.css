@@ -1,7 +1,7 @@
 /* Quiet motion on navigation and study progress. Cards have their own gestures. */
 :root { --blue:#3159cd; --blue-dark:#2245a9; --blue-pale:#eaf0ff; --radius:18px; }
 .app:not(.in-reader,.at-table) .content { max-width:1190px; padding-top:clamp(24px,4.4vh,48px); }
-.topbar-inner,.content-footer { max-width:1190px; }
+.content-footer { max-width:1190px; }
 .brand-mark { background:transparent; border-radius:24%; box-shadow:0 4px 9px #23499e20; }
 .app:not(.in-reader,.at-table) .button,.book-tile,.desktop-nav a,.mobile-nav a,.icon-button,.cover-hit,.levels button,.month-grid button,.continue-list button {
   transition:background .2s,color .2s,box-shadow .22s,border-color .2s,transform .2s;
@@ -14,7 +14,6 @@
 .quiet,.source-line,.day-notes { color:var(--sub); font-size:.84rem; line-height:1.6; }
 .day-heading { margin-bottom:24px; }
 .day-heading .dashboard-heading,.welcome-banner .dashboard-heading { margin:0; }
-.day-heading .button { align-self:flex-end; }
 .day-plan,.welcome-banner {
   --pad:clamp(26px,3.5vw,48px); isolation:isolate; position:relative; display:flex; align-items:center;
   justify-content:space-between; padding:var(--pad); border:1px solid #d7e2fb; border-radius:23px; overflow:hidden;
@@ -204,14 +203,10 @@
   .continue-list button>span:nth-child(3) { font-size:.8rem; }
   .page-heading .control { width:100%; }
   .resume-line { padding:12px; gap:6px; font-size:.84rem; }
-  .top-tools .top-import { display:none; }
-  .top-tools .guide-help svg { display:block; }
   .library-grid .book-tile { padding:15px; }
 }
 @media(max-width:365px) {
-  .day-heading .button { padding:6px 8px; font-size:.8rem; }
   .day-heading h1 { font-size:1.6rem; }
-  .day-heading .button svg { display:none; }
   .today-ring { width:68px; font-size:.57rem; right:10px; }
   .today-ring b { font-size:1.1rem; }
   .day-copy h2,.day-copy .book-caption { max-width:calc(100% - 64px); }

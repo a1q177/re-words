@@ -42,8 +42,7 @@
   user-select:none;
   -webkit-user-select:none;
 }
-:root[data-surface=glass] .app .desktop-nav { touch-action:pan-x pinch-zoom; }
-:root[data-surface=glass] .app .sample-tabs { touch-action:pinch-zoom; }
+:root[data-surface=glass] .app :is(.desktop-nav,.sample-tabs) { touch-action:pinch-zoom; }
 :root[data-surface=glass] .app [data-sliding]:not(.mobile-nav) > .nav-lens[data-ready] ~ :is(button[aria-pressed],a[href]) {
   color:var(--sub); transition:none;
 }
@@ -72,15 +71,24 @@
 :root[data-surface=glass] .app nav:is(.desktop-nav,.mobile-nav) > a {
   position:relative;
   border-radius:50px;
+  -webkit-user-drag:none;
   transition:color .16s,background .2s;
 }
 :root[data-surface=glass] .app nav:is(.desktop-nav,.mobile-nav) > a.active[aria-current] {
   background:transparent;
   color:var(--blue-dark);
 }
-:root[data-surface=glass] .app .desktop-nav a:not(.active):hover {
+:root[data-surface=glass] .app .desktop-nav:not([data-sliding]) a:not(.active):hover {
   background:var(--glass-fill);
   color:var(--ink);
+}
+/* The glass draws the selected ink while it moves. Keep the links still
+   when the pointer crosses a different row from the glass. */
+:root[data-surface=glass] .app nav.desktop-nav[data-sliding] > .nav-lens[data-ready] ~ a[href] {
+  background:transparent;
+}
+:root[data-surface=glass] .app nav.desktop-nav[data-sliding][data-glass-moving] > .nav-lens[data-ready] ~ a[href] {
+  color:var(--sub);
 }
 
 @media(max-width:780px) {
@@ -124,7 +132,6 @@
     font-weight:550;
     font-size:min(.75rem,4vw);
     line-height:1.3;
-    -webkit-user-drag:none;
   }
   :root[data-surface=glass] .app nav.mobile-nav[data-sliding] a.active[aria-current] { color:var(--ink); }
   :root[data-surface=glass] .app nav.mobile-nav[data-sliding] a[data-preview][href] { color:var(--blue-dark); }
@@ -137,8 +144,9 @@
     transition:transform .44s cubic-bezier(.2,.88,.29,1.09),width .36s var(--spring),height .36s var(--spring);
   }
   :root[data-surface=glass] [data-sliding] .nav-lens { transition-duration:.2s; }
+  :root[data-surface=glass] .desktop-nav[data-sliding] .nav-lens { transition:none; }
   :root[data-surface=glass] :is(.desktop-nav,.mobile-nav) a svg { transition:transform .32s var(--spring); }
-  :root[data-surface=glass] :is(.desktop-nav,.mobile-nav) a:is(:active,[data-preview]) svg { transform:translateY(-1px) scale(1.16); }
+  :root[data-surface=glass] .mobile-nav a:is(:active,[data-preview]) svg { transform:translateY(-1px) scale(1.16); }
 }
 @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
   :root[data-surface=glass] .app .nav-lens { background:var(--blue-pale); box-shadow:inset 0 0 0 1px currentColor; }

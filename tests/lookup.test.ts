@@ -24,6 +24,16 @@ test('search ranks exact matches, prefix, substring and meanings across books wi
   assert.deepEqual(books,before)
 })
 
+test('floating lookup caps distinct headwords but still prefers exact matches from later books',()=>{
+  const many=cetBook(cet4Id,['retains','retained','retaining','retainer','retainable'].map(w=>[w,'保留','','']))
+  const books=[first,many,second]
+  assert.deepEqual(searchBooks(books,'retain',true).map(hit=>hit.entry.word),['retain','retainable','retains','retained'])
+  assert.equal(searchBooks(books,'保留',true).length,4)
+  assert.equal(searchBooks(books,'retainable',true).length,1)
+  assert.equal(searchBooks(books,'retainable').length,2)
+  assert.deepEqual(searchBooks(books,'  ',true),[])
+})
+
 test('a bookmarked scope applies to both study modes and survives backups',()=>{
   const book=structuredClone(first)
   const mark = {star:true,note:'',color:'' as const,changed:new Date().toISOString()}

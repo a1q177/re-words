@@ -1,5 +1,5 @@
 .at-table {background:#124039;color:#fffaf0;overflow-x:clip}
-.at-table :is(.sidebar,.topbar,.mobile-nav,.content-footer){display:none}
+.at-table :is(.sidebar,.mobile-nav,.content-footer){display:none}
 .at-table .workspace,.at-table .content {margin:0;padding:0;max-width:none}
 .at-table .global-error {background:#fff1ea;padding:10px}
 .table-top button,.felt button {border:0;background:none;padding:0;color:inherit}

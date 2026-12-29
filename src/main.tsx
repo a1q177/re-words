@@ -3,11 +3,11 @@ import { updateMark } from './marks.ts'
 import { upgradeCet } from './cetResources.ts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlertCircle, ChartNoAxesColumn, Check, CircleHelp, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2, Search } from 'lucide-react'
+import { AlertCircle, ChartNoAxesColumn, Check, HardDrive, House, LibraryBig, RotateCcw, Settings2 } from 'lucide-react'
 import { OpenLookup, ToggleStar } from './WordActions.tsx'
-import { saveDefinition } from './searchBooks.ts'
+import { saveDefinition, type Hit } from './searchBooks.ts'
 import { Lookup } from './Lookup.tsx'
-import { Guide } from './Guide.tsx'
+import { FloatingLookup } from './FloatingLookup.tsx'
 import { remember } from './preferences.ts'
 import { BookPage } from './BookPage.tsx'
 import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
@@ -43,6 +43,7 @@ import { GlassLight } from './GlassEffects.tsx'
 import './glass-deck.css'
 import './glass-shelf.css'
 import './deck-phone.css'
+import './floating-lookup.css'
 import { dailyPlan, planFor } from './learning.ts'
 import { useStudyTime } from './studyTime.ts'
 
@@ -69,8 +70,8 @@ function App() {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
-  const [lookup, setLookup] = useState<string>()
-  const [guide, setGuide] = useState(false)
+  const [lookup, setLookup] = useState<{query:string;hit?:Hit}>()
+  const openLookup = (query:string,hit?:Hit) => setLookup({query,hit})
   const [editing, setEditing] = useState<{ bookId: string; entry: Entry } | null>(null)
   const stateRef = useRef<Data | null>(null)
   const writes = useRef<Promise<void>>(Promise.resolve())
@@ -87,7 +88,7 @@ function App() {
         setData(value)
       }
     }).catch(() => { if (active) setError('无法读取浏览器中的词书库。请允许网站存储，然后重新加载。') })
-    const change = () => { setGuide(false); setLookup(undefined); setPath(getPath()); window.scrollTo(0, 0) }
+    const change = () => { setLookup(undefined); setPath(getPath()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', change)
     return () => { active = false; window.removeEventListener('hashchange', change); window.clearTimeout(toastTimer.current) }
   }, [])
@@ -277,7 +278,8 @@ function App() {
     notify('已更新每日计划')
   }
 
-  const selectedNav = path.startsWith('/stats/') ? '/stats' : path.startsWith('/books/') || path.startsWith('/practice') || path==='/import' || path==='/study' ? '/books' : path
+  const selectedNav = path==='/import' ? '/settings' : path.startsWith('/stats/') ? '/stats'
+    : path.startsWith('/books/') || path.startsWith('/practice') || path==='/study' ? '/books' : path
   let content
   if (data) {
     if (path === '/') content = <Dashboard data={data} install={install} start={start} save={savePlan}/>
@@ -326,20 +328,16 @@ function App() {
       <div className="sidebar-bottom"><span className="local-icon"><HardDrive size={17}/></span><span><strong>本地词库</strong><small>保存在此浏览器</small></span></div>
     </aside>
     <div className="workspace">
-      <header className="topbar" data-page={path}><div className="topbar-inner">
+      {showNavigation && <header className="lookup-header">
         <a className="mobile-brand brand" href="#/"><img className="brand-mark" src="./mark.svg" alt=""/><strong>词页</strong></a>
-        <span className="top-location">{path.startsWith('/practice') ? '专项练习' : path === '/study' ? '学习' : path === '/import' ? '导入' : navigation.find(({ key }) => key === selectedNav)?.label ?? '词页'}</span>
-        <div className="top-tools">
-          {path !== '/' && <GlassButton className="guide-help lookup-trigger" disabled={!data} onClick={()=>setLookup('')}><Search size={17}/>全站查词</GlassButton>}
-          <GlassButton className="guide-help" onClick={()=>setGuide(true)} aria-label="新手教程"><CircleHelp size={17}/>新手教程</GlassButton>
-          <GlassLink className="button top-import" href="#/import"><Plus size={17}/> 导入词书</GlassLink></div>
-      </div></header>
+        {data && <FloatingLookup key={path} home={path==='/'} books={data.books} open={openLookup}/>}
+      </header>}
       <main key={path} className="content" id="main-content" tabIndex={-1}>
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
         <ToggleStar value={(id,entry)=>{
           const book=data?.books.find(b=>b.id===id)
           if(book) bookmark(book,entry)
-        }}><OpenLookup value={setLookup}><Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <GlassButton className="button secondary" onClick={() => window.location.reload()}>重新加载</GlassButton> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense></OpenLookup></ToggleStar>
+        }}><OpenLookup value={openLookup}><Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <GlassButton className="button secondary" onClick={() => window.location.reload()}>重新加载</GlassButton> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense></OpenLookup></ToggleStar>
       </main>
       <footer className="content-footer"><span>词页 v1.6</span><a href="#/settings">备份与同步</a></footer>
     </div>
@@ -347,8 +345,7 @@ function App() {
       {showNavigation && <NavLens mobile active={selectedNav}/>}
       {navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>
-    {lookup!==undefined && data && <Lookup save={(query,defs)=>persist(prior=>({...prior,books:saveDefinition(prior.books,query,defs)}))} bookmark={bookmark} initial={lookup} books={data.books} mnemonics={data.settings.mnemonics} close={()=>setLookup(undefined)}/>}
-    {guide && <Guide lookup={data ? setLookup : undefined} close={()=>{remember('welcome','seen');setGuide(false)}}/>}
+    {lookup && data && <Lookup save={(query,defs)=>persist(prior=>({...prior,books:saveDefinition(prior.books,query,defs)}))} bookmark={bookmark} initial={lookup.query} initialHit={lookup.hit} books={data.books} mnemonics={data.settings.mnemonics} close={()=>setLookup(undefined)}/>}
     {editing && <EntryEditor entry={editing.entry} save={(entry) => saveEntry(editing.bookId, entry)} close={() => setEditing(null)}/>}
     {toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
   </div>

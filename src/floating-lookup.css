@@ -1,0 +1,105 @@
+/* Share the right edge of the page heading, even while the document scrolls. */
+.lookup-header {
+  --gutter:44px;
+  --dock-top:max(26px,var(--safe-top));
+  --diameter:48px;
+  --bar-width:clamp(250px,28vw,340px);
+}
+.app .sidebar { z-index:12; }
+.lookup-dock {
+  position:fixed; z-index:13; inset:var(--dock-top) 0 auto var(--sidebar-width);
+  max-width:1190px; margin-inline:auto; padding-inline:var(--gutter); pointer-events:none;
+}
+@media(min-width:781px) {
+  /* A heading shares the first row. The welcome artwork and empty pages
+     without a heading start below the search control. */
+  .lookup-header { height:78px; flex:none; }
+  .lookup-header:has(+ .content > :is(.day-heading,.page-heading):first-child) { height:0; }
+  :root .app:not(.at-table,.in-reader) .lookup-header + .content { padding-top:28px; }
+  .lookup-header + .content > .page-heading { padding-right:66px; min-height:46px; }
+}
+@media(max-width:1090px) {
+  .lookup-header { --gutter:28px; }
+}
+@media(max-width:780px) {
+  .lookup-header {
+    --gutter:17px; --diameter:44px; --dock-top:calc(var(--safe-top) + 12px);
+    --bar-width:min(100% - 110px,320px);
+    display:flex; align-items:center; padding:var(--dock-top) var(--gutter) 6px; min-height:calc(62px + var(--safe-top));
+  }
+  .lookup-dock { left:0; }
+}
+@media(max-width:550px) {
+  .lookup-header { --gutter:14px; }
+  .lookup-header:has([data-state=editing]) .mobile-brand { visibility:hidden; }
+}
+
+.quick-lookup {
+  pointer-events:auto; position:relative; margin-left:auto; width:var(--bar-width);
+  height:var(--diameter); border-radius:100px;
+}
+.quick-lookup[data-state=folded] { width:var(--diameter); }
+.quick-lookup[data-state=editing] { width:min(100%,390px); height:calc(var(--diameter) + 6px); }
+.lookup-glass {
+  position:relative; display:flex; align-items:center; justify-content:flex-end; width:100%; height:100%;
+  border-radius:inherit; color:var(--ink);
+  background:var(--white); border:1px solid var(--border); box-shadow:0 5px 18px #19397814;
+}
+:root[data-surface=glass] .lookup-glass {
+  background:var(--edge-shine),var(--glass-fill); border-color:var(--glass-line);
+  -webkit-backdrop-filter:blur(16px) saturate(140%); backdrop-filter:blur(16px) saturate(140%);
+  box-shadow:var(--glass-shadow),inset 0 2px 4px var(--glass-rim),0 7px 14px -8px #10347344;
+}
+.lookup-glass:has(:focus-visible) { outline:2px solid var(--blue); outline-offset:3px; }
+.lookup-glass input {
+  flex:1; min-width:0; height:100%; padding:0; margin-left:20px; border:0;
+  color:inherit; outline:none; font-size:16px; background:none; caret-color:var(--blue-dark);
+  appearance:none; -webkit-appearance:none;
+}
+.lookup-glass input::-webkit-search-cancel-button { display:none; }
+.lookup-glass input::placeholder { color:var(--sub); font-size:.94rem; }
+.quick-lookup[data-state=folded] input { pointer-events:none; opacity:0; margin-left:0; }
+.lookup-glass button {
+  flex:none; display:grid; place-items:center; background:none; color:var(--blue-dark);
+  border:none; border-radius:50%; padding:0; position:relative;
+}
+.lookup-glass .lookup-lens { width:calc(var(--diameter) - 2px); height:calc(var(--diameter) - 2px); }
+.quick-lookup[data-state=editing] .lookup-lens {
+  color:white; background:var(--solid,var(--blue)); margin-right:3px;
+  box-shadow:inset 0 2px 3px #ffffff66,inset 0 -3px 5px #05184738,0 2px 6px #19357325;
+}
+.lookup-glass .lookup-clear { width:34px; height:38px; color:var(--muted); margin-right:4px; }
+.lookup-clear svg { background:var(--blue-pale); padding:2px; border-radius:50%; width:20px; height:20px; }
+.lookup-results {
+  position:absolute; top:calc(100% + 10px); inset-inline:0; padding:6px; border-radius:24px;
+  overflow-y:auto; overscroll-behavior:contain;
+  max-height:calc(var(--visible-height,100dvh) - var(--dock-top) - var(--diameter) - 40px);
+  background:var(--white); border:1px solid var(--border); color:var(--ink);
+  box-shadow:0 12px 36px -12px #15335e40;
+}
+:root[data-surface=glass] .lookup-results {
+  border-color:var(--glass-line); background:var(--edge-shine),var(--overlay);
+  -webkit-backdrop-filter:blur(28px) saturate(150%); backdrop-filter:blur(28px) saturate(150%);
+  box-shadow:var(--glass-shadow),0 14px 32px -12px #15335e38;
+}
+.lookup-match,.lookup-all {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  border-radius:17px; padding:10px 14px; cursor:pointer;
+}
+.lookup-match span { min-width:0; }
+.lookup-match b,.lookup-match small { display:block; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.lookup-match b { font-size:1.02rem; font-weight:650; }
+.lookup-match small { color:var(--sub); font-size:.84rem; margin-top:3px; }
+.lookup-match svg { color:var(--muted); }
+.lookup-results p { color:var(--sub); padding:14px; font-size:.9rem; }
+.lookup-all { width:100%; min-height:44px; border:none; background:none; color:var(--blue-dark); font-size:.88rem; font-weight:600; }
+.lookup-match[aria-selected=true],.lookup-match:hover,.lookup-all:hover { background:var(--blue-pale); }
+@media(prefers-reduced-motion:no-preference) {
+  /* The renderer watches the inner form's size, including the spring's
+     overshoot. The button stays at the same edge throughout the morph. */
+  .quick-lookup { transition:width .44s cubic-bezier(.22,.84,.25,1.07),height .32s var(--spring,ease-out); }
+  .quick-lookup[data-state=folded] { transition:width .34s cubic-bezier(.4,0,.14,1),height .32s ease; }
+  .lookup-glass input { transition:opacity .15s ease .09s,margin .26s ease; }
+  .quick-lookup[data-state=folded] input { transition:opacity .075s,margin .2s ease; }
+  .lookup-results { animation:soft-in .18s ease-out; }
+}

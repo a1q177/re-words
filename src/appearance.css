@@ -23,8 +23,8 @@
 :root:not([data-theme="sky"]) .paper-art>i+i {background:var(--glow)}
 :root:not([data-theme="sky"]) :is(.paper-art>div,.day-numbers b) {color:var(--blue-dark)}
 :root:not([data-theme="sky"]) :is(.day-numbers,.welcome-banner>p,.button.secondary,.control>span:first-child) {color:var(--sub)}
-:root:not([data-theme="sky"]) :is(.sidebar,.topbar,.button.secondary,.top-import,.day-numbers>span+span) {border-color:var(--border)!important}
-:root:not([data-theme="sky"]) :is(.top-import,.reader-tabs,.lookup-online,.desktop-nav a:hover) {background:var(--wash-bg)}
+:root:not([data-theme="sky"]) :is(.sidebar,.button.secondary,.day-numbers>span+span) {border-color:var(--border)!important}
+:root:not([data-theme="sky"]) :is(.reader-tabs,.lookup-online,.desktop-nav a:hover) {background:var(--wash-bg)}
 :root:not([data-theme="sky"]) :is(.reader-head,.in-reader) {background:var(--canvas)}
 :root:not([data-theme="sky"]) .today-ring svg {stroke:var(--glow)}
 :root:not([data-theme="sky"]) .at-table {background:var(--table-dark)}
@@ -127,7 +127,7 @@
   --accent:#d5b8ff; --solid:#744eab; --canvas:#1a1621; --white:#271f30; --raised:#352a42;
   --border:#4a3b5e; --wash-bg:#402f55; --glow:#53416b; --table-light:#503961; --table-mid:#3a2c47; --table-dark:#221c2f;
 }
-:root[data-scheme=dark] :is(.panel,.dialog,.dialog-head,.dialog-actions,.sidebar,.mobile-nav,.topbar,.book-tile,.continue-list button,
+:root[data-scheme=dark] :is(.panel,.dialog,.dialog-head,.dialog-actions,.sidebar,.mobile-nav,.book-tile,.continue-list button,
   .volume-option,.button.secondary,.plan-limits button,.editor-sense,.own-words,.dropzone,.read-bottom,.exit-reader,
   .control input,.control textarea,.control select,.code-details textarea,.sample-tabs button) {
   background:var(--white); border-color:var(--border); color:var(--ink);

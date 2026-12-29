@@ -1,9 +1,10 @@
-import { GlassButton, GlassSwitch } from './GlassControls.tsx'
+import { GlassButton, GlassLink, GlassSwitch } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { Appearance } from './Appearance.tsx'
+import { Guide } from './Guide.tsx'
 import { localVoiceOnly } from './audioCache.ts'
 import { useMemo, useState } from 'react'
-import { AlertCircle, Archive, Download, HardDrive, Palette, Settings2, ShieldCheck, Trash2, Upload } from 'lucide-react'
+import { AlertCircle, Archive, BookPlus, CircleHelp, Download, HardDrive, Settings2, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import type { Book, Data, Settings } from './model.ts'
 import { Dialog, embeddedSpeech, numberLabel } from './ui.tsx'
 import { readImport, writeBackup } from './backup.ts'
@@ -14,6 +15,7 @@ import { lastSync, markSync } from './syncStatus.ts'
 import { remember, recall } from './preferences.ts'
 import { mergeData, resolveDifferences, transferPayload } from './merge.ts'
 import type { Restore } from './merge.ts'
+import './settings.css'
 
 function download(data: Data, sync = false) {
   const blob = new Blob([sync ? transferPayload(data) : writeBackup(data)], { type: 'application/json;charset=utf-8' })
@@ -32,6 +34,7 @@ function download(data: Data, sync = false) {
 export function SettingsPage({ data, update, restore, deleteBook }: {
   data: Data; update: (value: Settings) => void; restore: Restore; deleteBook: (book: Book) => Promise<void>;
 }) {
+  const [guide, setGuide] = useState(false)
   const [lastExport, setLastExport] = useState(()=>recall('last-export'))
   const [status, setStatus] = useState(lastSync)
   const [selected, setSelected] = useState(new Set<string>())
@@ -85,13 +88,16 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
       onChange={event => { if (event.target.files?.[0]) void choose(event.target.files[0]); event.target.value = '' }}/>
   }
   return <>
-    <div className="page-heading with-action"><div><h1>设置与备份</h1><p className="page-intro">同步手机和电脑的进度，管理本机数据与学习偏好。</p></div>
-      <GlassButton type="button" className="button secondary compact" onClick={()=>{
-        const panel=document.getElementById('appearance')
-        panel?.scrollIntoView({block:'center'})
-        panel?.querySelector<HTMLButtonElement>('.surface-options [aria-pressed=true]')?.focus({preventScroll:true})
-      }}><Palette size={16}/>外观与卡片</GlassButton>
-    </div>
+    <div className="page-heading settings-heading"><div>
+      <div className="settings-title">
+        <h1>设置与备份</h1>
+        <GlassButton type="button" className="button secondary compact" aria-haspopup="dialog" onClick={()=>setGuide(true)}>
+          <CircleHelp size={17}/>新手教程
+        </GlassButton>
+      </div>
+      <p className="page-intro">同步学习进度，管理本机数据与偏好。</p>
+    </div></div>
+    {guide && <Guide close={()=>{remember('welcome','seen');setGuide(false)}}/>}
     <SyncPanel data={data} restore={restore} choose={inspect} download={download} exportCurrent={exportCurrent} lastExport={lastExport}
       status={status} completed={() => synced('pair')} files={() => { setFiles('start'); setError('') }}/>
     <Appearance/>
@@ -115,6 +121,10 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
           <label className="button secondary file-button"><Upload size={18}/> 导入备份{fileInput('导入 JSON 备份')}</label></div>
         {error && !incoming && !files && !remove && <p className="inline-error" role="alert"><AlertCircle size={17}/>{error}</p>}
         <p className="hint local-note"><ShieldCheck size={16}/> 词书和进度保存在此浏览器。</p>
+        <div className="settings-import">
+          <GlassLink className="button secondary" href="#/import"><BookPlus size={18}/>导入词书</GlassLink>
+          <span>支持 TXT 文件、粘贴文本和内置词书。</span>
+        </div>
       </section>
     </div>
     <section className="panel entry-panel"><div className="section-head"><div><h2><Archive size={20}/> 管理词书</h2><p>删除单本词书及其学习记录。</p></div></div>

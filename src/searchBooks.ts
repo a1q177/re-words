@@ -13,10 +13,14 @@ function indexBook(book: Book) {
 const indices = new WeakMap<Book,ReturnType<typeof indexBook>>()
 
 // Same headword in two books or chapters may have completely different senses.
-export function searchBooks(books: Book[], query: string): Hit[] {
+export function searchBooks(books: Book[], query: string, preview=false): Hit[] {
   const key = wordKey(query)
   if (!key) return []
   const buckets: Hit[][] = [[], [], [], []]
+  // In the preview a word needs just one slot, regardless of how many
+  // books contain it. Keep room for better matches from later books.
+  const seen=preview ? new Set<string>() : null
+  const limit=4
   for (const book of books) {
     let index = indices.get(book)
     if (!index) {
@@ -25,14 +29,17 @@ export function searchBooks(books: Book[], query: string): Hit[] {
     }
     for (const {entry,word,senses} of index) {
       const rank = word === key ? 0 : word.startsWith(key) ? 1 : word.includes(key) ? 2 : 3
+      const bucket=buckets[rank]
+      if (seen && (bucket.length>=limit || seen.has(word))) continue
       const at = rank < 3 ? 0 : senses.findIndex(s => s.zh.includes(key) || s.en.includes(key))
       if (at < 0) continue
+      seen?.add(word)
       const sense = entry.senses[at]
       const meaning = rank === 3 && senses[at].en.includes(key) ? sense.en : sense.zh || sense.en
-      buckets[rank].push({ book, entry, meaning })
+      bucket.push({ book, entry, meaning })
     }
   }
-  return buckets.flat()
+  return preview ? buckets.flat().slice(0,limit) : buckets.flat()
 }
 
 export const isEnglishQuery = (query: string) => /^[a-z]+(?:[ '-][a-z]+)*$/.test(wordKey(query))

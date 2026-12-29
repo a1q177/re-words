@@ -1,0 +1,23 @@
+.settings-title {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px clamp(10px, 2.5vw, 18px);
+}
+.settings-import {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding-top:16px;
+  border-top:1px solid var(--border);
+  font-size:.85rem;
+  line-height:1.5;
+  color:var(--sub);
+}
+@media(max-width:400px) {
+  .settings-title .button { padding-inline:10px; font-size:.83rem; gap:5px; }
+}
+@media(max-width:360px) {
+  .settings-title .button svg { display:none; }
+  .app .settings-heading .settings-title h1 { font-size:1.5rem; }
+}

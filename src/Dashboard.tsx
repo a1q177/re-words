@@ -1,10 +1,9 @@
-import { GlassButton, GlassLayer, GlassLink, GlassSwitch } from './GlassControls.tsx'
+import { GlassButton, GlassLink, GlassSwitch } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
-import { PlanPanel, ShelfGlass, useGlassPalette } from './GlassEffects.tsx'
+import { PlanPanel, ShelfGlass } from './GlassEffects.tsx'
 import { PracticeLinks } from './Practice.tsx'
-import { Suspense, useContext, useMemo, useState } from 'react'
-import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Clock3, Flag, Flame, Plus, RotateCcw, Search, SlidersHorizontal, WalletCards } from 'lucide-react'
-import { OpenLookup } from './WordActions.tsx'
+import { useMemo, useState } from 'react'
+import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Clock3, Flag, Flame, RotateCcw, WalletCards } from 'lucide-react'
 import type { Book, Data, Plan, Session } from './model.ts'
 import { entryIndex, sessionKind, unfinishedSessions } from './model.ts'
 import { calendar, dailyPlan, planFor, shiftDay } from './learning.ts'
@@ -13,6 +12,7 @@ import { dateLabel, Dialog, numberLabel, Select } from './ui.tsx'
 import { useReviewClock } from './Curve.tsx'
 import { College, Cover, type Install } from './College.tsx'
 import { recall } from './preferences.ts'
+import './dashboard-plan.css'
 
 export function bookUrl(book: Book) { return '#/books/'+encodeURIComponent(book.id) }
 
@@ -28,25 +28,6 @@ export function BookTile({ book, studied }: { book: Book; studied: number }) {
       <span className="glass-only book-percent">{percent>0 && percent<1 ? '<1' : Math.floor(percent)}%</span>
     </span><ChevronRight size={18}/>
   </a>
-}
-
-function HomeSearch({wide=false}:{wide?:boolean}) {
-  const palette=useGlassPalette()
-  const open = useContext(OpenLookup)
-  const [query,setQuery] = useState('')
-  const placeholder = wide && document.documentElement.dataset.surface==='glass' ? '查单词、短语或释义' : '全站查词'
-  return <form className="home-search" data-glass-host={palette?'search':undefined} role="search" onSubmit={event=>{
-    event.preventDefault()
-    open(query.trim())
-    setQuery('')
-  }}>
-    {palette && <Suspense fallback={null}>
-      <GlassLayer key={palette} surface="liquid" backdrop=".welcome-banner" tint={.42} blur={4} swell={false} flash={.35}/>
-    </Suspense>}
-    <input type="search" value={query} onChange={event=>setQuery(event.target.value)} maxLength={200}
-      aria-label="主页全站查词" placeholder={placeholder} spellCheck={false} autoCapitalize="none" autoComplete="off" enterKeyHint="search"/>
-    <GlassButton material={wide?'tinted':'clear'} type="submit" aria-label="全站查词" aria-haspopup="dialog"><Search size={18}/></GlassButton>
-  </form>
 }
 
 function PlanDialog({data,save,close}: {data:Data; save:(v:Plan)=>void; close:()=>void}) {
@@ -99,7 +80,6 @@ export function Dashboard({data,install,start,save}: Props) {
     <PlanPanel>
       {heading}
       <p>选一本词书，开始<span>每天的阅读和复习。</span></p>
-      <div className="actions"><HomeSearch wide/><GlassLink href="#/import" className="button primary"><Plus size={17}/>导入自己的词书</GlassLink></div>
     </PlanPanel>
     <College install={install}/>
   </div>
@@ -113,13 +93,8 @@ export function Dashboard({data,install,start,save}: Props) {
   const finish = shiftDay(now,task.daysLeft)
   const finishLabel = (finish.getFullYear()===now.getFullYear()?'':finish.getFullYear()+'年') + dateLabel(finish)
   return <>
-    <div className="day-heading">{heading}
-      <div className="day-tools">
-        <HomeSearch/>
-        <GlassButton className="button secondary compact" onClick={()=>setEditing(true)}><SlidersHorizontal size={16}/>调整计划</GlassButton>
-      </div>
-    </div>
-    <PlanPanel progress={task.percent}>
+    <div className="day-heading">{heading}</div>
+    <PlanPanel plan={{percent:task.percent,edit:()=>setEditing(true)}}>
       <div className="day-copy">
         <a className="book-caption" href={bookUrl(book)}><BookOpen size={16}/><span>{book.title}</span><ChevronRight size={15}/></a>
         <h2>{complete ? '今日计划已完成' : hasDue ? review ? '继续上次复习' : '先复习 '+task.due+' 张卡片' : daily ? task.remaining ? '今天还有 '+task.remaining+' 个新词' : '再练本轮错词' : '今天还有 '+task.remaining+' 个新词'}</h2>
@@ -162,8 +137,7 @@ export function studiedWords(data: Data, book: Book) {
 
 export function Library({data,install}:Pick<Props,'data'|'install'>) {
   return <>
-    <div className="page-heading with-action"><div><h1>我的词书</h1><p className="page-intro">按章节阅读，或用卡片自由练习。</p></div>
-      <GlassLink className="button primary" href="#/import"><Plus size={18}/> 导入词书</GlassLink></div>
+    <div className="page-heading"><div><h1>我的词书</h1><p className="page-intro">按章节阅读，或用卡片自由练习。</p></div></div>
     {!!data.books.length && <PracticeLinks/>}
     {!!data.books.length && <div className="library-grid">{[...data.books].reverse().map(b=>
       <BookTile key={b.id} book={b} studied={studiedWords(data,b)}/>)}</div>}

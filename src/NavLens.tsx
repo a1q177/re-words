@@ -1,7 +1,7 @@
 import { Suspense, useLayoutEffect, useRef, type RefObject } from 'react'
 import { lazyGlass } from './GlassControls.tsx'
 import { useGlassPalette, useGlassSurface } from './GlassEffects.tsx'
-import { snapIndex, type GlassGesture } from './glassSelection.ts'
+import { sidebarCenter, snapIndex, type GlassGesture } from './glassSelection.ts'
 import { swipeOriginAllowed } from './gesture.ts'
 import './nav-lens.css'
 
@@ -16,10 +16,10 @@ function connect(lens: HTMLSpanElement, gesture:GestureRef) {
 
   // Keep the glass behind the real links. The current page and the tab being
   // previewed are separate until the pointer is released.
-  function place(link: HTMLElement) {
+  function place(link: HTMLElement,center?:number) {
     const { offsetWidth, offsetHeight, offsetLeft, offsetTop } = link
     const { style } = lens
-    const x = offsetLeft+'px', y = offsetTop+'px'
+    const x = offsetLeft+'px', y = (center==null?offsetTop:center-offsetHeight/2)+'px'
     const moved = style.getPropertyValue('--nav-w') && offsetWidth && (style.getPropertyValue('--nav-x')!==x || style.getPropertyValue('--nav-y')!==y)
     style.setProperty('--nav-w',offsetWidth+'px')
     style.setProperty('--nav-h',offsetHeight+'px')
@@ -55,26 +55,42 @@ type Slide = {
   id:number; x:number; y:number; dragging:boolean
   items:HTMLElement[]; boxes:DOMRect[]; bounds:DOMRect; over:number
   motion:GlassGesture|null
+  sidebar?:{centers:number[];start:number;moved:boolean;drawn:(center:number)=>void}
 }
 
-function enableSlide(bar:HTMLElement,selected:HTMLElement,place:(item:HTMLElement)=>void,gesture:GestureRef) {
+function enableSlide(bar:HTMLElement,selected:HTMLElement,place:(item:HTMLElement,center?:number)=>void,gesture:GestureRef) {
   const mobile=bar.classList.contains('mobile-nav')
+  const vertical=bar.classList.contains('desktop-nav')
   let slide:Slide|undefined
   let suppressClick=false
 
-  function preview(e:PointerEvent,s:Slide) {
-    const next=snapIndex(s.boxes,e.clientX,e.clientY,s.over)
+  function mark(s:Slide,next:number) {
     if(next!==s.over){
       s.items[s.over].removeAttribute('data-preview')
       s.over=next
       s.items[next].setAttribute('data-preview','')
     }
-    if(s.motion && gesture.current===s.motion)s.motion.move(e,s.items[next])
-    else place(s.items[next])
+  }
+  function preview(e:PointerEvent,s:Slide) {
+    const motion=s.motion===gesture.current?s.motion:null
+    if(s.sidebar){
+      const {centers,start,drawn}=s.sidebar
+      if(Math.abs(e.clientY-s.y)>=5)s.sidebar.moved=true
+      const y=sidebarCenter(centers,start,e.clientY-s.y)
+      if(motion?.followY)motion.followY(y,drawn)
+      else {
+        drawn(y)
+        place(s.items[s.over],y)
+      }
+      return
+    }
+    mark(s,snapIndex(s.boxes,e.clientX,e.clientY,s.over))
+    if(motion)motion.move(e,s.items[s.over])
+    else place(s.items[s.over])
   }
   function finish(commit:boolean) {
     if(!slide)return
-    const {items,over,motion,dragging}=slide
+    const {items,over,motion,dragging,sidebar}=slide
     const target=items[over]
     slide=undefined
     window.removeEventListener('pointermove',move)
@@ -84,7 +100,7 @@ function enableSlide(bar:HTMLElement,selected:HTMLElement,place:(item:HTMLElemen
     window.removeEventListener('blur',cancel)
     window.removeEventListener('resize',cancel)
     const choose=commit&&bar.contains(target)&&!target.matches(disabled)
-    if(motion && motion===gesture.current)motion.release(choose)
+    if(motion && motion===gesture.current)motion.release(choose,sidebar?.centers[over])
     target.removeAttribute('data-preview')
     bar.removeAttribute('data-sliding')
     suppressClick=dragging||!choose
@@ -98,16 +114,30 @@ function enableSlide(bar:HTMLElement,selected:HTMLElement,place:(item:HTMLElemen
   function start(e:PointerEvent) {
     if(!e.isPrimary||e.button!==0||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return
     suppressClick=false
-    if(!(e.target instanceof Element)||!e.target.closest('button[aria-pressed],a[href]'))return
+    const gap=vertical&&e.target===bar
+    if(!gap&&(!(e.target instanceof Element)||!e.target.closest('button[aria-pressed],a[href]')))return
     if(mobile&&!swipeOriginAllowed(e.clientX,window.innerWidth,window.visualViewport?.scale))return
     const items=[...bar.querySelectorAll<HTMLElement>(':scope > button[aria-pressed],:scope > a[href]')]
       .filter(el=>!el.matches(disabled)&&el.offsetWidth&&el.offsetHeight)
-    const over=items.findIndex(el=>el.contains(e.target as Node))
-    if(over<0)return
     const boxes=items.map(el=>el.getBoundingClientRect())
+    const over=gap?snapIndex(boxes,e.clientX,e.clientY):items.findIndex(el=>el.contains(e.target as Node))
+    if(over<0)return
     const bounds=bar.getBoundingClientRect()
     const motion=gesture.current?.press(e,items[over])?gesture.current:null
     slide={id:e.pointerId,x:e.clientX,y:e.clientY,dragging:false,items,boxes,bounds,over,motion}
+    if(vertical){
+      const s=slide
+      s.sidebar={
+        centers:boxes.map(box=>box.top+box.height/2-bounds.top),
+        start:over,
+        moved:false,
+        // A spring can lag the pointer. Preview and commit the row under
+        // the centre of the frame that is actually on screen.
+        drawn(center){
+          mark(s,snapIndex(boxes,bounds.left+bounds.width/2,bounds.top+center,s.over))
+        },
+      }
+    }
     items[over].setAttribute('data-preview','')
     bar.setAttribute('data-sliding','')
     if(!motion)place(items[over])
@@ -129,10 +159,14 @@ function enableSlide(bar:HTMLElement,selected:HTMLElement,place:(item:HTMLElemen
   }
   function end(e:PointerEvent) {
     if(!slide||e.pointerId!==slide.id)return
+    if(slide.sidebar&&slide.dragging){
+      finish(slide.sidebar.moved)
+      return
+    }
     const {left,right,top,bottom}=slide.bounds
     const inside=e.clientX>=left-8&&e.clientX<=right+8&&e.clientY>=top-10&&e.clientY<=bottom+10
     if(inside && slide.dragging)preview(e,slide)
-    finish(inside)
+    finish(inside&&(!vertical||e.target!==bar))
   }
   function swallow(e:MouseEvent) {
     if(!suppressClick||!e.detail)return
