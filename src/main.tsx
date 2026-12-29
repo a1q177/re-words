@@ -36,7 +36,7 @@ import './card-themes.css'
 import './viewport.ts'
 import { Practice } from './Practice.tsx'
 import './practice.css'
-import { GlassEffects } from './GlassEffects.tsx'
+import { GlassEffects, LiquidLens } from './GlassEffects.tsx'
 import './glass.css'
 import { NavLens } from './NavLens.tsx'
 import './glass-deck.css'
@@ -307,13 +307,13 @@ function App() {
   }
   const atTable = path === '/study' && data?.session?.mode === 'cards' && data.session.purpose !== 'spelling' && data.session.purpose !== 'dictation' && data.session.position < data.session.items.length
   const inReader=path==='/study' && data?.session?.mode==='book' && data.session.position<data.session.items.length
-  return <div className={atTable ? 'app at-table' : inReader ? 'app in-reader' : 'app'}>
-    <GlassEffects/>
+  return <GlassEffects table={!!atTable} className={atTable ? 'app at-table' : inReader ? 'app in-reader' : 'app'}>
     <a className="skip-link" href="#main-content" onClick={(event) => {
       event.preventDefault()
       document.getElementById('main-content')?.focus()
     }}>跳到内容</a>
     <aside className="sidebar">
+      <LiquidLens/>
       <a href="#/" className="brand"><img className="brand-mark" src="./mark.svg" alt=""/><span><strong>词页</strong><small>我的词汇书</small></span></a>
       <nav aria-label="主导航" className="desktop-nav">
         <NavLens active={selectedNav}/>
@@ -326,9 +326,9 @@ function App() {
         <a className="mobile-brand brand" href="#/"><img className="brand-mark" src="./mark.svg" alt=""/><strong>词页</strong></a>
         <span className="top-location">{path.startsWith('/practice') ? '专项练习' : path === '/study' ? '学习' : path === '/import' ? '导入' : navigation.find(({ key }) => key === selectedNav)?.label ?? '词页'}</span>
         <div className="top-tools">
-          <button className="guide-help lookup-trigger" disabled={!data} onClick={()=>setLookup('')}><Search size={17}/>全站查词</button>
-          <button className="guide-help" onClick={()=>setGuide(true)} aria-label="新手教程"><CircleHelp size={17}/>新手教程</button>
-          <a className="button top-import" href="#/import"><Plus size={17}/> 导入词书</a></div>
+          {path !== '/' && <button className="guide-help lookup-trigger" disabled={!data} onClick={()=>setLookup('')}><LiquidLens material="control"/><Search size={17}/>全站查词</button>}
+          <button className="guide-help" onClick={()=>setGuide(true)} aria-label="新手教程"><LiquidLens material="control"/><CircleHelp size={17}/>新手教程</button>
+          <a className="button top-import" href="#/import"><LiquidLens material="control"/><Plus size={17}/> 导入词书</a></div>
       </div></header>
       <main key={path} className="content" id="main-content" tabIndex={-1}>
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
@@ -337,7 +337,7 @@ function App() {
           if(book) bookmark(book,entry)
         }}><OpenLookup value={setLookup}><Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense></OpenLookup></ToggleStar>
       </main>
-      <footer className="content-footer"><span>词页 v1.4</span><a href="#/settings">备份与同步</a></footer>
+      <footer className="content-footer"><span>词页 v1.5</span><a href="#/settings">备份与同步</a></footer>
     </div>
     <nav aria-label="移动端导航" className="mobile-nav"><NavLens active={selectedNav}/>{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>
@@ -345,7 +345,7 @@ function App() {
     {guide && <Guide lookup={data ? setLookup : undefined} close={()=>{remember('welcome','seen');setGuide(false)}}/>}
     {editing && <EntryEditor entry={editing.entry} save={(entry) => saveEntry(editing.bookId, entry)} close={() => setEditing(null)}/>}
     {toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
-  </div>
+  </GlassEffects>
 }
 
 initTheme()

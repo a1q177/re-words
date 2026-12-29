@@ -1,3 +1,4 @@
+import { LiquidLens } from './GlassEffects.tsx'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Bookmark, ChevronRight, Headphones, ListRestart, PencilLine, Play, RotateCcw, Volume2, WalletCards } from 'lucide-react'
 import { Dialog, Empty, Listen, lookupTrack, Select } from './ui.tsx'
@@ -15,6 +16,7 @@ export function PracticeLinks() {
       const Icon=icons[key]
       return <a key={key} href={'#/practice/'+key}><Icon size={18}/>{exerciseLabels[key]}</a>
     })}
+    <LiquidLens/>
   </nav>
 }
 

@@ -3,6 +3,43 @@ import assert from 'node:assert/strict'
 import { bevelMap } from '../src/optics.ts'
 import { cardThemes, readCardTheme, readSurface, saveCardTheme } from '../src/cardThemes.ts'
 import { remember } from '../src/preferences.ts'
+import { drawWallpaper } from '../src/wallpaper.ts'
+
+test('the shared background accepts minified colours and stops when the original palette returns',t=>{
+  let glass=true
+  let stops=0
+  const gradient={
+    addColorStop(position:number,color:string){
+      assert.ok(position>=0 && position<=1)
+      assert.match(color,/^#[0-9a-f]{6}([0-9a-f]{2})?$/i)
+      stops++
+    },
+  }
+  const context={
+    createRadialGradient:()=>gradient,fillRect(){},scale(){},save(){},restore(){},translate(){},rotate(){},
+  }
+  const canvas={clientWidth:1366,clientHeight:900,getContext:()=>context} as unknown as HTMLCanvasElement
+  for(const [key,value] of Object.entries({
+    document:{documentElement:{dataset:{scheme:'light'}}},
+    getComputedStyle:()=>({getPropertyValue:(name:string)=>glass ? name==='--ice'?'#fff':' #1fa2df ' : ''}),
+    devicePixelRatio:3,
+  })){
+    const before=Object.getOwnPropertyDescriptor(globalThis,key)
+    Object.defineProperty(globalThis,key,{value,configurable:true})
+    t.after(()=>before?Object.defineProperty(globalThis,key,before):Reflect.deleteProperty(globalThis,key))
+  }
+  assert.equal(drawWallpaper(canvas),true)
+  assert.ok(stops>0)
+  assert.equal(canvas.width,2400)
+  glass=false
+  assert.equal(drawWallpaper(canvas),false)
+})
+
+test('no drawing context or no visible area leaves the CSS fallback in place',()=>{
+  const unavailable={clientWidth:390,clientHeight:844,getContext:()=>null}
+  const hidden={clientWidth:0,clientHeight:0,getContext:()=>({})}
+  for(const item of [unavailable,hidden])assert.equal(drawWallpaper(item as unknown as HTMLCanvasElement),false)
+})
 
 test('lens maps leave the center flat and refract symmetrically along curved edges',()=>{
   const width=160,height=52

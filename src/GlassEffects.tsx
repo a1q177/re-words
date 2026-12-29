@@ -1,4 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { showWallpaper, type Scene, type Material } from './liquid.ts'
 import { bevelMap } from './optics.ts'
 
 const root=document.documentElement
@@ -94,42 +95,37 @@ function Optics() {
   </svg>
 }
 
-// The wallpaper stays still under the moving interface. The highlights follow
-// the contours of the two overlapping ribbons, even on a very tall display.
-function Backdrop(){
-  return <div className="glass-sky" aria-hidden="true">
-    <svg viewBox="0 0 1280 960" preserveAspectRatio="none" focusable="false">
-      <defs>
-        <linearGradient id="silk" x1="10%" y1="20%" x2="95%" y2="92%">
-          <stop stopColor="var(--water)" stopOpacity=".08"/>
-          <stop offset=".28" stopColor="var(--water)" stopOpacity=".6"/>
-          <stop offset=".54" stopColor="var(--tide)" stopOpacity=".14"/>
-          <stop offset=".86" stopColor="var(--iris)" stopOpacity=".62"/>
-          <stop offset="1" stopColor="var(--ice)" stopOpacity=".76"/>
-        </linearGradient>
-        <linearGradient id="shine" x1="0%" y1="0%" x2="80%" y2="100%">
-          <stop stopColor="var(--ice)" stopOpacity=".15"/>
-          <stop offset=".48" stopColor="var(--ice)" stopOpacity=".04"/>
-          <stop offset=".88" stopColor="var(--ice)" stopOpacity=".54"/>
-          <stop offset="1" stopColor="var(--ice)" stopOpacity=".06"/>
-        </linearGradient>
-        <linearGradient id="rim" x2="100%" y2="0%">
-          <stop stopColor="var(--ice)" stopOpacity=".14"/>
-          <stop offset=".52" stopColor="var(--ice)" stopOpacity=".94"/>
-          <stop offset=".74" stopColor="var(--water)" stopOpacity=".37"/>
-          <stop offset="1" stopColor="var(--ice)"/>
-        </linearGradient>
-      </defs>
-      <path fill="url(#silk)" d="M-40 203C244 50 395 794 882 648S1078 97 1340-58V640C730 1214 355 394-40 608Z"/>
-      <path fill="url(#shine)" stroke="url(#rim)" strokeWidth="2" d="M-80 349C490 472 492 818 873 641S1123 137 1356-29V-80H-80Z"/>
-      <path fill="url(#silk)" stroke="url(#rim)" strokeWidth="2" d="M-48 942C145 1162 331 396 803 447S1170 760 1394 605V1066H-48Z"/>
-      <path fill="url(#shine)" d="M-42 1092C230 928 311 515 736 461S1189 717 1370 549V1092Z"/>
-      <path fill="url(#silk)" stroke="url(#rim)" strokeWidth="2" d="M-66 777C269 430 605 1051 988 781S1170 318 1370 187V1194H-66Z"/>
-    </svg>
-  </div>
+const SceneContext=createContext<Scene|null>(null)
+
+export function LiquidLens({material='sheet'}:{material?:Material}) {
+  const scene=useContext(SceneContext)
+  const ref=useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(()=>{
+    if(scene&&ref.current)return scene.mount(ref.current,material)
+  },[scene,material])
+  return scene?<canvas className="liquid-lens" aria-hidden="true" ref={ref}/>:null
 }
 
-export function GlassEffects() {
+const solid=matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)')
+function listenSolid(update:()=>void) {
+  solid.addEventListener('change',update)
+  return ()=>solid.removeEventListener('change',update)
+}
+
+export function GlassEffects({children,table,className}:{children:ReactNode;table:boolean;className:string}) {
   const glass=useSyncExternalStore(subscribe,enabled)
-  return glass?<><Backdrop/><Optics/></>:null
+  const reduce=useSyncExternalStore(listenSolid,()=>solid.matches)
+  const active=glass&&!reduce&&!table
+  const ref=useRef<HTMLCanvasElement>(null)
+  const [scene,setScene]=useState<Scene|null>(null)
+  useLayoutEffect(()=>{
+    if(!ref.current||!active||!window.ResizeObserver)return
+    const dispose=showWallpaper(ref.current,setScene)
+    return ()=>{dispose();setScene(null)}
+  },[active])
+  return <SceneContext value={active?scene:null}><div className={className}>
+    {active&&<canvas className="glass-sky" aria-hidden="true" ref={ref}/>}
+    {glass&&!reduce&&<Optics/>}
+    {children}
+  </div></SceneContext>
 }

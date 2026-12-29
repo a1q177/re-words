@@ -1,33 +1,35 @@
 /* Only the glass surface owns these tokens. The paper reader and individual
    cards keep their own contrast and the original interface uses its old CSS. */
 :root[data-surface=glass] {
-  --water:#51d6ed; --tide:#5298fd; --iris:#a48efa; --ice:#fff;
-  --sky:#deecff; --light:#ffffffdf; --swirl:#6f9afb8c;
+  --water:#42d9f8; --tide:#2479fe; --iris:#9066fc; --ice:#ffffff; --pearl:#ffc6de;
+  --sky:#d9eaff; --light:#ffffffdf; --swirl:#6f9afb8c;
   --glass-fill:#f9fcff91; --glass-thick:#f9fcffcb; --glass-thin:#f8fbff50;
   --glass-line:#ffffffbc; --glass-glint:#ffffffed; --glass-rim:#ffffff8f;
-  --glass-blur:blur(18px) saturate(155%);
-  --glass-shadow:inset 0 1px 1px var(--glass-glint),inset 1px 0 1px var(--glass-rim),
-    inset -1px -1px 2px var(--glass-rim),0 1px 2px #243e7410,0 12px 36px -13px #35548a30;
-  --button-shadow:inset 0 1px 1px var(--glass-glint),inset 0 -1px 1px var(--glass-rim),0 3px 8px #1e427319;
+  --glass-blur:blur(7px) saturate(130%);
+  --float:0 3px 5px -2px #14234922,0 13px 33px -12px #20367040,0 1px 0 #39486221;
+  --glass-shadow:inset 1.5px 1.5px 1px var(--glass-glint),inset -1.5px -1.5px 1px var(--glass-rim),
+    inset 0 0 7px var(--glass-line),inset 0 -5px 12px #345db412,var(--float);
+  --button-shadow:inset 1px 1px 1px var(--glass-glint),inset -1px -2px 2px var(--glass-rim),inset 0 -4px 7px #2451a01b,0 4px 10px #14275324;
   --edge-shine:linear-gradient(137deg,var(--glass-rim),transparent 25%,transparent 73%,var(--glass-thin));
   --ink:#10203f; --sub:#374966; --muted:#465975; --border:#42619b24;
   --radius:24px; --shadow:var(--glass-shadow);
   background:var(--sky);
 }
 :root[data-surface=glass][data-theme=forest] {
-  --water:#53dab5; --tide:#159db5; --iris:#7ed5aa; --swirl:#3cbe9991; --sky:#d8efe6;
+  --water:#4ce5cd; --tide:#168fb5; --iris:#5fc58a; --pearl:#fff194; --swirl:#3cbe9991; --sky:#d8efe6;
   --ink:#0f3029; --sub:#27534a; --muted:#3d615d;
 }
 :root[data-surface=glass][data-theme=sunset] {
-  --water:#ffb559; --tide:#f48c55; --iris:#e899ac; --swirl:#f89d709c; --sky:#ffead9;
+  --water:#ffbb50; --tide:#ff7635; --iris:#ef7c9f; --pearl:#ffec80; --swirl:#f89d709c; --sky:#ffead9;
   --ink:#432218; --sub:#63392b; --muted:#7b5246;
 }
 :root[data-surface=glass][data-theme=lilac] {
-  --water:#ef96db; --tide:#8386fa; --iris:#a47bed; --swirl:#b793ff9a; --sky:#ede3ff;
+  --water:#f488de; --tide:#6c6df2; --iris:#965aed; --pearl:#ffcbb5; --swirl:#b793ff9a; --sky:#ede3ff;
   --ink:#2a193b; --sub:#4e4168; --muted:#625373;
 }
 :root[data-surface=glass][data-scheme=dark] {
-  --sky:#0b132b; --ice:#b3dfff; --light:#a4d6ff1c; --swirl:#214ba85e;
+  --sky:#0b132b; --ice:#91b1e8; --light:#a4d6ff1c; --swirl:#214ba85e;
+  --float:0 5px 18px -4px #0004,0 12px 36px -8px #01052042;
   --glass-fill:#142038a8; --glass-thick:#151f33e3; --glass-thin:#91b6fa12;
   --glass-line:#e3f5ff36; --glass-glint:#ffffff42; --glass-rim:#cdf0ff20;
   --ink:#f4f8ff; --sub:#d4def2; --muted:#becae3; --border:#b0d5ff36;
@@ -43,29 +45,23 @@
 }
 .glass-filters { position:absolute; pointer-events:none; }
 .glass-sky {
-  pointer-events:none; position:fixed; inset:0; overflow:hidden; z-index:-1;
+  pointer-events:none; position:fixed; inset:0; width:100%; height:100%; z-index:-1;
   background:radial-gradient(ellipse at 55% -8%,var(--light),transparent 55%),
     radial-gradient(ellipse at 100% 18%,var(--swirl),transparent 50%),
     radial-gradient(ellipse at 7% 100%,var(--swirl),transparent 66%),var(--sky);
-}
-.glass-sky svg { position:absolute; inset:0; width:100%; height:100%; opacity:.84; }
-[data-scheme=dark] .glass-sky svg { opacity:.34; }
-.at-table .glass-sky { display:none; }
-@media(max-width:650px){
-  .glass-sky svg { width:158%; left:-45%; }
 }
 
 /* The displacement filter samples the backdrop only. Browser engines without
    support for SVG backdrop effects retain an ordinary translucent blur. */
 :root[data-refraction=on] {
   .mobile-nav,.table-top { --refraction:url("#lens-bar"); }
-  .desktop-nav [data-lens],.pick-knob,.read-bottom { --refraction:url("#lens-pill"); }
+  .desktop-nav [data-lens],.pick-knob,.read-bottom,.home-search,.day-tools .button { --refraction:url("#lens-pill"); }
   .mobile-nav [data-lens],.today-ring { --refraction:url("#lens-bubble"); }
   .day-plan,.welcome-banner { --refraction:url("#lens-pane"); }
 }
 :root[data-surface=glass] .app {
   .sidebar,.mobile-nav,.table-view .table-top { border-color:var(--glass-line); }
-  .sidebar,.today-ring,.reader-head,.read-bottom,.practice-links,.volume-option,.book-tile,.day-plan,.welcome-banner {
+  .sidebar,.today-ring,.reader-head,.read-bottom,.practice-links,.volume-option,.book-tile,.day-plan,.welcome-banner,.day-tools .button,.home-search {
     -webkit-backdrop-filter:var(--glass-blur);
     backdrop-filter:var(--glass-blur) var(--refraction,blur(0));
   }
@@ -88,12 +84,18 @@
     border-radius:40px; font-weight:570;
   }
   .top-tools .lookup-trigger { background-color:var(--glass-fill); color:var(--blue-dark); }
-  .content-footer { color:var(--sub); }
+  .home-search {
+    background:var(--edge-shine),var(--glass-fill); border-color:var(--glass-line);
+    border-radius:99px; box-shadow:var(--button-shadow);
+  }
+  .home-search input { padding-left:17px; }
+  .home-search button { color:var(--ink); }
+  .home-search:focus-within { outline-color:var(--blue-dark); }
   .practice-links,.book-tile,.continue-list button,.volume-option,.panel,.day-plan,.welcome-banner {
     background:var(--edge-shine),var(--glass-fill); border:1px solid var(--glass-line);
     border-radius:var(--radius); box-shadow:var(--glass-shadow);
   }
-  .panel,.continue-list button { -webkit-backdrop-filter:blur(16px) saturate(132%); backdrop-filter:blur(16px) saturate(132%); }
+  .panel,.continue-list button { -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur); }
   .panel .panel { -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:var(--button-shadow); }
   .volume-option,.book-tile { background:radial-gradient(ellipse at var(--lens-x,10%) var(--lens-y,5%),var(--glass-rim),transparent 60%),var(--glass-fill); }
   .book-tile,.practice-links,.volume-option { border-radius:23px; }
@@ -103,16 +105,9 @@
   .welcome-banner,.day-plan {
     border-radius:32px;
     overflow:clip;
-    background:linear-gradient(103deg,var(--glass-fill),var(--glass-thin)),
-      radial-gradient(ellipse at 80% 35%,var(--light),transparent 40%),
-      radial-gradient(ellipse at 95% 118%,var(--swirl),transparent 66%);
+    background:linear-gradient(103deg,var(--glass-fill),var(--glass-thin));
   }
-  .welcome-banner:before,.day-plan:before {
-    width:70%; height:176%; right:-11%; top:-34%; transform:rotate(-30deg);
-    background:radial-gradient(ellipse at 48% 50%,transparent 0 36%,var(--glass-glint) 36.4%,var(--swirl) 37%,var(--light) 42%,
-      transparent 46%,var(--glass-rim) 46.3%,var(--swirl) 52%,var(--glass-rim) 55%,transparent 55.5%);
-    mask-image:linear-gradient(90deg,transparent,black 24%,black 100%);
-  }
+  .welcome-banner:before,.day-plan:before { content:none; }
   .paper-art>i:first-child {
     transform:rotate(24deg) translateX(24px); background:linear-gradient(125deg,var(--water),var(--tide));
     border:1px solid var(--glass-glint); border-radius:24px; box-shadow:inset 0 1px 4px #fffd,0 16px 26px #2a478333;
@@ -135,7 +130,7 @@
     border:1px solid var(--glass-line); box-shadow:var(--glass-shadow),inset 0 0 12px var(--glass-rim);
   }
   .today-ring svg { stroke:var(--border); }
-  .day-notes,.catalog .quiet { color:var(--sub); }
+  .day-notes,.catalog .quiet,.source-line,.content-footer,.my-shelf .text-link { color:var(--ink); text-shadow:0 1px 4px var(--glass-fill); }
   .practice-links a { border-radius:18px; }
   .practice-links a:hover { background:var(--glass-fill); }
   .editor-sense,.dropzone,.own-words,.review-summary,.paste-label textarea,.task-icon,.lookup-online,.heat-0,.practice-tabs button:not([aria-pressed=true]) {
@@ -215,11 +210,38 @@
   .setting-row input[role=switch]:checked::before { transform:translateX(20px); }
   .toast { border-radius:24px; }
 }
+/* WebGL replaces only the material after its first successful draw. The
+   existing layout, hit targets and all text stay in the DOM above it. */
+.liquid-lens {
+  display:block; pointer-events:none; position:absolute; z-index:-1;
+  width:0; height:0; visibility:hidden;
+}
+:root[data-surface=glass] .app [data-glass-ready] {
+  isolation:isolate;
+  border-color:transparent!important;
+  background:transparent;
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+  box-shadow:var(--float);
+}
+:root[data-surface=glass] .app [data-glass-ready]:not(.sidebar,.today-ring) { position:relative; }
+:root[data-surface=glass] .app [data-glass-ready]>.liquid-lens { visibility:visible; }
+:root[data-surface=glass] .app :is(.sidebar,.day-plan,.welcome-banner,.book-tile,.volume-option,.practice-links)[data-glass-ready]::after {
+  content:""; position:absolute; inset:-1px; z-index:-1; border-radius:inherit; pointer-events:none;
+  box-shadow:inset 1.5px 1.5px 1px var(--glass-glint),inset -1.5px -1.5px 1px var(--glass-rim),
+    inset 0 0 6px var(--glass-line),inset 0 -4px 12px #143c831a;
+}
+:root[data-surface=glass] .app :is(.button,.guide-help,.home-search)[data-glass-ready] {
+  background:transparent; box-shadow:0 3px 7px -2px #172d633b,0 10px 24px -9px #0b204f21;
+}
+:root[data-surface=glass] .app .button[data-glass-ready]:hover:not(:disabled) { background-color:transparent; transform:none; }
+:root[data-surface=glass] .app .today-ring[data-glass-ready] {
+  box-shadow:0 1px 1px #44557727,0 10px 30px -4px #161e6052;
+}
 @media (prefers-reduced-motion:no-preference){
   :root[data-surface=glass] :is(.app,.dialog) :is(.button,.guide-help,.segmented button,.practice-links a,.theme-options button) {
     transition:transform .38s cubic-bezier(.22,1.62,.42,1),box-shadow .18s,background-color .22s;
   }
-  :root[data-surface=glass] :is(.app,.dialog) :is(.button,.guide-help,.segmented button,.practice-links a,.theme-options button):active:not(:disabled) {
+  :root[data-surface=glass] :is(.app,.dialog) :is(.button,.guide-help,.segmented button,.practice-links a,.theme-options button):active:not(:disabled,[data-glass-ready]) {
     transform:scale(.955,.93); transition-duration:.1s;
   }
 }
@@ -229,7 +251,6 @@
   :root[data-surface=glass] .app .top-tools .guide-help { padding:7px 12px; font-size:.82rem; }
   :root[data-surface=glass] .app:not(.at-table,.in-reader) .content { padding-top:15px; }
   :root[data-surface=glass] .app :is(.day-plan,.welcome-banner) { border-radius:25px; }
-  :root[data-surface=glass] .app :is(.day-plan,.welcome-banner)::before { right:-15%; opacity:.75; }
   :root[data-surface=glass] .app .paper-art { right:13%; }
   :root[data-surface=glass] .app .reader-head { padding:calc(8px + var(--safe-top)) 8px 10px; }
   :root[data-surface=glass] .app .panel { border-radius:21px; }
