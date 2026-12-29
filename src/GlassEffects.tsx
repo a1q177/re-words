@@ -4,12 +4,44 @@ import type { CardTheme } from './cardThemes.ts'
 
 const root=document.documentElement
 const solid=matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)')
-const enabled=()=>root.dataset.surface==='glass'&&!solid.matches
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const narrow=matchMedia('(max-width:780px)')
+const isGlass=()=>root.dataset.surface==='glass'
+const enabled=()=>isGlass()&&!solid.matches
+const listeners=new Set<()=>void>()
+const notify=()=>listeners.forEach(update=>update())
+const appearance=new MutationObserver(notify)
 function subscribe(update:()=>void) {
-  const observer=new MutationObserver(update)
-  observer.observe(root,{attributes:true,attributeFilter:['data-surface']})
-  solid.addEventListener('change',update)
-  return ()=>{observer.disconnect();solid.removeEventListener('change',update)}
+  if(!listeners.size){
+    appearance.observe(root,{attributes:true,attributeFilter:['data-surface','data-scheme','data-theme']})
+    solid.addEventListener('change',notify)
+    reduced.addEventListener('change',notify)
+    narrow.addEventListener('change',notify)
+  }
+  listeners.add(update)
+  return ()=>{
+    listeners.delete(update)
+    if(listeners.size)return
+    appearance.disconnect()
+    solid.removeEventListener('change',notify)
+    reduced.removeEventListener('change',notify)
+    narrow.removeEventListener('change',notify)
+  }
+}
+
+// The DOM painter uses roundRect on both contexts and paths. Older devices
+// keep native controls and the CSS highlight, including while a chunk loads.
+const canPaint=typeof CanvasRenderingContext2D!=='undefined'&&'roundRect' in CanvasRenderingContext2D.prototype
+  &&typeof Path2D!=='undefined'&&'roundRect' in Path2D.prototype
+  &&typeof ResizeObserver!=='undefined'&&typeof IntersectionObserver!=='undefined'
+const palette=()=>enabled()&&canPaint&&!reduced.matches ? root.dataset.scheme+'-'+root.dataset.theme : ''
+const mobilePalette=()=>narrow.matches?palette():''
+export function useGlassPalette(mobileOnly=false) {
+  return useSyncExternalStore(subscribe,mobileOnly?mobilePalette:palette)
+}
+
+export function useGlassSurface() {
+  return useSyncExternalStore(subscribe,isGlass)
 }
 
 // The light behind the glass is shared by the whole window. Only the small
@@ -18,12 +50,11 @@ export function GlassLight() {
   const glass=useSyncExternalStore(subscribe,enabled)
   useLayoutEffect(()=>{
     if (!glass) return
-    const motion=matchMedia('(prefers-reduced-motion: reduce)')
     let frame=0
     const follow=(e:PointerEvent)=>{
-      if(!e.isPrimary || motion.matches || !(e.target instanceof Element))return
+      if(!e.isPrimary || reduced.matches || !(e.target instanceof Element))return
       const control=e.target.closest<HTMLElement>('.button,.book-tile,.volume-option,.practice-links a,.rate-button,.guide-help,.home-search,.day-plan,.welcome-banner')
-      if(!control)return
+      if(!control||control.matches('[data-glass-host][data-glass-ready]'))return
       cancelAnimationFrame(frame)
       frame=requestAnimationFrame(()=>{
         const box=control.getBoundingClientRect()

@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Check, ChevronRight, CircleAlert, Download, History, Laptop, QrCode, ScanLine, ShieldCheck, Smartphone } from 'lucide-react'
 import type { Data } from './model.ts'
@@ -57,7 +58,7 @@ function SyncDialog({ data, restore, mode, close, retry, files, completed }: Pro
         <h3>用另一台设备扫这个码</h3>
         <p>连接同一 Wi-Fi，打开词页的「设置 → 扫一扫」。</p>
         <Code code={view.code!} label="配对码"/>
-        <button className="button primary sync-cta" onClick={() => setScanReply(true)}><ScanLine size={18}/>扫描回传码</button>
+        <GlassButton className="button primary sync-cta" onClick={() => setScanReply(true)}><ScanLine size={18}/>扫描回传码</GlassButton>
         <p className="sync-foot">对方出现回传码后，点上方按钮。连接码仅限自己的设备使用。</p>
       </div>}
       {scanning && <>
@@ -65,7 +66,7 @@ function SyncDialog({ data, restore, mode, close, retry, files, completed }: Pro
         <p>{scanReply ? '扫描后会自动连接。' : '同一 Wi-Fi 下，另一台设备先点「发起同步」。'}</p>
         {view.message && <p className="inline-error" role="alert">{view.message}</p>}
         <Scanner reply={scanReply} submit={code => void pair.scan(code)} camera={!view.message}/>
-        {scanReply && <button className="button secondary compact" onClick={() => setScanReply(false)}>返回配对码</button>}
+        {scanReply && <GlassButton className="button secondary compact" onClick={() => setScanReply(false)}>返回配对码</GlassButton>}
       </>}
       {step === 'answer' && <>
         <h3>请让发起设备扫回来</h3>
@@ -79,8 +80,8 @@ function SyncDialog({ data, restore, mode, close, retry, files, completed }: Pro
         <strong className="pair-digits" aria-label="核对码">{view.digits?.slice(0,3)} {view.digits?.slice(3)}</strong>
         <p>核对无误后，在两台设备上都点同意。双方将直接交换全部词书、自定义封面、书签与批注、学习位置和作答记录。</p>
         {view.peerConsent && <p role="status">对方已同意，请核对数字。</p>}
-        <button className="button primary sync-cta" disabled={view.consent} onClick={() => pair.allow()}>
-          {view.consent ? '等待对方同意…' : '数字一致，同意交换'}</button>
+        <GlassButton className="button primary sync-cta" disabled={view.consent} onClick={() => pair.allow()}>
+          {view.consent ? '等待对方同意…' : '数字一致，同意交换'}</GlassButton>
         <p className="sync-foot">数字不同或设备不认识，请直接关闭。</p>
       </>}
       {step === 'sending' && <div><h3>正在交换记录</h3>
@@ -100,13 +101,13 @@ function SyncDialog({ data, restore, mode, close, retry, files, completed }: Pro
         {step === 'preview' ? <>
           <p>将按两边的作答时间重算复习计划，各类任务保留最近进度。合并前自动备份本机数据。</p>
           {view.peerApproved && <p role="status">对方已确认合并。</p>}
-          <button className="button primary sync-cta" disabled={view.approved} onClick={() => pair.approve(selected)}>
-            {view.approved ? '等待对方确认…' : '确认合并'}</button>
-        </> : <button className="button primary sync-cta" onClick={close}>完成</button>}
+          <GlassButton className="button primary sync-cta" disabled={view.approved} onClick={() => pair.approve(selected)}>
+            {view.approved ? '等待对方确认…' : '确认合并'}</GlassButton>
+        </> : <GlassButton className="button primary sync-cta" onClick={close}>完成</GlassButton>}
       </>}
       {step === 'error' && <div role="alert"><CircleAlert size={28}/><h3>同步未完成</h3><p>{view.message}</p>
-        <div className="actions"><button className="button primary" onClick={retry}>重新配对</button>
-          <button className="button secondary" onClick={files}>用文件同步</button></div></div>}
+        <div className="actions"><GlassButton className="button primary" onClick={retry}>重新配对</GlassButton>
+          <GlassButton className="button secondary" onClick={files}>用文件同步</GlassButton></div></div>}
     </div>
   </Dialog>
 }
@@ -146,8 +147,8 @@ export function SyncPanel({ data, restore, choose, download, files, lastExport, 
         <h2>扫码同步</h2>
         <p>{issue || '连接同一 Wi-Fi，一台发起，另一台扫码。再用发起设备扫回传码，核对并合并记录。'}</p>
         <div className="actions">{!issue && <>
-          <button className="button primary" onClick={() => setMode('create')}><QrCode size={18}/>发起同步</button>
-          <button className="button secondary" onClick={() => setMode('scan')}><ScanLine size={18}/>扫一扫</button>
+          <GlassButton className="button primary" onClick={() => setMode('create')}><QrCode size={18}/>发起同步</GlassButton>
+          <GlassButton className="button secondary" onClick={() => setMode('scan')}><ScanLine size={18}/>扫一扫</GlassButton>
         </>}<button className={issue ? 'button primary' : 'text-link'} onClick={files}>用文件同步</button></div>
         <small>{status.at && <>{status.label} · {stamp(status.at)}<br/>此后新增 {numberLabel(ratingsSince(data,status.at))} 条评分<br/></>}手动同步，不经过云端。{!issue && '没有摄像头可粘贴连接码。'}</small>
       </section>
@@ -157,8 +158,8 @@ export function SyncPanel({ data, restore, choose, download, files, lastExport, 
         <p>{latest ? '上次备份 · ' + stamp(latest.time) : '添加词书后自动备份。'}<br/>保留最近 7 个使用日和 4 次重要操作前的备份。</p>
         {due && <p className="export-reminder">已有一周未导出完整备份，建议保存到浏览器之外。</p>}
         <div className="actions">
-        <button className="button secondary" onClick={() => setOpen(true)}><History size={18}/>查看备份 {rows.length || ''}<ChevronRight size={16}/></button>
-        {due && <button className="button primary" onClick={exportCurrent}><Download size={16}/>立即导出</button>}
+        <GlassButton className="button secondary" onClick={() => setOpen(true)}><History size={18}/>查看备份 {rows.length || ''}<ChevronRight size={16}/></GlassButton>
+        {due && <GlassButton className="button primary" onClick={exportCurrent}><Download size={16}/>立即导出</GlassButton>}
         </div>
         <small>{lastExport && <>上次发起导出 · {stamp(lastExport)}<br/></>}清除浏览器数据也会删除这些备份，请定期导出。</small>
         {error && !open && <p className="inline-error" role="alert">{error}</p>}
@@ -173,7 +174,7 @@ export function SyncPanel({ data, restore, choose, download, files, lastExport, 
         {rows.map(row => <div className="snapshot-row" key={row.id}>
           <div><b>{row.reason}</b> · {stamp(row.time)}<small>{row.books} 本词书 · {numberLabel(row.reviews)} 条学习记录</small></div>
           <button className="icon-button" aria-label={'导出' + row.reason} onClick={() => void load(row, true)}><Download size={17}/></button>
-          <button className="button secondary compact" onClick={() => void load(row, false)}>查看</button>
+          <GlassButton className="button secondary compact" onClick={() => void load(row, false)}>查看</GlassButton>
         </div>)}
         {error && <p role="alert" className="inline-error">{error}</p>}
       </div>

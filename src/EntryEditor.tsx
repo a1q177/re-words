@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { validChapter } from './importer.ts'
@@ -76,12 +77,12 @@ export function EntryEditor({ entry, save, close }: { entry: Entry; save: (entry
           </details>
         </section>)}
         <div className="actions">
-          <button type="button" className="button secondary compact" onClick={() => setDraft({ ...draft, senses: [...draft.senses, newSense()] })}><Plus size={16}/> 添加词书义项</button>
-          <button type="button" className="button secondary compact" onClick={() => setDraft({ ...draft, senses: [...draft.senses, newSense('supplement')] })}><Plus size={16}/> 添加补充义项</button>
+          <GlassButton type="button" className="button secondary compact" onClick={() => setDraft({ ...draft, senses: [...draft.senses, newSense()] })}><Plus size={16}/> 添加词书义项</GlassButton>
+          <GlassButton type="button" className="button secondary compact" onClick={() => setDraft({ ...draft, senses: [...draft.senses, newSense('supplement')] })}><Plus size={16}/> 添加补充义项</GlassButton>
         </div>
       </div>
       <div className="dialog-actions">{error && <p className="inline-error" role="alert">{error}</p>}
-        <button type="button" className="button secondary" onClick={close}>取消</button><button className="button primary" type="submit">保存词条</button>
+        <GlassButton type="button" className="button secondary" onClick={close}>取消</GlassButton><GlassButton className="button primary" type="submit">保存词条</GlassButton>
       </div>
     </form>
   </Dialog>

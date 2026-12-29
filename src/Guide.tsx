@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, Eye, FlipHorizontal2, Globe, Palette, Search, Shuffle, Upload } from 'lucide-react'
@@ -87,13 +88,13 @@ export function Guide({ close, lookup }: { close: () => void; lookup?: (word: st
         </button><div className="guide-file"><Upload size={19}/><b>我的词书.txt</b><span>retain　保留</span><span>recall　回忆</span><span>review　复习</span></div></>}
         {step===1 && <div className="guide-example">
           <div className="guide-order" aria-live="polite">{words.map((word,index)=><span key={word}><small>{index+1}</small><b lang="en">{word}</b></span>)}</div>
-          <button className="button secondary" onClick={()=>setWords(randomOrder(words,true))}><Shuffle size={16}/>试试乱序背</button>
+          <GlassButton className="button secondary" onClick={()=>setWords(randomOrder(words,true))}><Shuffle size={16}/>试试乱序背</GlassButton>
         </div>}
         {step===2 && <div className="guide-sample"><strong lang="en">retain</strong><p lang="en">We retain more when we practice.</p>
           <button className="ink-cover" aria-pressed={reveal} onClick={()=>setReveal(!reveal)}><Eye size={15}/>{reveal?'v. 记住，保留':'点我显示释义'}</button></div>}
         {step===3 && <PracticeCard/>}
         {step===4 && <div className="guide-example">
-          <button className="button secondary" disabled={!lookup} onClick={()=>lookup?.('retain')}><Search size={16}/>试查 retain</button>
+          <GlassButton className="button secondary" disabled={!lookup} onClick={()=>lookup?.('retain')}><Search size={16}/>试查 retain</GlassButton>
           <div className="guide-online"><b><Globe size={15}/>联网查词</b>
             <span>查英文释义 · Free Dictionary API</span><span>有道中英互查 · 在新窗口打开</span>
           </div>
@@ -105,8 +106,8 @@ export function Guide({ close, lookup }: { close: () => void; lookup?: (word: st
     </div>
     <div className="dialog-actions guide-actions">
       <button className="text-link" onClick={close}>跳过教程</button>
-      {step>0 && <button className="button secondary" onClick={()=>go(step-1)}><ChevronLeft size={15}/>上一步</button>}
-      <button className="button primary" onClick={()=>last?close():go(step+1)}>{last?'开始使用':'下一步'}{last?<Check size={16}/>:<ArrowRight size={16}/>}</button>
+      {step>0 && <GlassButton className="button secondary" onClick={()=>go(step-1)}><ChevronLeft size={15}/>上一步</GlassButton>}
+      <GlassButton className="button primary" onClick={()=>last?close():go(step+1)}>{last?'开始使用':'下一步'}{last?<Check size={16}/>:<ArrowRight size={16}/>}</GlassButton>
     </div>
   </Dialog>
 }

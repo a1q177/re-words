@@ -548,3 +548,53 @@
   :root[data-surface=glass] .setting-row input[role=switch] { appearance:auto; }
   :root[data-surface=glass] .setting-row input[role=switch]::before { content:none; }
 }
+
+/* The shared WebGL layer supplies the fill, shadow and pointer response once
+   its first frame is ready. Keep the existing CSS as the initial paint. */
+.setting-switch { display:contents; }
+:root[data-surface=glass] .app {
+  [data-glass-host] {
+    --glass-tint:var(--page);
+    isolation:isolate;
+  }
+  &:not(.in-reader,.at-table) .workspace { overflow-x:clip; }
+  /* Keep the transparent edges of wide lenses inside the dialog padding.
+     Clipping the button itself would cut off its rim on WebKit. */
+  .dialog :is(.dialog-body,.dialog-actions) { overflow-x:clip; }
+  .home-search button[data-glass-host] { position:relative; }
+  [data-glass-host][data-glass-ready] {
+    transform:none!important;
+    transition:none;
+    border-color:transparent!important;
+  }
+  [data-glass-host][data-glass-ready]::after { content:none; }
+  .home-search[data-glass-host] {
+    --glass-tint:var(--white);
+    padding:4px;
+  }
+  .home-search[data-glass-host] input { padding-left:12px; }
+  .home-search[data-glass-host] button { width:34px; }
+  .welcome-banner .home-search[data-glass-host] button { width:42px; }
+  .setting-switch {
+    position:relative;
+    flex:none;
+    display:grid;
+    align-items:center;
+    justify-items:end;
+  }
+  .setting-switch:not([data-drawn]) { overflow:clip; }
+  .setting-switch[data-drawn] input[role=switch] {
+    width:calc(137 * 28px / 60); height:28px;
+    touch-action:pan-y pinch-zoom;
+    opacity:0;
+    cursor:pointer;
+  }
+  .setting-switch[data-drawn]:has(input:focus-visible) {
+    outline:2px solid var(--blue);
+    outline-offset:3px;
+    border-radius:50px;
+  }
+}
+@media(max-width:550px) {
+  :root[data-surface=glass] .app .welcome-banner .home-search[data-glass-host] button { width:36px; }
+}

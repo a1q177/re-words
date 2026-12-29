@@ -1,7 +1,8 @@
+import { GlassButton, GlassLayer, GlassLink, GlassSwitch } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
-import { PlanPanel, ShelfGlass } from './GlassEffects.tsx'
+import { PlanPanel, ShelfGlass, useGlassPalette } from './GlassEffects.tsx'
 import { PracticeLinks } from './Practice.tsx'
-import { useContext, useMemo, useState } from 'react'
+import { Suspense, useContext, useMemo, useState } from 'react'
 import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Clock3, Flag, Flame, Plus, RotateCcw, Search, SlidersHorizontal, WalletCards } from 'lucide-react'
 import { OpenLookup } from './WordActions.tsx'
 import type { Book, Data, Plan, Session } from './model.ts'
@@ -30,17 +31,21 @@ export function BookTile({ book, studied }: { book: Book; studied: number }) {
 }
 
 function HomeSearch({wide=false}:{wide?:boolean}) {
+  const palette=useGlassPalette()
   const open = useContext(OpenLookup)
   const [query,setQuery] = useState('')
   const placeholder = wide && document.documentElement.dataset.surface==='glass' ? '查单词、短语或释义' : '全站查词'
-  return <form className="home-search" role="search" onSubmit={event=>{
+  return <form className="home-search" data-glass-host={palette?'search':undefined} role="search" onSubmit={event=>{
     event.preventDefault()
     open(query.trim())
     setQuery('')
   }}>
+    {palette && <Suspense fallback={null}>
+      <GlassLayer key={palette} surface="liquid" backdrop=".welcome-banner" tint={.42} blur={4} swell={false} flash={.35}/>
+    </Suspense>}
     <input type="search" value={query} onChange={event=>setQuery(event.target.value)} maxLength={200}
       aria-label="主页全站查词" placeholder={placeholder} spellCheck={false} autoCapitalize="none" autoComplete="off" enterKeyHint="search"/>
-    <button type="submit" aria-label="全站查词" aria-haspopup="dialog"><Search size={18}/></button>
+    <GlassButton material={wide?'tinted':'clear'} type="submit" aria-label="全站查词" aria-haspopup="dialog"><Search size={18}/></GlassButton>
   </form>
 }
 
@@ -57,17 +62,17 @@ function PlanDialog({data,save,close}: {data:Data; save:(v:Plan)=>void; close:()
       </div></fieldset>
       <label className="setting-row"><span><strong>复习多时，少学新词</strong>
         <small>今日到期复习总量达到 {plan.limit*2} 张时，新词目标减至 {Math.ceil(plan.limit/2)} 个。</small></span>
-        <input type="checkbox" role="switch" checked={plan.adaptive} onChange={event=>setPlan({...plan,adaptive:event.target.checked})}/>
+        <GlassSwitch checked={plan.adaptive} onChange={event=>setPlan({...plan,adaptive:event.target.checked})}/>
       </label>
       <label className="setting-row"><span><strong>乱序背新词</strong>
         <small>开启后，每轮从全书未学词中随机抽取。关闭时按词书顺序学习。</small></span>
-        <input type="checkbox" role="switch" checked={!!plan.shuffle} onChange={event=>setPlan({...plan,shuffle:event.target.checked})}/>
+        <GlassSwitch checked={!!plan.shuffle} onChange={event=>setPlan({...plan,shuffle:event.target.checked})}/>
       </label>
       <p className="hint">复习涵盖全部词书。已开始的一轮保留原有顺序，可在卡片页打乱剩余卡片。</p>
       {changedBook && <p className="hint">每本词书单独保存进度。切回这本书后，可以接着原来的顺序学。</p>}
     </div>
-    <div className="dialog-actions"><button className="button secondary" onClick={close}>取消</button>
-      <button className="button primary" onClick={()=>{save(plan);close()}}>保存计划</button></div>
+    <div className="dialog-actions"><GlassButton className="button secondary" onClick={close}>取消</GlassButton>
+      <GlassButton className="button primary" onClick={()=>{save(plan);close()}}>保存计划</GlassButton></div>
   </Dialog>
 }
 
@@ -94,7 +99,7 @@ export function Dashboard({data,install,start,save}: Props) {
     <PlanPanel>
       {heading}
       <p>选一本词书，开始<span>每天的阅读和复习。</span></p>
-      <div className="actions"><HomeSearch wide/><a href="#/import" className="button primary"><Plus size={17}/>导入自己的词书</a></div>
+      <div className="actions"><HomeSearch wide/><GlassLink href="#/import" className="button primary"><Plus size={17}/>导入自己的词书</GlassLink></div>
     </PlanPanel>
     <College install={install}/>
   </div>
@@ -111,7 +116,7 @@ export function Dashboard({data,install,start,save}: Props) {
     <div className="day-heading">{heading}
       <div className="day-tools">
         <HomeSearch/>
-        <button className="button secondary compact" onClick={()=>setEditing(true)}><SlidersHorizontal size={16}/>调整计划</button>
+        <GlassButton className="button secondary compact" onClick={()=>setEditing(true)}><SlidersHorizontal size={16}/>调整计划</GlassButton>
       </div>
     </div>
     <PlanPanel progress={task.percent}>
@@ -120,10 +125,10 @@ export function Dashboard({data,install,start,save}: Props) {
         <h2>{complete ? '今日计划已完成' : hasDue ? review ? '继续上次复习' : '先复习 '+task.due+' 张卡片' : daily ? task.remaining ? '今天还有 '+task.remaining+' 个新词' : '再练本轮错词' : '今天还有 '+task.remaining+' 个新词'}</h2>
         <div className="day-numbers"><span>{task.goal ? <>{(daily ? daily.shuffled : plan.shuffle) && '乱序'}新词 <b>{task.fresh}</b> / {task.goal}</> : '全书已学'}</span><span>{task.reviewGoal ? <>复习 <b>{task.reviewed}</b> / {task.reviewGoal}</> : '暂无到期复习'}</span></div>
         <div className="actions">
-          {hasDue && <button className="button primary" onClick={goReview}><RotateCcw size={16}/>{review?'继续复习':'开始复习'}</button>}
-          {hasNew && <button className={'button '+(hasDue?'secondary':'primary')} onClick={goNew}>{daily?'继续背单词':'学习新词'}<ArrowRight size={16}/></button>}
-          {complete && <a href="#/stats" className="button primary"><Check size={16}/>查看学习统计</a>}
-          {(!hasNew || !hasDue) && last && <a href={bookUrl(last)} className="button secondary">进入上次词书</a>}
+          {hasDue && <GlassButton className="button primary" onClick={goReview}><RotateCcw size={16}/>{review?'继续复习':'开始复习'}</GlassButton>}
+          {hasNew && <GlassButton className={'button '+(hasDue?'secondary':'primary')} onClick={goNew}>{daily?'继续背单词':'学习新词'}<ArrowRight size={16}/></GlassButton>}
+          {complete && <GlassLink href="#/stats" className="button primary"><Check size={16}/>查看学习统计</GlassLink>}
+          {(!hasNew || !hasDue) && last && <GlassLink href={bookUrl(last)} className="button secondary">进入上次词书</GlassLink>}
         </div>
       </div>
     </PlanPanel>
@@ -158,7 +163,7 @@ export function studiedWords(data: Data, book: Book) {
 export function Library({data,install}:Pick<Props,'data'|'install'>) {
   return <>
     <div className="page-heading with-action"><div><h1>我的词书</h1><p className="page-intro">按章节阅读，或用卡片自由练习。</p></div>
-      <a className="button primary" href="#/import"><Plus size={18}/> 导入词书</a></div>
+      <GlassLink className="button primary" href="#/import"><Plus size={18}/> 导入词书</GlassLink></div>
     {!!data.books.length && <PracticeLinks/>}
     {!!data.books.length && <div className="library-grid">{[...data.books].reverse().map(b=>
       <BookTile key={b.id} book={b} studied={studiedWords(data,b)}/>)}</div>}

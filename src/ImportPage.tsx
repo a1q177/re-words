@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { useState } from 'react'
 import { AlertCircle, FileText, FolderUp, Upload, X } from 'lucide-react'
@@ -88,7 +89,7 @@ export function ImportPage({ books, commit, install }: { books: Book[]; commit: 
         </Select>
         {!bookId && <label className="control"><span>词书名称</span><input value={title} maxLength={80}
           placeholder="例如：大学英语 Unit 1–8" onChange={(event) => setTitle(event.target.value)}/></label>}
-        <button className="button primary" disabled={loading || (!files.length && !pasted.trim())} onClick={analyze}><FileText size={17}/> 预览解析</button>
+        <GlassButton className="button primary" disabled={loading || (!files.length && !pasted.trim())} onClick={analyze}><FileText size={17}/> 预览解析</GlassButton>
       </div>
       {error && <p className="inline-error" role="alert"><AlertCircle size={17}/>{error}</p>}
       </>}
@@ -96,10 +97,10 @@ export function ImportPage({ books, commit, install }: { books: Book[]; commit: 
     {preview && mode !== 'college' && <section className="panel import-preview">
       <div className="section-head"><div><h2>导入预览</h2>
         <p>{numberLabel(preview.rows)} 行 · 可保存 {numberLabel(preview.entries.length)} 条 · 完全重复 {numberLabel(preview.duplicates)} 行 · 待核对 {numberLabel(flagged)} 条</p></div>
-        <button className="button primary" onClick={() => {
+        <GlassButton className="button primary" onClick={() => {
           if (!bookId && !title.trim()) { setError('请填写词书名称。'); return }
           commit(title, preview.entries, bookId)
-        }}>保存词书</button></div>
+        }}>保存词书</GlassButton></div>
       <label className="check"><input type="checkbox" checked={showFlags} onChange={(event) => { setShowFlags(event.target.checked); setPreviewPage(0) }}/> 只看待核对</label>
       <div className="table-scroll"><table><thead><tr><th>词条</th><th>章节</th><th>识别的释义</th><th>状态</th></tr></thead>
         <tbody>{pageRows.map((entry) => <tr key={entry.id}><td>{entry.word}</td><td>{chapterLabel(entry.chapter)}</td>
@@ -107,9 +108,9 @@ export function ImportPage({ books, commit, install }: { books: Book[]; commit: 
           <td>{entry.flags.length ? <span className="chip chip-amber" title={entry.flags.join('、')}>待核对</span> : '可导入'}</td>
         </tr>)}</tbody></table></div>
       {!pageRows.length && <p className="muted">当前没有待核对项。</p>}
-      {visible.length > 12 && <div className="pagination"><button className="button secondary compact" disabled={!previewPage} onClick={() => setPreviewPage(previewPage - 1)}>上一页</button>
+      {visible.length > 12 && <div className="pagination"><GlassButton className="button secondary compact" disabled={!previewPage} onClick={() => setPreviewPage(previewPage - 1)}>上一页</GlassButton>
         <span>{previewPage + 1} / {Math.ceil(visible.length / 12)}</span>
-        <button className="button secondary compact" disabled={(previewPage + 1) * 12 >= visible.length} onClick={() => setPreviewPage(previewPage + 1)}>下一页</button></div>}
+        <GlassButton className="button secondary compact" disabled={(previewPage + 1) * 12 >= visible.length} onClick={() => setPreviewPage(previewPage + 1)}>下一页</GlassButton></div>}
       <p className="hint">待核对的词条也可先保存，之后在词书或学习页面修改。</p>
     </section>}
   </>

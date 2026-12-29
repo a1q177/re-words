@@ -1,3 +1,4 @@
+import { GlassButton, GlassLink } from './GlassControls.tsx'
 import { useMemo, useRef, useState } from 'react'
 import { ArrowRight, CalendarDays, ChartSpline, CheckCircle2, Layers } from 'lucide-react'
 import { getReviewQueue, ratingLabels, resolveItem, sessionKind, startReview, targetKey, unfinishedSessions } from './model.ts'
@@ -68,7 +69,7 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
   return <>
     <div className="page-heading review-heading">
       <h1>复习</h1>
-      {!!queues.all.length && <button className="button secondary" onClick={() => setPlan(true)}><CalendarDays size={17}/>复习计划</button>}
+      {!!queues.all.length && <GlassButton className="button secondary" onClick={() => setPlan(true)}><CalendarDays size={17}/>复习计划</GlassButton>}
     </div>
     {parked && <button className="resume-line" onClick={() => start(parked)}>继续上次复习 · {parked.title}
       <span>{parked.position+1} / {parked.items.length} →</span></button>}
@@ -88,14 +89,14 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
       {!queue.length ? <Empty icon={first ? <Layers/> : <CheckCircle2/>} title={emptyTitle}
         text={first ? '在记忆卡片中给单词评分，这里就会显示下次复习时间。' :
           dueOnly && next ? '下一张将于'+whenLabel(next.event.dueAt, now)+'到期。' : '上次评分为「'+selected.name+'」的卡片会显示在这里。'}
-        action={first ? <a className="button primary" href={scope ? '#/books/'+encodeURIComponent(scope.id) : '#/books'}>{data.books.length ? '打开词书' : '选择词书'}</a> :
-          <button className="button secondary" onClick={() => { setSelected(filters[3]); setPage(0) }}>查看全部卡片</button>}/>
+        action={first ? <GlassLink className="button primary" href={scope ? '#/books/'+encodeURIComponent(scope.id) : '#/books'}>{data.books.length ? '打开词书' : '选择词书'}</GlassLink> :
+          <GlassButton className="button secondary" onClick={() => { setSelected(filters[3]); setPage(0) }}>查看全部卡片</GlassButton>}/>
         : <>
           <div className="review-summary">
             <div aria-live="polite"><h2><b>{numberLabel(queue.length)}</b> 张{dueOnly ? '待复习' : selected.id==='all' ? '已学卡片' : selected.name}</h2>
               <p>{early ? '其中 '+numberLabel(early)+' 张未到期，提前评分会调整复习时间。' : dueOnly ? '按预计回忆率排序，先复习容易忘的词。' : '按到期时间排序，最早到期的排在前面。'}</p>
             </div>
-            <button className="button primary" onClick={begin}>{early ? '开始练习' : '开始复习'}<ArrowRight size={17}/></button>
+            <GlassButton className="button primary" onClick={begin}>{early ? '开始练习' : '开始复习'}<ArrowRight size={17}/></GlassButton>
           </div>
           <div className="review-list" ref={list} tabIndex={-1}>
             <div className="review-cols" aria-hidden="true"><span>词卡</span><span>上次评分</span><span>到期时间</span><span>历史</span></div>
@@ -114,16 +115,16 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
               </div>
             })}
           </div>
-          {max > 0 && <div className="pagination"><button className="button secondary compact" disabled={!activePage} onClick={() => turn(activePage-1)}>上一页</button>
-            <span>{activePage+1} / {max+1}</span><button className="button secondary compact" disabled={activePage>=max} onClick={() => turn(activePage+1)}>下一页</button></div>}
+          {max > 0 && <div className="pagination"><GlassButton className="button secondary compact" disabled={!activePage} onClick={() => turn(activePage-1)}>上一页</GlassButton>
+            <span>{activePage+1} / {max+1}</span><GlassButton className="button secondary compact" disabled={activePage>=max} onClick={() => turn(activePage+1)}>下一页</GlassButton></div>}
         </>}
     </section>
     {plan && <Schedule events={latest} now={now} book={scope?.title ?? '全部词书'} close={() => setPlan(false)}/>}
     {expanded && <CurveDialog {...expanded} events={data.events} close={() => setExpanded(undefined)}/>}
     {pending && parked && <Dialog title="开始新一轮复习？" onClose={() => setPending(undefined)}>
       <div className="dialog-body"><p>上次「{parked.title}」还有 {parked.items.length-parked.position} 张。开始新一轮会替换上次的队列，已完成的评分会保留。</p></div>
-      <div className="dialog-actions"><button className="button secondary" onClick={() => start(parked)}>继续上次</button>
-        <button className="button primary" onClick={() => start(pending)}>开始新一轮</button></div>
+      <div className="dialog-actions"><GlassButton className="button secondary" onClick={() => start(parked)}>继续上次</GlassButton>
+        <GlassButton className="button primary" onClick={() => start(pending)}>开始新一轮</GlassButton></div>
     </Dialog>}
   </>
 }

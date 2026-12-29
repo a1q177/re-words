@@ -1,3 +1,4 @@
+import { GlassButton, GlassSwitch } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { useState } from 'react'
 import { Check, Smartphone, Volume2 } from 'lucide-react'
@@ -31,7 +32,7 @@ export function PhoneOptions({ close, initial, apply }:{
       <Choices name="惯用手" value={draft.hand} labels={{left:'左手',right:'右手'}} change={change('hand')}/>
       <label className="setting-row"><span><strong>单手布局</strong>
         <small>朗读键随惯用手移动。开启后，评分区和滑钮也会靠近这一侧。</small></span>
-        <input type="checkbox" role="switch" aria-label="单手布局" checked={draft.reach==='single'}
+        <GlassSwitch aria-label="单手布局" checked={draft.reach==='single'}
           onChange={e=>change('reach')(e.target.checked?'single':'normal')}/></label>
       <Choices name="触屏滑动评分" value={draft.grading} labels={{normal:'右滑记得',reverse:'左滑记得'}} change={change('grading')}/>
       <p className="hint">翻面后{reverse?'左':'右'}滑为待强化，{reverse?'右':'左'}滑为记错了。阅读翻页、键盘和触控板方向保持不变。</p>
@@ -43,8 +44,8 @@ export function PhoneOptions({ close, initial, apply }:{
     </div>
     <div className="dialog-actions">
       <button className="text-link" onClick={()=>setDraft(defaults)}>恢复默认</button>
-      <button className="button secondary" onClick={close}>取消</button>
-      <button className="button primary" onClick={()=>{saveDeckOptions(draft);apply?.(draft);close()}}><Check size={16}/>保存</button>
+      <GlassButton className="button secondary" onClick={close}>取消</GlassButton>
+      <GlassButton className="button primary" onClick={()=>{saveDeckOptions(draft);apply?.(draft);close()}}><Check size={16}/>保存</GlassButton>
     </div>
   </Dialog>
 }

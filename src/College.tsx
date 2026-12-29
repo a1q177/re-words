@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { ShelfGlass } from './GlassEffects.tsx'
 import { useState } from 'react'
@@ -71,7 +72,7 @@ export function College({ install, books=[], only }: { install: Install; books?:
       <button className="cover-hit" aria-label={'试读'+v.name} disabled={!!busy} onClick={()=>void open(v,true)}><Cover id={v.id}/></button>
       <div><h3>{v.name}</h3><p>{v.count} 个词 · {v.note.split(' · ')[0]}</p>
         <div className="volume-actions">
-          <button className="button compact primary" disabled={!!busy} aria-label={'加入'+v.name} onClick={()=>void open(v,false)}><Plus size={15}/>{busy===v.id?'加载中':'加入词书'}</button>
+          <GlassButton material="clear" className="button compact primary" disabled={!!busy} aria-label={'加入'+v.name} onClick={()=>void open(v,false)}><Plus size={15}/>{busy===v.id?'加载中':'加入词书'}</GlassButton>
           <button className="text-link" disabled={!!busy} onClick={()=>void open(v,true)}><BookOpen className="glass-only" size={16} aria-hidden="true"/>试读</button>
         </div>
       </div>
@@ -85,8 +86,8 @@ export function College({ install, books=[], only }: { install: Install; books?:
           <button key={s.id} aria-pressed={i===index} onClick={()=>setIndex(i)}>{s.word}</button>)}</div>
         <EntryPreview key={entry.id} entry={entry}/>
       </div>
-      <div className="dialog-actions"><button className="button secondary" onClick={()=>setPreview(undefined)}>返回</button>
-        <button className="button primary" onClick={()=>{ setPreview(undefined); install(preview.book) }}>加入我的词书</button></div>
+      <div className="dialog-actions"><GlassButton className="button secondary" onClick={()=>setPreview(undefined)}>返回</GlassButton>
+        <GlassButton className="button primary" onClick={()=>{ setPreview(undefined); install(preview.book) }}>加入我的词书</GlassButton></div>
     </Dialog>}
   </section>
 }

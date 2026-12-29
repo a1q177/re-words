@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, FlipHorizontal2, Palette } from 'lucide-react'
@@ -40,8 +41,8 @@ function ThemeDialog({initial,close,apply}:{initial:CardTheme; close:()=>void; a
       <p className="theme-tip">记忆卡片和阅读卡片共用此样式，仅保存在本机。</p>
     </div>
     <div className="dialog-actions">
-      <button type="button" className="button secondary" onClick={close}>取消</button>
-      <button type="button" className="button primary" onClick={()=>{saveCardTheme(draft);apply(draft);close()}}>应用主题</button>
+      <GlassButton type="button" className="button secondary" onClick={close}>取消</GlassButton>
+      <GlassButton type="button" className="button primary" onClick={()=>{saveCardTheme(draft);apply(draft);close()}}>应用主题</GlassButton>
     </div>
   </Dialog>
 }

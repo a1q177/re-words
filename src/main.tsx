@@ -1,3 +1,4 @@
+import { GlassButton, GlassLink } from './GlassControls.tsx'
 import { updateMark } from './marks.ts'
 import { upgradeCet } from './cetResources.ts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -47,7 +48,7 @@ import { useStudyTime } from './studyTime.ts'
 function pageUnavailable() {
   return {default:()=> <section className="panel"><Empty title="页面暂时无法加载"
     text="请检查网络后重新加载。已保存的学习进度会保留。"
-    action={<button className="button secondary" onClick={()=>window.location.reload()}>重新加载</button>}/></section>}
+    action={<GlassButton className="button secondary" onClick={()=>window.location.reload()}>重新加载</GlassButton>}/></section>}
 }
 const Stats = lazy(()=>import('./Stats.tsx').then(m=>({default:m.Stats}),pageUnavailable))
 const ImportPage = lazy(()=>import('./ImportPage.tsx').then(m=>({default:m.ImportPage}),pageUnavailable))
@@ -303,11 +304,12 @@ function App() {
         planned={planFor(data).bookId===book.id}
         plan={()=>{ if(planFor(data).bookId!==book.id)savePlan({...planFor(data),bookId:book.id});window.location.hash='/' }}/>
         : offered ? <College install={install} only={offered}/>
-        : <div className="panel"><Empty title="找不到这个页面" text="词书可能已被移除。" action={<a href="#/" className="button primary">回到主页</a>}/></div>
+        : <div className="panel"><Empty title="找不到这个页面" text="词书可能已被移除。" action={<GlassLink href="#/" className="button primary">回到主页</GlassLink>}/></div>
     }
   }
   const atTable = path === '/study' && data?.session?.mode === 'cards' && data.session.purpose !== 'spelling' && data.session.purpose !== 'dictation' && data.session.position < data.session.items.length
   const inReader=path==='/study' && data?.session?.mode==='book' && data.session.position<data.session.items.length
+  const showNavigation = !atTable && !inReader
   return <div className={atTable ? 'app at-table' : inReader ? 'app in-reader' : 'app'}>
     <GlassLight/>
     <a className="skip-link" href="#main-content" onClick={(event) => {
@@ -317,7 +319,7 @@ function App() {
     <aside className="sidebar">
       <a href="#/" className="brand"><img className="brand-mark" src="./mark.svg" alt=""/><span><strong>词页</strong><small>我的词汇书</small></span></a>
       <nav aria-label="主导航" className="desktop-nav">
-        <NavLens active={selectedNav}/>
+        {showNavigation && <NavLens active={selectedNav}/>}
         {navigation.map(({ key, label, icon: Icon }) => <a key={key} href={`#${key}`} className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={20}/>{label}</a>)}
       </nav>
       <div className="sidebar-bottom"><span className="local-icon"><HardDrive size={17}/></span><span><strong>本地词库</strong><small>保存在此浏览器</small></span></div>
@@ -327,20 +329,22 @@ function App() {
         <a className="mobile-brand brand" href="#/"><img className="brand-mark" src="./mark.svg" alt=""/><strong>词页</strong></a>
         <span className="top-location">{path.startsWith('/practice') ? '专项练习' : path === '/study' ? '学习' : path === '/import' ? '导入' : navigation.find(({ key }) => key === selectedNav)?.label ?? '词页'}</span>
         <div className="top-tools">
-          {path !== '/' && <button className="guide-help lookup-trigger" disabled={!data} onClick={()=>setLookup('')}><Search size={17}/>全站查词</button>}
-          <button className="guide-help" onClick={()=>setGuide(true)} aria-label="新手教程"><CircleHelp size={17}/>新手教程</button>
-          <a className="button top-import" href="#/import"><Plus size={17}/> 导入词书</a></div>
+          {path !== '/' && <GlassButton className="guide-help lookup-trigger" disabled={!data} onClick={()=>setLookup('')}><Search size={17}/>全站查词</GlassButton>}
+          <GlassButton className="guide-help" onClick={()=>setGuide(true)} aria-label="新手教程"><CircleHelp size={17}/>新手教程</GlassButton>
+          <GlassLink className="button top-import" href="#/import"><Plus size={17}/> 导入词书</GlassLink></div>
       </div></header>
       <main key={path} className="content" id="main-content" tabIndex={-1}>
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
         <ToggleStar value={(id,entry)=>{
           const book=data?.books.find(b=>b.id===id)
           if(book) bookmark(book,entry)
-        }}><OpenLookup value={setLookup}><Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense></OpenLookup></ToggleStar>
+        }}><OpenLookup value={setLookup}><Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <GlassButton className="button secondary" onClick={() => window.location.reload()}>重新加载</GlassButton> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense></OpenLookup></ToggleStar>
       </main>
       <footer className="content-footer"><span>词页 v1.6</span><a href="#/settings">备份与同步</a></footer>
     </div>
-    <nav aria-label="移动端导航" className="mobile-nav"><NavLens active={selectedNav}/>{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
+    <nav aria-label="移动端导航" className="mobile-nav">
+      {showNavigation && <NavLens mobile active={selectedNav}/>}
+      {navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>
     {lookup!==undefined && data && <Lookup save={(query,defs)=>persist(prior=>({...prior,books:saveDefinition(prior.books,query,defs)}))} bookmark={bookmark} initial={lookup} books={data.books} mnemonics={data.settings.mnemonics} close={()=>setLookup(undefined)}/>}
     {guide && <Guide lookup={data ? setLookup : undefined} close={()=>{remember('welcome','seen');setGuide(false)}}/>}

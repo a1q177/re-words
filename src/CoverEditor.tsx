@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { useState } from 'react'
 import { Check, ImagePlus } from 'lucide-react'
 import { Cover } from './College.tsx'
@@ -96,8 +97,8 @@ export function CoverEditor({ book, save, close }: { book:Book; save:(cover:Book
     </div>
     <div className="dialog-actions">
       <button className="text-link" disabled={busy} onClick={()=>apply({})}>恢复默认</button>
-      <button className="button secondary" onClick={close}>取消</button>
-      <button className="button primary" disabled={busy} onClick={commit}>{busy?'处理中…':'保存封面'}</button>
+      <GlassButton className="button secondary" onClick={close}>取消</GlassButton>
+      <GlassButton className="button primary" disabled={busy} onClick={commit}>{busy?'处理中…':'保存封面'}</GlassButton>
     </div>
   </Dialog>
 }

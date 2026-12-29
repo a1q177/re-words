@@ -1,6 +1,7 @@
 import { CardThemeButton } from './CardThemePicker.tsx'
 import { CardArt } from './CardArt.tsx'
 import { useCardGlass } from './GlassEffects.tsx'
+import { GlassButton } from './GlassControls.tsx'
 import { readCardTheme, type CardTheme } from './cardThemes.ts'
 import { ExampleText, StarButton } from './WordActions.tsx'
 import { LookupButton } from './Lookup.tsx'
@@ -359,6 +360,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     else choose(ratingForDirection(left,turned,reversed))
   }
   const {drag,suppress,cancel:cancelDrag,handlers}=useCardSwipe({
+    tableCard:card,
     blocked:()=>committing.current||picking||!!knownPeek?.fresh,
     sensitivity:device.sensitivity,
     move:dx=>applyShift(resistedDrag(dx,108)),
@@ -425,6 +427,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const fullscreenSupported=typeof document!=='undefined'&&(document as FullscreenDocument).fullscreenEnabled!==false&&
     Boolean((document.documentElement as FullscreenRoot).requestFullscreen||(document.documentElement as FullscreenRoot).webkitRequestFullscreen)
   return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}
+    {...handlers}
     data-card-theme={theme} data-size={device.cardSize} data-font={device.cardFont} data-controls={device.controls} data-reach={device.reach} data-grading={device.grading}
     onTouchStartCapture={event=>{if(event.touches.length>1){cancelDrag();cancelPick()}}}>
     {glass.lake}
@@ -469,7 +472,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
       </div>
       <div className="stack">
         {!picking&&<><div className="sleeve saffron" aria-hidden="true"/><div className="sleeve pine" aria-hidden="true"/>
-          {!knownPeek?.fresh&&<SwipeEdges handlers={handlers} rightward={edgeHint(false)} leftward={edgeHint(true)}/>}
+          {!knownPeek?.fresh&&<SwipeEdges rightward={edgeHint(false)} leftward={edgeHint(true)}/>}
         </>}
         {picking?<div className="picker-fan" aria-hidden="true">
           {pickerWindow(remaining.length,picker.cursor).map(({index,rel})=>{
@@ -485,7 +488,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
                 place={session.position+index+1} relearn={roundReviews.get(targetKey(preview.target))?.rating==='again'}/>
             </div>
           })}
-        </div>:<div className={'hand '+slide} ref={card} {...handlers}
+        </div>:<div className={'hand '+slide} ref={card}
           onClick={event=>{
             if(isSwipeControl(event.target))return
             if(!suppress.current)answerClick()
@@ -543,17 +546,17 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
         </div>:<div className="rating-controls">
           {options.map(({id,key,icon:Icon})=>{
             const name=id==='again'?(turned?'记错了':'不记得'):id==='known'?'确定记得':turned?'核对后正确':'翻面核对'
-            return <button className={'rate-button '+id} key={name} aria-label={name} disabled={knownPeek?.fresh} onClick={()=>choose(id)}>
+            return <GlassButton material="tinted" className={'rate-button '+id} key={name} aria-label={name} disabled={knownPeek?.fresh} onClick={()=>choose(id)}>
               <span className="rate-icon"><Icon size={20}/></span>
               <span className="rate-copy"><b>{name}</b><small>{id==='hard'&&!turned?'暂不评分':interval(id)+'后复习'}</small></span>
               <kbd>{key}</kbd>
-            </button>
+            </GlassButton>
           })}
         </div>}
         <div className="deck-guide">
           <span className="desk-tip">{miss?'空格继续':'空格翻面 · 方向键评分'}</span>
-          <span className="touch-tip">{miss ? '← 左右滑动卡片继续 →' : <>
-            <span>← {swipeLabel(true,turned,reverse)}</span><b>滑动卡片<i className="edge-guide">或从两侧向内滑</i></b><span>{swipeLabel(false,turned,reverse)} →</span>
+          <span className="touch-tip">{miss ? <>← 左右滑动卡片<i className="edge-guide">或空白处</i>继续 →</> : <>
+            <span>← {swipeLabel(true,turned,reverse)}</span><b>滑动卡片<i className="edge-guide">或空白处</i></b><span>{swipeLabel(false,turned,reverse)} →</span>
           </>}</span>
           <PadButton pad={pad}/>
         </div>

@@ -4,6 +4,47 @@ import { artSize, bendLens, lensCrop } from '../src/optics.ts'
 import { cardThemes, readCardTheme, readSurface, saveCardTheme } from '../src/cardThemes.ts'
 import { remember } from '../src/preferences.ts'
 import { drawWallpaper } from '../src/wallpaper.ts'
+import { createTabBarMotion, TAB_BAR } from '../src/vendor/liquid-glass/glass-tab-bar-motion.ts'
+
+const mobileBar = {
+  w: 356, h: 68,
+  slots: Array.from({length:5},(_,i)=>({x:42+i*68,w:76})),
+}
+
+test('the mobile lens lifts, previews a tab and returns to the current link when cancelled',()=>{
+  const motion=createTabBarMotion(mobileBar,0)
+  const rest=motion.step(1/60)
+  assert.equal(motion.press({x:42,y:34}),true)
+  for(let i=0;i<30;i++)motion.step(1/60)
+  const held=motion.step(1/60)
+  assert.ok(held.up>.95 && held.lens.grow>0 && held.bar.sx>1)
+  motion.move({x:mobileBar.w+50,y:34})
+  const moving=motion.step(1/60)
+  assert.ok(moving.bar.x>0 && moving.bar.x<TAB_BAR.pull)
+  assert.equal(motion.over,4)
+  assert.equal(motion.selected,0)
+  assert.equal(motion.release(false),0)
+  for(let i=0;i<180;i++)motion.step(1/60)
+  assert.deepEqual(motion.step(1/60),rest)
+})
+
+test('the lens settles on the released tab, then follows a resized bar or keyboard selection',()=>{
+  const motion=createTabBarMotion(mobileBar,0)
+  motion.press({x:42,y:34})
+  motion.move({x:178,y:34})
+  assert.equal(motion.release(true),2)
+  for(let i=0;i<180;i++)motion.step(1/60)
+  assert.equal(motion.step(1/60).lens.x,178)
+  const slots=mobileBar.slots.map((_,i)=>({x:36+i*56,w:64}))
+  motion.layout({w:296,h:68,slots})
+  motion.select(4)
+  for(let i=0;i<180;i++)motion.step(1/60)
+  const landed=motion.step(1/60)
+  assert.equal(landed.moving,false)
+  assert.equal(landed.lens.x,slots[4].x)
+  assert.equal(landed.lens.w,slots[4].w)
+  assert.equal(landed.up,0)
+})
 
 test('the plan and card landscapes accept minified colours and stop when the original palette returns',t=>{
   let glass=true

@@ -1,3 +1,4 @@
+import { GlassButton, GlassLink } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Flame, Layers3 } from 'lucide-react'
@@ -132,7 +133,7 @@ export function Stats({data,start,initial}: {data:Data; start:(s:Session)=>void;
   const [level,setLevel] = useState<number>()
   const practice = unfinishedSessions(data).find(s=>s.purpose==='difficult' && s.items[0]?.target.bookId===book?.id)
   if (!book || !report || !history) return <section className="panel"><Empty title="从第一本词书开始" text="每次评分都会更新学习日历和掌握度。"
-    action={<a className="button primary" href="#/books">选择词书</a>}/></section>
+    action={<GlassLink className="button primary" href="#/books">选择词书</GlassLink>}/></section>
   const {counts, words, difficult, chapters} = report
   const orderedChapters = [...chapters].sort(([a],[b])=>a.localeCompare(b,'en',{numeric:true}))
   const studied = words.length-counts[0]
@@ -171,7 +172,7 @@ export function Stats({data,start,initial}: {data:Data; start:(s:Session)=>void;
           <div className="section-head"><div><h2>{level===undefined?'顽固词':levels[level]} · {numberLabel(list.length)}</h2>
             {level===undefined && <p>遗忘至少两次且尚未掌握，每轮最多 20 词。</p>}</div>
             {level!==undefined ? <button className="text-link" onClick={()=>{setLevel(undefined);setPage(0)}}>回到顽固词</button>
-              : (practice || difficult.length>0) && <button className="button primary compact" onClick={practice?()=>start(practice):train}>{practice?'继续训练':'专项训练'}<ArrowRight size={16}/></button>}
+              : (practice || difficult.length>0) && <GlassButton className="button primary compact" onClick={practice?()=>start(practice):train}>{practice?'继续训练':'专项训练'}<ArrowRight size={16}/></GlassButton>}
           </div>
           {!list.length ? <p className="hint">{level===undefined?'目前没有反复遗忘的词。':'这个分组还没有单词。'}</p> :
             <><div className="weak-scroll" key={book.id+'-'+level+'-'+index}>{list.slice(index*size,(index+1)*size).map(w=><details key={w.key}>

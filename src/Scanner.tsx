@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import qr from 'qrcode-generator'
 import type JsQR from 'jsqr'
@@ -32,10 +33,10 @@ export function Code({ code, label }: { code: string; label: string }) {
         style={expand ? undefined : { width: `max(min(100%, ${image.grid * 3}px), round(down, min(380px, 100%), ${image.grid}px))` }}/></button>
     <details className="code-details"><summary>查看或复制连接码</summary>
       <textarea readOnly rows={2} aria-label={label + '文本'} value={code} onFocus={event => event.target.select()}/>
-      <button type="button" className="button compact secondary" onClick={async () => {
+      <GlassButton type="button" className="button compact secondary" onClick={async () => {
         try { await navigator.clipboard.writeText(code); setCopy('已复制') }
         catch { setCopy('请选中上方文字复制') }
-      }}><Copy size={15}/>{copy || '复制连接码'}</button>
+      }}><Copy size={15}/>{copy || '复制连接码'}</GlassButton>
     </details>
   </>
 }
@@ -120,13 +121,13 @@ export function Scanner({ submit, reply, camera }: { submit: (value: string) => 
     {scan && <>
       <div className="camera-view"><video ref={target} playsInline muted autoPlay/><div/></div>
       <p>让二维码完整出现在画面中，保持清晰。</p>
-      <div className="actions"><button className="button secondary compact" onClick={() => setFront(!front)}>切换镜头</button>
-        <button className="button secondary compact" onClick={() => setScan(false)}>关闭相机</button></div>
+      <div className="actions"><GlassButton className="button secondary compact" onClick={() => setFront(!front)}>切换镜头</GlassButton>
+        <GlassButton className="button secondary compact" onClick={() => setScan(false)}>关闭相机</GlassButton></div>
     </>}
     {error && <p className="inline-error" role="alert">{error}</p>}
     {!cameraAvailable && <p>当前浏览器无法直接打开相机，可选择二维码图片或粘贴连接码。</p>}
     <div className="actions">
-      {!scan && cameraAvailable && <button className="button primary" onClick={() => { setError(''); setScan(true) }}><Camera size={17}/>开启相机</button>}
+      {!scan && cameraAvailable && <GlassButton className="button primary" onClick={() => { setError(''); setScan(true) }}><Camera size={17}/>开启相机</GlassButton>}
       <label className="button secondary file-button"><ImagePlus size={18}/>识别图片
         <input type="file" accept="image/*" aria-label="识别二维码图片" onChange={event => {
           const file = event.target.files?.[0]
@@ -139,7 +140,7 @@ export function Scanner({ submit, reply, camera }: { submit: (value: string) => 
       <summary>粘贴{reply ? '回传码' : '配对码'}文本</summary>
       <textarea rows={3} maxLength={2300} autoComplete="off" spellCheck={false} value={text} aria-label="粘贴连接码" placeholder="粘贴另一台设备复制的连接码"
         onChange={event => setText(event.target.value)}/>
-      <button className="button primary compact" disabled={!text.trim()} onClick={() => submit(text)}>使用连接码</button>
+      <GlassButton className="button primary compact" disabled={!text.trim()} onClick={() => submit(text)}>使用连接码</GlassButton>
     </details>
   </div>
 }

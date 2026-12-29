@@ -176,7 +176,7 @@ export function showGlassArt(canvas:HTMLCanvasElement,{kind,sky}:Scene) {
   const deck=kind==='deck'
   // Measure the hand, never the turning face (its projected width reaches zero).
   const host=deck?canvas.closest<HTMLElement>('.hand,.theme-stack')!:canvas.parentElement!
-  const query=matchMedia(deck?motion:'(min-width:781px) and (hover:hover) and (pointer:fine) and '+motion)
+  const query=matchMedia(kind==='shelf'?'(min-width:781px) and (hover:hover) and (pointer:fine) and '+motion:motion)
   const root=document.documentElement
   let lens:ReturnType<typeof attachLens>,stopped=false,loading=false,fallback=false
   let frame=0,last=''

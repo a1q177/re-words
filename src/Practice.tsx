@@ -1,3 +1,4 @@
+import { GlassButton, GlassLink } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Bookmark, ChevronRight, Headphones, ListRestart, PencilLine, Play, RotateCcw, Volume2, WalletCards } from 'lucide-react'
@@ -64,7 +65,7 @@ export function Practice({data,start,initial}:{data:Data; start:(s:Session)=>voi
         '收录曾经答错的词，优先练习上次答错的义项。':'根据释义拼写，或听发音写单词。可按词书和关键词筛选。'}</p>
       {!lists[source].length ? <Empty title={source==='starred'?'还没有生词':source==='mistakes'?'还没有错词':'还没有词条'}
         text={source==='starred'?'在卡片背面或阅读时点书签，也可以在全站查词中收藏。':'选择词书开始学习后再来看看。'}
-        action={source==='starred'?<button className="button secondary" onClick={()=>open('')}>全站查词</button>:<a className="button secondary" href="#/books">选择词书</a>}/> :
+        action={source==='starred'?<GlassButton className="button secondary" onClick={()=>open('')}>全站查词</GlassButton>:<GlassLink className="button secondary" href="#/books">选择词书</GlassLink>}/> :
       <>
         <div className="practice-filters">
           <label className="control"><span>筛选词条</span><input type="search" placeholder="单词或释义" value={query} onChange={e=>{setQuery(e.target.value);setVisible(30)}}/></label>
@@ -77,9 +78,9 @@ export function Practice({data,start,initial}:{data:Data; start:(s:Session)=>voi
         <div className="actions practice-actions">
           {ordered.map((mode,i)=>{
             const Icon=mode===source?WalletCards:icons[mode]
-            return <button key={mode} disabled={!n} className={'button '+(i?'secondary':'primary')} onClick={()=>begin(mode)}><Icon size={16}/>{mode===source?'卡片':exerciseLabels[mode]}</button>
+            return <GlassButton key={mode} disabled={!n} className={'button '+(i?'secondary':'primary')} onClick={()=>begin(mode)}><Icon size={16}/>{mode===source?'卡片':exerciseLabels[mode]}</GlassButton>
           })}
-          <button className="button secondary" disabled={!n} onClick={()=>setPlayer((random?randomOrder(rows):rows).slice(0,n))}><Play size={16}/>连播</button>
+          <GlassButton className="button secondary" disabled={!n} onClick={()=>setPlayer((random?randomOrder(rows):rows).slice(0,n))}><Play size={16}/>连播</GlassButton>
         </div>
         <p className="quiet">本轮 {n} 词 · 评分会更新复习计划，连播不计分。</p>
         <div className="practice-list">
@@ -97,8 +98,8 @@ export function Practice({data,start,initial}:{data:Data; start:(s:Session)=>voi
     </section>
     {pending && <Dialog title="已有同类练习" onClose={()=>setPending(undefined)}>
       <div className="dialog-body"><p>新一轮将替换未完成的「{pending.title}」，原有评分会保留。</p></div>
-      <div className="dialog-actions"><button className="button secondary" onClick={()=>start(existing.find(s=>s.purpose===pending.purpose)!)}>继续原练习</button>
-        <button className="button primary" onClick={()=>start(pending)}>开始新一轮</button></div>
+      <div className="dialog-actions"><GlassButton className="button secondary" onClick={()=>start(existing.find(s=>s.purpose===pending.purpose)!)}>继续原练习</GlassButton>
+        <GlassButton className="button primary" onClick={()=>start(pending)}>开始新一轮</GlassButton></div>
     </Dialog>}
     {player && <Player rows={player} close={()=>setPlayer(undefined)}/>}
   </>
@@ -146,10 +147,10 @@ function Player({rows,close}:{rows:PracticeRow[];close:()=>void}) {
   return <Dialog title={'单词连播 · '+(index+1)+' / '+rows.length} onClose={close}>
     <div className="dialog-body practice-player"><h2 lang="en">{row.word}</h2><p>{row.meaning}</p>
       <div className="actions">
-        <button className="button secondary" disabled={!index} onClick={()=>go(index-1)}>上一个</button>
-        <button className="button primary" onClick={()=>playing&&!error?setPlaying(false):go(ended&&index+1===rows.length?0:index)}>
-          {error?'重试':playing?'暂停':ended&&index+1===rows.length?'重新播放':'播放'}</button>
-        <button className="button secondary" disabled={index+1===rows.length} onClick={()=>go(index+1)}>下一个</button>
+        <GlassButton className="button secondary" disabled={!index} onClick={()=>go(index-1)}>上一个</GlassButton>
+        <GlassButton className="button primary" onClick={()=>playing&&!error?setPlaying(false):go(ended&&index+1===rows.length?0:index)}>
+          {error?'重试':playing?'暂停':ended&&index+1===rows.length?'重新播放':'播放'}</GlassButton>
+        <GlassButton className="button secondary" disabled={index+1===rows.length} onClick={()=>go(index+1)}>下一个</GlassButton>
       </div>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <Select label="朗读后停留" value={delay} change={setDelay}>{[1,2,4,6].map(i=><option key={i} value={i}>{i} 秒</option>)}</Select>
@@ -177,7 +178,7 @@ export function Writing({session,entries,word,bookId,rate,undo}:{session:Session
     <div className="progress-track"><span style={{width:100*(session.position+1)/session.items.length+'%'}}/></div>
     <h1>{listening?'听音写词':'看释义拼写'}</h1>
     {listening && !checked ? <>
-      <button className="button secondary" onClick={replay}><Volume2 size={18}/>再听一次</button>
+      <GlassButton className="button secondary" onClick={replay}><Volume2 size={18}/>再听一次</GlassButton>
       {error && <p className="inline-error" role="alert">{error}
         <button className="text-link" onClick={()=>setUseMeaning(true)}>本题改看释义</button></p>}
     </>:<p className="writing-meaning">{meanings || '暂无释义'}</p>}
@@ -189,8 +190,8 @@ export function Writing({session,entries,word,bookId,rate,undo}:{session:Session
         <p>确认后记为「{ratingLabels[rating]}」。{rating==='again'?'看过答案后重填正确记为「待强化」。':''}</p>
       </div>}
       <div className="actions">
-        {checked && <button type="button" className="button secondary" onClick={()=>{setRetried(true);setChecked(false);setInput('');field.current?.focus()}}>重填</button>}
-        <button className="button primary" type="submit">{checked?(last?'完成练习':'记分并继续'):input.trim()?'核对拼写':'查看答案'}<ChevronRight size={16}/></button>
+        {checked && <GlassButton type="button" className="button secondary" onClick={()=>{setRetried(true);setChecked(false);setInput('');field.current?.focus()}}>重填</GlassButton>}
+        <GlassButton className="button primary" type="submit">{checked?(last?'完成练习':'记分并继续'):input.trim()?'核对拼写':'查看答案'}<ChevronRight size={16}/></GlassButton>
       </div>
     </form>
     {session.undo && <button className="text-link" onClick={undo}><RotateCcw size={14}/>撤销上一题</button>}

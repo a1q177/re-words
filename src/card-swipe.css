@@ -4,6 +4,17 @@
 .touch-tip b { font-weight:inherit; }
 @media (any-pointer:coarse) and (min-width:600px) and (min-height:571px) {
   .edge-guide { display:inline; font-style:normal; }
+  /* Leave the space beside the picker and the scrollable play area open to
+     horizontal swipes. Vertical scrolling and pinch zoom stay native. */
+  .table-view:not(.browse-stage) { --swipe-blank:1; touch-action:pan-y pinch-zoom; }
+  .table-view .felt {
+    touch-action:pan-y pinch-zoom;
+    user-select:none; -webkit-user-select:none;
+  }
+  /* Only the visible arrow is directional. Its surrounding margin can
+     initiate a swipe in either direction, even inside the old edge strip. */
+  .felt .swipe-edge { pointer-events:none; }
+  .felt .swipe-edge > span { pointer-events:auto; }
   .reader .reading-paper { padding-inline:clamp(56px,5.3vw,72px); }
   .paper-edges {
     display:block; position:fixed; inset:max(190px,23vh) 0 max(124px,19vh);

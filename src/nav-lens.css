@@ -22,6 +22,9 @@
   position:absolute;
   left:0;
   top:0;
+  width:var(--nav-w);
+  height:var(--nav-h);
+  color:var(--blue-dark);
   border-radius:50px;
   background:radial-gradient(ellipse 66% 79% at var(--nav-flare,25%) -20%,var(--lens-flash),transparent),
     var(--edge-shine),linear-gradient(var(--lens-fill),var(--lens-fill)),var(--lens-base);
@@ -31,6 +34,23 @@
   transform:translate3d(var(--nav-x,0),var(--nav-y,0),0);
 }
 :root[data-surface=glass] .nav-lens[data-ready] { visibility:visible; }
+/* A moving lens paints the labels into the glass. Hide the flat selection
+   only after the first frame, so a missed draw cannot hide the active tab. */
+:root[data-surface=glass] .app :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits) {
+  isolation:isolate;
+  user-select:none;
+  -webkit-user-select:none;
+}
+@supports (overflow-clip-margin:12px) {
+  :root[data-surface=glass] .app :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits) {
+    overflow:clip;
+    overflow-clip-margin:12px;
+  }
+}
+:root[data-surface=glass] .app [data-glass-moving]:not(.mobile-nav) > .nav-lens { opacity:0; transition:none; }
+:root[data-surface=glass] .app [data-glass-traveling] > :is(button[aria-pressed=true],a.active[aria-current]) {
+  color:var(--sub); transition:none;
+}
 :root[data-surface=glass] .app .nav-lens ~ button[aria-pressed] {
   position:relative; border-color:transparent; border-radius:22px;
 }
@@ -65,7 +85,7 @@
     max-width:520px;
     min-height:68px;
     margin-inline:auto;
-    padding:5px;
+    padding:4px 8px;
     grid-template-columns:repeat(5,minmax(0,1fr));
     border-radius:100px;
     background:var(--edge-shine),var(--overlay);
@@ -76,6 +96,17 @@
     touch-action:pan-y pinch-zoom;
     user-select:none;
     -webkit-user-select:none;
+  }
+  :root[data-surface=glass] .app nav.mobile-nav[data-glass-host] { border-width:0; }
+  :root[data-surface=glass] .app nav.mobile-nav[data-glass-host]:not([data-glass-animating]) > .nav-lens {
+    left:-4px; width:calc(var(--nav-w) + 8px);
+  }
+  :root[data-surface=glass] .app nav.mobile-nav[data-glass-animating] > .nav-lens {
+    transform:none;
+    transition:none;
+  }
+  :root[data-surface=glass] .app nav.mobile-nav[data-glass-animating] a:is(:active,[data-preview]) svg {
+    transform:none;
   }
   :root[data-surface=glass] nav.mobile-nav a {
     touch-action:pan-y pinch-zoom;
@@ -88,6 +119,9 @@
   }
   :root[data-surface=glass] .app nav.mobile-nav[data-sliding] a.active[aria-current] { color:var(--ink); }
   :root[data-surface=glass] .app nav.mobile-nav[data-sliding] a[data-preview][href] { color:var(--blue-dark); }
+  :root[data-surface=glass] .app nav.mobile-nav[data-glass-moving] a:is([data-preview],.active)[href] {
+    color:var(--ink); transition:none;
+  }
 }
 @media(prefers-reduced-motion:no-preference) {
   :root[data-surface=glass] .nav-lens {

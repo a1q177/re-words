@@ -1,3 +1,4 @@
+import { GlassButton, GlassSwitch } from './GlassControls.tsx'
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Touchpad, TouchpadOff } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -43,11 +44,11 @@ export function PadSettings({mode,change}: Prefs) {
   return <>
     <label className="setting-row"><span><strong>触控板双指横滑</strong>
       <small>词卡左滑不记得，右滑确定记得。书本左滑下一词，右滑上一词。</small></span>
-      <input type="checkbox" role="switch" aria-label="触控板双指横滑" checked={mode !== 'off'}
+      <GlassSwitch aria-label="触控板双指横滑" checked={mode !== 'off'}
         onChange={e => change(e.target.checked ? 'natural' : 'off')}/></label>
     {mode !== 'off' && <label className="setting-row"><span><strong>反转左右方向</strong>
       <small>如果卡片和手指移动方向相反，请切换这项。</small></span>
-      <input type="checkbox" role="switch" aria-label="反转左右方向" checked={mode === 'reverse'}
+      <GlassSwitch aria-label="反转左右方向" checked={mode === 'reverse'}
         onChange={e => change(e.target.checked ? 'reverse' : 'natural')}/></label>}
   </>
 }
@@ -80,7 +81,7 @@ export function PadButton({pad}: {pad: Pad}) {
         <PadSettings mode={pad.mode} change={pad.change}/>
         <p>单指点卡片翻面。翻面核对后，左滑表示记错，右滑表示答对但还需强化。选过「不记得」后，左右滑都能继续。</p>
       </div>
-      <div className="dialog-actions"><button className="button primary" onClick={() => setOpen(false)}>完成</button></div>
+      <div className="dialog-actions"><GlassButton className="button primary" onClick={() => setOpen(false)}>完成</GlassButton></div>
     </Dialog>,document.body)}
   </>
 }

@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import type { Session } from './model.ts'
 import { Dialog } from './ui.tsx'
 
@@ -19,8 +20,8 @@ export function SessionChoice({ previous, next, selfTest = false, start, close }
       <p>按「{range(next)}」开始 {next.items.length} {unit}，会替换本书上次的{reading?'阅读位置':'自由练习队列，已有评分会保留'}。</p>
     </div>
     <div className="dialog-actions">
-      <button className="button secondary" onClick={()=>choose(previous)}>继续上次</button>
-      <button className="button primary" onClick={()=>choose(next)}>{selfTest?'按当前范围自测':'开始新一轮'}</button>
+      <GlassButton className="button secondary" onClick={()=>choose(previous)}>继续上次</GlassButton>
+      <GlassButton className="button primary" onClick={()=>choose(next)}>{selfTest?'按当前范围自测':'开始新一轮'}</GlassButton>
     </div>
   </Dialog>
 }

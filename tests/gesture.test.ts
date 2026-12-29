@@ -23,7 +23,7 @@ test('reverse swaps only the two swipe directions, including the revealed card a
   assert.equal(swipeLabel(false,false,true),'不记得')
 })
 
-test('tablet margins accept inward motion only, returning to the start cancels a rating',()=>{
+test('only the tablet arrows constrain the drag to their inward direction',()=>{
   for(const edge of ['left','right'] as const){
     const sign=edge==='left'?1:-1
     const forward=inwardDrag(sign*115,edge)
@@ -34,8 +34,19 @@ test('tablet margins accept inward motion only, returning to the start cancels a
     assert.equal(swipeCommit(inwardDrag(0,edge),0,448,600),false)
     assert.equal(inwardDrag(-sign*115,edge),0)
   }
-  assert.equal(inwardDrag(-115),-115)
-  assert.equal(inwardDrag(115),115)
+})
+
+test('empty space on either side of a study card accepts both swipe directions',()=>{
+  for(const origin of [160,1024-160]){
+    for(const dx of [-115,115]){
+      assert.ok(swipeOriginAllowed(origin,1024))
+      const travel=inwardDrag(dx)
+      assert.equal(travel,dx)
+      assert.ok(swipeCommit(travel,0,448,600))
+      assert.equal(ratingForDirection(travel<0,false),dx<0?'again':'known')
+      assert.equal(ratingForDirection(travel<0,true,true),dx<0?'hard':'again')
+    }
+  }
 })
 
 test('tablet edges use the card threshold while paper keeps its stricter direction guard',()=>{

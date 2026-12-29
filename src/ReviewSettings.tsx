@@ -1,3 +1,4 @@
+import { GlassButton, GlassSwitch } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { Appearance } from './Appearance.tsx'
 import { localVoiceOnly } from './audioCache.ts'
@@ -85,11 +86,11 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
   }
   return <>
     <div className="page-heading with-action"><div><h1>设置与备份</h1><p className="page-intro">同步手机和电脑的进度，管理本机数据与学习偏好。</p></div>
-      <button type="button" className="button secondary compact" onClick={()=>{
+      <GlassButton type="button" className="button secondary compact" onClick={()=>{
         const panel=document.getElementById('appearance')
         panel?.scrollIntoView({block:'center'})
         panel?.querySelector<HTMLButtonElement>('.surface-options [aria-pressed=true]')?.focus({preventScroll:true})
-      }}><Palette size={16}/>外观与卡片</button>
+      }}><Palette size={16}/>外观与卡片</GlassButton>
     </div>
     <SyncPanel data={data} restore={restore} choose={inspect} download={download} exportCurrent={exportCurrent} lastExport={lastExport}
       status={status} completed={() => synced('pair')} files={() => { setFiles('start'); setError('') }}/>
@@ -98,11 +99,11 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
       <section className="panel settings-panel">
         <div className="section-head"><div><h2><Settings2 size={20}/> 学习偏好</h2><p>用于下一张卡片或下一页词条。</p></div></div>
         <label className="setting-row"><span><strong>默认遮住中文释义</strong><small>书本模式先尝试回忆，再点按揭示。</small></span>
-          <input type="checkbox" role="switch" checked={data.settings.mask} onChange={(event) => {remember('mask-en','no');update({ ...data.settings, mask: event.target.checked })}}/></label>
+          <GlassSwitch checked={data.settings.mask} onChange={(event) => {remember('mask-en','no');update({ ...data.settings, mask: event.target.checked })}}/></label>
         <label className="setting-row"><span><strong>显示助记内容</strong><small>谐音仅供联想，发音请参考音标和朗读。</small></span>
-          <input type="checkbox" role="switch" checked={data.settings.mnemonics} onChange={(event) => update({ ...data.settings, mnemonics: event.target.checked })}/></label>
+          <GlassSwitch checked={data.settings.mnemonics} onChange={(event) => update({ ...data.settings, mnemonics: event.target.checked })}/></label>
         <label className="setting-row"><span><strong>仅用本机语音</strong><small>开启后使用本机英语语音。关闭时会向百度预取单词和例句，有道作为单词发音备用。</small></span>
-          <input type="checkbox" role="switch" checked={local} onChange={e=>{setLocal(e.target.checked);remember('voice',e.target.checked?'local':'online')}}/></label>
+          <GlassSwitch checked={local} onChange={e=>{setLocal(e.target.checked);remember('voice',e.target.checked?'local':'online')}}/></label>
         <PadSettings mode={data.settings.touchpad ?? 'natural'} change={touchpad => update({...data.settings,touchpad})}/>
         {embeddedSpeech() && <p className="hint">这份网页内置美式英语合成朗读。多音词和专有名词可能读错，请参考对应音标。词书内没有录音的词和例句按上面的设置朗读。</p>}
       </section>
@@ -110,7 +111,7 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
         <div className="section-head"><div><h2><HardDrive size={20}/> 本地数据</h2><p>{data.books.length} 本词书 · {numberLabel(data.events.length)} 条学习记录</p></div></div>
         <p>备份包含词条、例句、校对结果和复习记录。换设备、换浏览器或清理数据前，请先导出。</p>
         {embeddedSpeech() && <p className="hint">转到另一台设备时，请同时保留这份网页和最新备份。音频保存在网页中。</p>}
-        <div className="actions"><button className="button primary" onClick={exportCurrent}><Download size={18}/> 导出备份</button>
+        <div className="actions"><GlassButton className="button primary" onClick={exportCurrent}><Download size={18}/> 导出备份</GlassButton>
           <label className="button secondary file-button"><Upload size={18}/> 导入备份{fileInput('导入 JSON 备份')}</label></div>
         {error && !incoming && !files && !remove && <p className="inline-error" role="alert"><AlertCircle size={17}/>{error}</p>}
         <p className="hint local-note"><ShieldCheck size={16}/> 词书和进度保存在此浏览器。</p>
@@ -130,11 +131,11 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
         </ol>}
         <p>同步文件包含词书、自定义封面、书签与批注、进度和作答，省略导入原文和设备偏好。JSON 是明文文件，请妥善保管。</p>
         <div className="sync-file-actions">
-          <button className="button secondary" onClick={() => {
+          <GlassButton className="button secondary" onClick={() => {
             try { setError(''); download(data, true) }
             catch (cause) { setError(cause instanceof Error ? cause.message : '无法导出同步文件。') }
-          }}><Download size={18}/>导出同步文件</button>
-          {files === 'merged' ? <button className="button primary" onClick={closeImport}>完成</button> :
+          }}><Download size={18}/>导出同步文件</GlassButton>
+          {files === 'merged' ? <GlassButton className="button primary" onClick={closeImport}>完成</GlassButton> :
             <label className="button primary file-button"><Upload size={18}/>{restoring ? '读取中…' : '选择文件合并'}{fileInput('选择文件合并')}</label>}
         </div>
         {error && <p className="inline-error" role="alert">{error}</p>}
@@ -154,10 +155,10 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
             <MergeChoices differences={preview.differences} selected={selected} change={setSelected} disabled={restoring}/>
             <p>各类任务保留最近进度，合并前自动备份。{files && '此次只更新本机。'}</p>
           </>}
-        <button className="button secondary compact" onClick={exportCurrent}><Download size={16}/> 先导出当前备份</button>
+        <GlassButton className="button secondary compact" onClick={exportCurrent}><Download size={16}/> 先导出当前备份</GlassButton>
         {error && <p className="inline-error" role="alert">{error}</p>}</div>
-      <div className="dialog-actions"><button className="button secondary" disabled={restoring} onClick={closeImport}>取消</button>
-        <button className="button primary" disabled={restoring || (!replace && (!preview || preview instanceof Error))} onClick={async () => {
+      <div className="dialog-actions"><GlassButton className="button secondary" disabled={restoring} onClick={closeImport}>取消</GlassButton>
+        <GlassButton className="button primary" disabled={restoring || (!replace && (!preview || preview instanceof Error))} onClick={async () => {
           setRestoring(true)
           try {
             if (replace && !files) await restore(incoming, '恢复前', data)
@@ -168,12 +169,12 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
           }
           catch (e) { setError(e instanceof Error && /[\u4e00-\u9fff]/.test(e.message) ? e.message : '保存失败，原有数据没有被替换。') }
           finally { setRestoring(false) }
-        }}>{restoring ? '保存中…' : replace ? '确认恢复' : '确认合并'}</button></div>
+        }}>{restoring ? '保存中…' : replace ? '确认恢复' : '确认合并'}</GlassButton></div>
     </Dialog>}
     {remove && <Dialog title="删除词书" onClose={() => { if (!restoring) { setError(''); setRemove(null) } }}>
       <div className="dialog-body"><p>从本机删除「{remove.title}」及其学习记录。删除前会自动备份。另一台设备仍保留这本书时，再次合并会加回来。</p>
         {error && <p className="inline-error" role="alert">{error}</p>}</div>
-      <div className="dialog-actions"><button className="button secondary" disabled={restoring} onClick={() => { setError(''); setRemove(null) }}>取消</button>
+      <div className="dialog-actions"><GlassButton className="button secondary" disabled={restoring} onClick={() => { setError(''); setRemove(null) }}>取消</GlassButton>
         <button className="button danger" disabled={restoring} onClick={async () => {
           setRestoring(true)
           try { await deleteBook(remove); setRemove(null); setError('') }

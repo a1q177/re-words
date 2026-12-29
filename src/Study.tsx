@@ -1,3 +1,4 @@
+import { GlassButton, GlassLink } from './GlassControls.tsx'
 import { useMemo, useRef, useState } from 'react'
 import { BookOpenText, CheckCircle2, Undo2, WalletCards } from 'lucide-react'
 import { Writing } from './Practice.tsx'
@@ -34,7 +35,7 @@ export function Study({ data, start, move, rate, pick, shuffle, undo, edit, setM
   const pad = { gesture, mode: data.settings.touchpad ?? 'natural', change: setPad }
   const session = data.session
   if (!session) return <div className="panel"><Empty icon={<BookOpenText size={24}/>} title="还没有学习任务" text="先在词书中选一个章节或字母范围。"
-    action={<a className="button primary" href="#/books">打开词书</a>}/></div>
+    action={<GlassLink className="button primary" href="#/books">打开词书</GlassLink>}/></div>
   const item = session.items[session.position]
   const book = data.books.find((candidate) => candidate.id === (item?.target.bookId ?? session.scope?.bookId))
   const jump = (position: number) => move(session.id, position)
@@ -96,14 +97,14 @@ export function Study({ data, start, move, rate, pick, shuffle, undo, edit, setM
     {chooseTest}
     <div className="study-top"><div><p className="context-label"><a href={back}>{practice ? '专项练习' : session.scope ? '词书详情' : '复习'}</a> / {session.mode === 'book' ? '书本学习' : practice ? '练习结果' : '记忆卡片'}</p>
       <h1>{session.title}</h1></div>
-      {session.mode === 'book' && item && openCards && <button className="button secondary" onClick={openCards}><WalletCards size={18}/> 切换卡片</button>}
+      {session.mode === 'book' && item && openCards && <GlassButton className="button secondary" onClick={openCards}><WalletCards size={18}/> 切换卡片</GlassButton>}
     </div>
     {item && <div className="study-progress"><div className="progress-track" role="progressbar" aria-label="本轮进度"
       aria-valuemin={0} aria-valuemax={session.items.length} aria-valuenow={session.position}><span style={{ width: `${progress}%` }}/></div>
       <span>{showing} / {session.items.length}</span></div>}
     {!item ? <Finish data={data} session={session} back={back} openCards={openCards} undo={()=>{setKnownPeek(null);undo()}}/>
       : <Empty title="这条内容已被移除" text="可以跳过这条内容继续学习。"
-        action={<button className="button primary" onClick={() => jump(session.position + 1)}>跳过</button>}/>}
+        action={<GlassButton className="button primary" onClick={() => jump(session.position + 1)}>跳过</GlassButton>}/>}
   </div>
 }
 
@@ -119,11 +120,11 @@ function Finish({ data, session, back, openCards, undo }: { data: Data; session:
       : `已为 ${events.size} 个词条安排下次复习。`}</p>
     {session.mode === 'cards' && <div className="finish-stats">{(['known', 'hard', 'again'] as const).map((rating) =>
       <div key={rating} className={rating}><strong>{counts[rating]}</strong><span>{ratingLabels[rating]}</span></div>)}</div>}
-    <div className="actions">{session.mode === 'cards' && session.undo && <button className="button secondary" onClick={undo}><Undo2 size={17}/> 撤销上一题</button>}
-      <a className="button secondary" href="#/">回到主页</a>
-      {practice && <a className="button secondary" href={back}>返回专项练习</a>}
-      {session.scope && <a className="button secondary" href={back}>返回词书</a>}
-      {session.mode === 'book' && openCards ? <button className="button primary" onClick={openCards}><WalletCards size={18}/> 开始卡片检验</button>
-        : <a className="button primary" href="#/review">查看复习</a>}</div>
+    <div className="actions">{session.mode === 'cards' && session.undo && <GlassButton className="button secondary" onClick={undo}><Undo2 size={17}/> 撤销上一题</GlassButton>}
+      <GlassLink className="button secondary" href="#/">回到主页</GlassLink>
+      {practice && <GlassLink className="button secondary" href={back}>返回专项练习</GlassLink>}
+      {session.scope && <GlassLink className="button secondary" href={back}>返回词书</GlassLink>}
+      {session.mode === 'book' && openCards ? <GlassButton className="button primary" onClick={openCards}><WalletCards size={18}/> 开始卡片检验</GlassButton>
+        : <GlassLink className="button primary" href="#/review">查看复习</GlassLink>}</div>
   </section>
 }

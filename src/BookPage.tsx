@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { SessionChoice } from './SessionChoice.tsx'
 import { CoverEditor } from './CoverEditor.tsx'
 import { OpenLookup } from './WordActions.tsx'
@@ -43,14 +44,14 @@ export function BookPage({ book, mnemonics, start, edit, sessions, planned, plan
   return <>
     <div className="page-heading book-heading"><div><p className="context-label"><a href="#/books">我的词书</a> / 词书详情</p><h1>{book.title}</h1>
       <p className="page-intro">选择范围学习，或用本书<a className="text-link" href={'#/practice/'+encodeURIComponent(book.id)}>练拼写与听写 →</a></p></div>
-      <button className="button secondary" onClick={() => edit(book.id, { id: makeId(), word: '', chapter: scope.unit === '未分组' ? '' : scope.unit,
-        flags: [], senses: [newSense()] })}><Plus size={18}/> 添加词条</button>
+      <GlassButton className="button secondary" onClick={() => edit(book.id, { id: makeId(), word: '', chapter: scope.unit === '未分组' ? '' : scope.unit,
+        flags: [], senses: [newSense()] })}><Plus size={18}/> 添加词条</GlassButton>
     </div>
     {pending && <SessionChoice {...pending} start={start} close={()=>setPending(undefined)}/>}
     {coverOpen && <CoverEditor book={book} close={()=>setCoverOpen(false)} save={cover=>{setCover(cover);setCoverOpen(false)}}/>}
     <div className="book-tools">
       <button className="text-link edit-cover" onClick={()=>setCoverOpen(true)}><Cover id={book.id} cover={book.cover}/>自定义封面</button>
-      <button className="button compact primary" onClick={plan}>{planned?'查看今日计划':'设为每日学习词书'}</button>
+      <GlassButton className="button compact primary" onClick={plan}>{planned?'查看今日计划':'设为每日学习词书'}</GlassButton>
       <a className="text-link" href={'#/stats/'+encodeURIComponent(book.id)}>查看掌握度 →</a>
     </div>
     {sessions.map(s=><button className="resume-line" key={s.id} onClick={()=>start(s)}><Bookmark size={16}/>继续{s.mode==='book'?'上次阅读':s.purpose==='daily'?'每日新词':'自由练习'}{s.shuffled && ' · 乱序'}<span>{s.position+1} / {s.items.length} →</span></button>)}
@@ -83,8 +84,8 @@ export function BookPage({ book, mnemonics, start, edit, sessions, planned, plan
         {examples && <Select label="卡片正面" value={cardStyle} change={(value) => setCardStyle(value === 'example' ? value : 'word')}>
           <option value="word">只看单词</option><option value="example">例句提示</option>
         </Select>}
-        <div className="actions"><button className="button secondary" disabled={!words} onClick={() => begin(studyOrder(startCards(book, scope, cardStyle, includeSupplements), shuffle))}><WalletCards size={18}/> 记忆卡片</button>
-          <button className="button primary" disabled={!words} onClick={() => begin(studyOrder(startReading(book, scope, includeSupplements), shuffle))}><BookOpenText size={18}/> 书本学习</button></div>
+        <div className="actions"><GlassButton className="button secondary" disabled={!words} onClick={() => begin(studyOrder(startCards(book, scope, cardStyle, includeSupplements), shuffle))}><WalletCards size={18}/> 记忆卡片</GlassButton>
+          <GlassButton className="button primary" disabled={!words} onClick={() => begin(studyOrder(startReading(book, scope, includeSupplements), shuffle))}><BookOpenText size={18}/> 书本学习</GlassButton></div>
       </div>
     </section>
     <section className="panel entry-panel">
@@ -108,9 +109,9 @@ export function BookPage({ book, mnemonics, start, edit, sessions, planned, plan
           <button className="icon-button" aria-label={`编辑 ${entry.word}`} title="编辑词条" onClick={() => edit(book.id, entry)}><Pencil size={17}/></button>
         </div>
       </article>)}</div> : <Empty title="这个范围没有词条" text="试试放宽筛选条件，或添加词条。"/>}
-      {totalPages > 1 && <div className="pagination"><button className="button secondary compact" disabled={!visiblePage} onClick={() => setPage(visiblePage - 1)}>上一页</button>
+      {totalPages > 1 && <div className="pagination"><GlassButton className="button secondary compact" disabled={!visiblePage} onClick={() => setPage(visiblePage - 1)}>上一页</GlassButton>
         <span>{visiblePage + 1} / {totalPages}</span>
-        <button className="button secondary compact" disabled={visiblePage >= totalPages - 1} onClick={() => setPage(visiblePage + 1)}>下一页</button></div>}
+        <GlassButton className="button secondary compact" disabled={visiblePage >= totalPages - 1} onClick={() => setPage(visiblePage + 1)}>下一页</GlassButton></div>}
     </section>
     {(book.id===cet4Id || book.id===cet6Id) && <CetCredits/>}
     {book.id===textbookBId && <p className="source-line">B 版教材按课次编排，同一词在不同课次保留各自的释义和例句。

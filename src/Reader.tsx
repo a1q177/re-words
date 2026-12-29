@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { LookupButton } from './Lookup.tsx'
 import { useEffect, useRef, useState } from 'react'
@@ -224,24 +225,24 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
     {curve && currentWord && <CurveDialog word={currentWord} target={curve.target} events={data.events} close={()=>setCurve(undefined)}/>}
     {settings && <Dialog title="阅读设置" onClose={()=>setSettings(false)}>
       <div className="dialog-body reader-settings">
-        <button className="button secondary compact" disabled={items.length - position < 2}
+        <GlassButton className="button secondary compact" disabled={items.length - position < 2}
           onClick={()=>{shuffle();setSettings(false);window.scrollTo(0,0)}}>
           <Shuffle size={16}/>{session.shuffled ? '重新打乱剩余词条' : '乱序背剩余词条'}
-        </button>
+        </GlassButton>
         <h3>纸张</h3><div className="reader-tabs"><NavLens active={paper}/>{themes.map((v,i)=><button key={v} aria-pressed={v===paper}
           onClick={()=>{setPaper(v);remember('paper',v)}}><i className={'paper-dot tone-'+i}/>{v}</button>)}</div>
         <h3>文字大小</h3><div className="reader-tabs"><NavLens active={size}/>{sizes.map(v=><button key={v} aria-pressed={v===size}
           onClick={()=>{setSize(v);remember('size',v)}}>{v}</button>)}</div>
         <p className={'reader-preview '+paperClass} style={{fontSize:[15,17,20,23][sizes.indexOf(size)]}}>retain　记住，保留<br/>Reading helps us retain new words.</p>
         <p>「卡片」布局可直接左右滑动完整词卡，其余布局左右滑动或按方向键翻页。退出后，在主页的「继续学习」中选择阅读进度，即可回到当前词条。</p>
-      </div><div className="dialog-actions"><button className="button primary" onClick={()=>setSettings(false)}>完成</button></div>
+      </div><div className="dialog-actions"><GlassButton className="button primary" onClick={()=>setSettings(false)}>完成</GlassButton></div>
     </Dialog>}
     {place && <Dialog title="跳转到指定词条" onClose={()=>setPlace(false)}>
       <form onSubmit={event=>{event.preventDefault();const n=Number(new FormData(event.currentTarget).get('pos'))
         if(Number.isInteger(n) && n>=1 && n<=items.length){jump(n-1);setPlace(false)}}}>
         <div className="dialog-body"><label className="control"><span>词条序号（1 至 {items.length}）</span>
           <input name="pos" type="number" inputMode="numeric" defaultValue={position+1} min={1} max={items.length} required/></label></div>
-        <div className="dialog-actions"><button className="button primary">跳转</button></div>
+        <div className="dialog-actions"><GlassButton className="button primary">跳转</GlassButton></div>
       </form></Dialog>}
     {marking && <MarkDialog entry={marking} save={mark=>{annotate(marking,mark);setMarking(undefined)}} close={()=>setMarking(undefined)}/>}
   </div>
@@ -259,7 +260,7 @@ function MarkDialog({entry, save, close}: {entry: Entry; save: (mark: Mark)=>voi
         onChange={e=>setMark({...mark,note:e.target.value})} placeholder="写下自己的例句或联想…"/></label>
       <label className="check"><input type="checkbox" checked={mark.star} onChange={()=>setMark({...mark,star:!mark.star})}/> 加入书签</label>
     </div>
-    <div className="dialog-actions"><button className="button secondary" onClick={close}>取消</button>
-      <button className="button primary" onClick={()=>save({...mark,note:mark.note.trim()})}><Check size={17}/>保存批注</button></div>
+    <div className="dialog-actions"><GlassButton className="button secondary" onClick={close}>取消</GlassButton>
+      <GlassButton className="button primary" onClick={()=>save({...mark,note:mark.note.trim()})}><Check size={17}/>保存批注</GlassButton></div>
   </Dialog>
 }

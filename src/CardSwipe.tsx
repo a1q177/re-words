@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, type PointerEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, type PointerEvent, type RefObject } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { DRAG_DEAD_ZONE, inwardDrag, isSwipeControl, PAGE_SWIPE_DISTANCE, pageSwipe,
   scrollingVertically, swipeCommit, swipeDistance, swipeOriginAllowed, type SwipeEdge } from './gesture.ts'
@@ -12,6 +12,7 @@ type Drag = {
 }
 
 type Options = {
+  tableCard?:RefObject<HTMLDivElement|null>
   blocked?:()=>boolean
   paper?:boolean
   sensitivity?:DeckOptions['sensitivity']
@@ -22,7 +23,7 @@ type Options = {
 
 // The card and the tablet margins share a single pointer and a single release.
 // Keep the threshold tied to the card width even on a wide landscape tablet.
-export function useCardSwipe({blocked,paper,sensitivity,start,move,finish}:Options) {
+export function useCardSwipe({tableCard,blocked,paper,sensitivity,start,move,finish}:Options) {
   const drag=useRef<Drag|null>(null)
   const suppress=useRef(false)
 
@@ -52,12 +53,25 @@ export function useCardSwipe({blocked,paper,sensitivity,start,move,finish}:Optio
 
   function onPointerDown(e:PointerEvent<HTMLDivElement>) {
     if(drag.current||!e.isPrimary||e.button!==0||blocked?.()||isSwipeControl(e.target))return
-    const source=e.currentTarget
+    let source=e.currentTarget
+    const card=tableCard?.current
+    if(tableCard){
+      // The study table delegates once. Capture on the card for tap-to-flip,
+      // on the arrow for an inward pull, or on the table for either direction.
+      if(!card||!(e.target instanceof Element)||e.target.closest('dialog'))return
+      const arrow=e.target.closest<HTMLDivElement>('.swipe-edge')
+      if(card.contains(e.target))source=card
+      else if(arrow)source=arrow
+      else {
+        if(e.target!==source&&!e.target.closest('.felt'))return
+        if(!getComputedStyle(source).getPropertyValue('--swipe-blank'))return
+      }
+    }
     const edge=source.dataset.edge as SwipeEdge|undefined
-    const touch=!!edge||e.pointerType==='touch'
+    const touch=!!edge||e.pointerType==='touch'||(!!card&&source!==card)
     suppress.current=touch&&!swipeOriginAllowed(e.clientX,window.innerWidth,window.visualViewport?.scale)
     if(suppress.current)return
-    const width=edge?source.parentElement!.clientWidth:source.clientWidth
+    const width=card?.clientWidth??(edge?source.parentElement!.clientWidth:source.clientWidth)
     drag.current={x:e.clientX,y:e.clientY,pointer:e.pointerId,startedAt:performance.now(),touch,width,edge,source}
     if(edge){
       // WebKit can otherwise start a selection when a mouse drag crosses
@@ -110,7 +124,7 @@ export function useCardSwipe({blocked,paper,sensitivity,start,move,finish}:Optio
 
 type Hint={label:string; tone?:Rating}
 type Edges={
-  handlers:ReturnType<typeof useCardSwipe>['handlers']
+  handlers?:ReturnType<typeof useCardSwipe>['handlers']
   rightward?:Hint
   leftward:Hint
 }

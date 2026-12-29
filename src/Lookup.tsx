@@ -1,3 +1,4 @@
+import { GlassButton } from './GlassControls.tsx'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Bookmark, ChevronRight, ExternalLink, Globe, Search } from 'lucide-react'
 import { catalog } from './College.tsx'
@@ -131,7 +132,7 @@ export function Lookup({ initial, books, mnemonics, bookmark, save, close }: {
         <p>在本机匹配我的词书和全部内置词书，未加入的也能查。首次加载内置词书可能需要网络。</p>
         {recent.length>0 && <div className="lookup-recent">最近查询 · 仅本机<button className="text-link" onClick={()=>{setRecent([]);remember('recent-lookup','[]')}}>清空记录</button></div>}
         <div className="actions">{(recent.length?recent:['retain','turn out','记住']).map(word=>
-          <button className="button compact secondary" key={word} onClick={()=>follow(word)}>{word}</button>)}</div>
+          <GlassButton className="button compact secondary" key={word} onClick={()=>follow(word)}>{word}</GlassButton>)}</div>
         <strong><Globe size={15}/>联网查词</strong>
         <p>输入后可另选英文释义或有道中英互查。站内搜索不会把查询词发给在线词典。</p>
       </div> : <>
@@ -156,11 +157,11 @@ export function Lookup({ initial, books, mnemonics, bookmark, save, close }: {
     {selected && detail && <Dialog title={selected.book.title} onClose={()=>setSelected(undefined)}>
       <div className="dialog-body sample-page">{selected.book.id===onlineBookId && <p className="quiet">英文释义来自 Free Dictionary API</p>}<EntryPreview entry={detail} mnemonics={mnemonics}/></div>
       <div className="dialog-actions lookup-detail-actions">
-        <button className="button secondary" onClick={()=>setSelected(undefined)}>返回结果</button>
-        <button className="button primary" aria-pressed={!!detail.mark?.star} onClick={()=>bookmark(selected.book,detail)}>
+        <GlassButton className="button secondary" onClick={()=>setSelected(undefined)}>返回结果</GlassButton>
+        <GlassButton className="button primary" aria-pressed={!!detail.mark?.star} onClick={()=>bookmark(selected.book,detail)}>
           <Bookmark size={16} fill={detail.mark?.star?'currentColor':'none'}/>
           {!installed?'加入词书并加书签':detail.mark?.star?'取消书签':'添加书签'}
-        </button>
+        </GlassButton>
       </div>
     </Dialog>}
   </OpenLookup>
