@@ -1,13 +1,13 @@
 import { Suspense, useLayoutEffect, useRef, type RefObject } from 'react'
 import { lazyGlass } from './GlassControls.tsx'
 import { useGlassPalette, useGlassSurface } from './GlassEffects.tsx'
-import type { TabBarGesture } from './vendor/liquid-glass/glass-tab-bar.tsx'
+import { snapIndex, type GlassGesture } from './glassSelection.ts'
 import { swipeOriginAllowed } from './gesture.ts'
 import './nav-lens.css'
 
 const GlassLens=lazyGlass(()=>import('./vendor/liquid-glass/glass-lens.tsx').then(m=>m.GlassLens))
 const MobileGlass=lazyGlass(()=>import('./vendor/liquid-glass/glass-tab-bar.tsx').then(m=>m.MobileGlass))
-type GestureRef=RefObject<TabBarGesture|null>
+type GestureRef=RefObject<GlassGesture|null>
 
 function connect(lens: HTMLSpanElement, gesture:GestureRef) {
   const bar = lens.parentElement!
@@ -42,114 +42,113 @@ function connect(lens: HTMLSpanElement, gesture:GestureRef) {
   const size = window.ResizeObserver && new ResizeObserver(align)
   size?.observe(bar)
   for (const item of bar.querySelectorAll(':scope > a,:scope > button')) size?.observe(item)
-  const unbind = bar.classList.contains('mobile-nav') && selected instanceof HTMLAnchorElement ? enableSlide(bar,lens,selected,place,gesture) : undefined
+  const unbind = enableSlide(bar,selected,place,gesture)
   return () => {
-    unbind?.()
+    unbind()
     size?.disconnect()
     lens.removeAttribute('data-ready')
   }
 }
 
+const disabled=':disabled,[aria-disabled="true"],[data-disabled]'
 type Slide = {
-  id: number; x: number; y: number; lastX:number; time:number
-  target?: HTMLAnchorElement
-  motion?: TabBarGesture
-  tabs: { link: HTMLAnchorElement; center: number; left:number }[]
+  id:number; x:number; y:number; dragging:boolean
+  items:HTMLElement[]; boxes:DOMRect[]; bounds:DOMRect; over:number
+  motion:GlassGesture|null
 }
 
-function enableSlide(bar:HTMLElement, lens:HTMLSpanElement, selected:HTMLAnchorElement, place:(link:HTMLAnchorElement)=>void, gesture:GestureRef) {
-  let slide: Slide | undefined
-  let suppressClick = false
-  const finish = (commit: boolean) => {
-    const target = slide?.target
-    if(slide?.motion && slide.motion===gesture.current)slide.motion.release(commit && !!target)
-    slide = undefined
-    if (!target) return
-    suppressClick = true
+function enableSlide(bar:HTMLElement,selected:HTMLElement,place:(item:HTMLElement)=>void,gesture:GestureRef) {
+  const mobile=bar.classList.contains('mobile-nav')
+  let slide:Slide|undefined
+  let suppressClick=false
+
+  function preview(e:PointerEvent,s:Slide) {
+    const next=snapIndex(s.boxes,e.clientX,e.clientY,s.over)
+    if(next!==s.over){
+      s.items[s.over].removeAttribute('data-preview')
+      s.over=next
+      s.items[next].setAttribute('data-preview','')
+    }
+    if(s.motion && gesture.current===s.motion)s.motion.move(e,s.items[next])
+    else place(s.items[next])
+  }
+  function finish(commit:boolean) {
+    if(!slide)return
+    const {items,over,motion,dragging}=slide
+    const target=items[over]
+    slide=undefined
+    window.removeEventListener('pointermove',move)
+    window.removeEventListener('pointerup',end)
+    window.removeEventListener('pointercancel',cancel)
+    window.removeEventListener('pointerdown',second,true)
+    window.removeEventListener('blur',cancel)
+    window.removeEventListener('resize',cancel)
+    const choose=commit&&bar.contains(target)&&!target.matches(disabled)
+    if(motion && motion===gesture.current)motion.release(choose)
     target.removeAttribute('data-preview')
     bar.removeAttribute('data-sliding')
-    for (const key of ['--nav-flare','--nav-stretch','--nav-pull']) bar.style.removeProperty(key)
-    place(commit ? target : selected)
-    if (commit && target !== selected) target.click()
+    suppressClick=dragging||!choose
+    place(choose?target:selected)
+    // Taps and keyboard activation keep their native click. A captured
+    // drag produces just one activation, even if the finger crossed many tabs.
+    if(choose && dragging && target!==selected)target.click()
   }
-  const cancel = () => finish(false)
-  const start = (event: PointerEvent) => {
-    if (!event.isPrimary) { cancel(); return }
-    suppressClick = false
-    if (event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey ||
-        !(event.target instanceof Element) || !bar.contains(event.target)) return
-    const x = event.clientX
-    if (!swipeOriginAllowed(x,window.innerWidth,window.visualViewport?.scale)) return
-    const tabs = Array.from(bar.querySelectorAll('a'),link=>{
-      const rect = link.getBoundingClientRect()
-      return {link,center:rect.left+rect.width/2,left:link.offsetLeft}
-    })
-    slide = {id:event.pointerId, x, y:event.clientY, lastX:x, time:event.timeStamp, tabs}
-    if(gesture.current?.press(event))slide.motion=gesture.current
+  function cancel(){finish(false)}
+  function second(e:PointerEvent){if(e.pointerId!==slide?.id)cancel()}
+  function start(e:PointerEvent) {
+    if(!e.isPrimary||e.button!==0||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return
+    suppressClick=false
+    if(!(e.target instanceof Element)||!e.target.closest('button[aria-pressed],a[href]'))return
+    if(mobile&&!swipeOriginAllowed(e.clientX,window.innerWidth,window.visualViewport?.scale))return
+    const items=[...bar.querySelectorAll<HTMLElement>(':scope > button[aria-pressed],:scope > a[href]')]
+      .filter(el=>!el.matches(disabled)&&el.offsetWidth&&el.offsetHeight)
+    const over=items.findIndex(el=>el.contains(e.target as Node))
+    if(over<0)return
+    const boxes=items.map(el=>el.getBoundingClientRect())
+    const bounds=bar.getBoundingClientRect()
+    const motion=gesture.current?.press(e,items[over])?gesture.current:null
+    slide={id:e.pointerId,x:e.clientX,y:e.clientY,dragging:false,items,boxes,bounds,over,motion}
+    items[over].setAttribute('data-preview','')
+    bar.setAttribute('data-sliding','')
+    if(!motion)place(items[over])
+    window.addEventListener('pointermove',move)
+    window.addEventListener('pointerup',end)
+    window.addEventListener('pointercancel',cancel)
+    window.addEventListener('pointerdown',second,true)
+    window.addEventListener('resize',cancel)
+    window.addEventListener('blur',cancel)
   }
-  const move = (event: PointerEvent) => {
-    if (!slide || event.pointerId !== slide.id) return
-    const {tabs,x,y} = slide
-    const dx = Math.abs(event.clientX-x), dy = Math.abs(event.clientY-y)
-    if (!slide.target) {
-      if (dx < 8 && dy < 8) return
-      if (dy * 1.25 >= dx) { cancel(); return }
-      bar.setPointerCapture(event.pointerId)
-      bar.setAttribute('data-sliding','')
+  function move(e:PointerEvent) {
+    if(!slide||e.pointerId!==slide.id)return
+    if(!slide.dragging){
+      if(Math.hypot(e.clientX-slide.x,e.clientY-slide.y)<5)return
+      slide.dragging=true
+      bar.setPointerCapture(e.pointerId)
     }
-    const first = tabs[0].center, last = tabs[tabs.length - 1].center
-    const center = Math.max(first, Math.min(event.clientX,last))
-    const tab = tabs.reduce((a,b)=>Math.abs(a.center-center) < Math.abs(b.center-center) ? a : b)
-    if (slide.target !== tab.link) {
-      slide.target?.removeAttribute('data-preview')
-      slide.target = tab.link
-      tab.link.setAttribute('data-preview','')
-    }
-    if(slide.motion && gesture.current===slide.motion){
-      slide.motion.move(event)
-      return
-    }
-    // Stretch along fast swipes, then pull the shell gently at either end.
-    // All geometry here comes from pointerdown, before any transforms.
-    const speed = Math.abs(event.clientX-slide.lastX)/Math.max(8,event.timeStamp-slide.time)
-    slide.time = event.timeStamp
-    slide.lastX = event.clientX
-    const over = event.clientX-center
-    const pull = 8*over/(24+Math.abs(over))
-    bar.style.setProperty('--nav-pull',pull+'px')
-    bar.style.setProperty('--nav-stretch',String(Math.min(.18,speed*.12)))
-    lens.style.setProperty('--nav-x',tab.left+(center-tab.center)*.84+'px')
-    bar.style.setProperty('--nav-flare', Math.round(18+64*(center-first)/(last-first))+'%')
+    preview(e,slide)
   }
-  const end = (event: PointerEvent) => {
-    if (!slide || slide.id !== event.pointerId) return
-    const {left,right,top,bottom} = bar.getBoundingClientRect()
-    finish(event.clientX >= left && event.clientX <= right && event.clientY >= top-12 && event.clientY <= bottom+12)
+  function end(e:PointerEvent) {
+    if(!slide||e.pointerId!==slide.id)return
+    const {left,right,top,bottom}=slide.bounds
+    const inside=e.clientX>=left-8&&e.clientX<=right+8&&e.clientY>=top-10&&e.clientY<=bottom+10
+    if(inside && slide.dragging)preview(e,slide)
+    finish(inside)
   }
-  const swallow = (event: MouseEvent) => {
-    // Only consume the click synthesized after a drag. Tap, keyboard and
-    // assistive-technology activation continue to use native anchor behaviour.
-    if (suppressClick && event.detail > 0) event.preventDefault()
+  function swallow(e:MouseEvent) {
+    if(!suppressClick||!e.detail)return
+    suppressClick=false
+    e.preventDefault()
+    e.stopPropagation()
   }
-  const noDrag = (event: Event) => event.preventDefault()
-  const lost = (event: PointerEvent) => {
-    if (event.target === bar && slide?.id === event.pointerId) cancel()
-  }
-  window.addEventListener('pointerdown',start)
-  bar.addEventListener('pointermove',move)
-  window.addEventListener('pointerup',end)
-  window.addEventListener('pointercancel',cancel)
-  window.addEventListener('blur',cancel)
+  const noDrag=(e:Event)=>e.preventDefault()
+  const lost=(e:PointerEvent)=>{if(e.target===bar&&slide?.id===e.pointerId)cancel()}
+  bar.addEventListener('pointerdown',start)
   bar.addEventListener('lostpointercapture',lost)
   bar.addEventListener('click',swallow,true)
   bar.addEventListener('dragstart',noDrag)
-  return () => {
+  return ()=>{
     cancel()
-    window.removeEventListener('pointerdown',start)
-    bar.removeEventListener('pointermove',move)
-    window.removeEventListener('pointerup',end)
-    window.removeEventListener('pointercancel',cancel)
-    window.removeEventListener('blur',cancel)
+    bar.removeEventListener('pointerdown',start)
     bar.removeEventListener('lostpointercapture',lost)
     bar.removeEventListener('click',swallow,true)
     bar.removeEventListener('dragstart',noDrag)
@@ -158,7 +157,7 @@ function enableSlide(bar:HTMLElement, lens:HTMLSpanElement, selected:HTMLAnchorE
 
 export function NavLens({active,mobile=false}:{active:string|number|boolean|undefined;mobile?:boolean}) {
   const ref = useRef<HTMLSpanElement>(null)
-  const gesture=useRef<TabBarGesture|null>(null)
+  const gesture=useRef<GlassGesture|null>(null)
   const palette=useGlassPalette(mobile)
   const glass=useGlassSurface()
   useLayoutEffect(()=>{
@@ -175,7 +174,7 @@ export function NavLens({active,mobile=false}:{active:string|number|boolean|unde
   return <>
     {palette && <Suspense fallback={null}>
       {mobile ? <MobileGlass active={String(active)} palette={palette} gesture={gesture} pillRef={ref}/>
-        : <GlassLens value={active==null?null:String(active)} palette={palette} surface="liquid"/>}
+        : <GlassLens gesture={gesture} value={active==null?null:String(active)} palette={palette} surface="liquid"/>}
     </Suspense>}
     <span ref={ref} className="nav-lens" data-lens="" data-glass-highlight="" aria-hidden="true"/>
   </>

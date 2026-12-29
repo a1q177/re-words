@@ -9,16 +9,13 @@ import { paintOptions } from './glass-lens'
 import { faceOf } from './glass-surface'
 import { TAB_BAR, createTabBarMotion, type TabBarFrame, type TabBarSize } from './glass-tab-bar-motion'
 
-export type TabBarGesture = {
-  press(e: PointerEvent): boolean
-  move(e: PointerEvent): void
-  release(choose: boolean): void
-}
+import type { GlassGesture } from '../../glassSelection.ts'
+
 type Props = {
   active: string
   palette: string
   pillRef: RefObject<HTMLSpanElement | null>
-  gesture: RefObject<TabBarGesture | null>
+  gesture: RefObject<GlassGesture | null>
 }
 
 const OPTICS: GlassOptics = { pointerLight: false }
@@ -301,7 +298,7 @@ export function MobileGlass({active, palette, pillRef, gesture}: Props) {
     let rest = { left: 0, top: 0 }
     const local = (e: PointerEvent) => ({ x: e.clientX - rest.left, y: e.clientY - rest.top })
     gesture.current = {
-      press(e) {
+      press(e, item) {
         if (lost || reduced.matches || !view.visible) return false
         if (!now) {
           size = measure()
@@ -310,12 +307,12 @@ export function MobileGlass({active, palette, pillRef, gesture}: Props) {
         }
         rest = restAt()
         page.stale = labels.stale = true
-        if (!motion.press(local(e))) return false
+        if (!motion.press(local(e), tabs().indexOf(item))) return false
         run()
         return true
       },
-      move(e) {
-        motion.move(local(e))
+      move(e, item) {
+        motion.move(local(e), tabs().indexOf(item))
         run()
       },
       release(choose) {

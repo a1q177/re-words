@@ -6,16 +6,11 @@
 // again. A label reads in the selected colour wherever the lens covers it and in its own
 // colour everywhere else: the colour is cut to the lens's shape, it does not fade. (Under
 // clear glass that holds only where the selected colour reads on the track at least as well
-// as the label's own; a dark label on a white pill over a dark track keeps its own.) Press and hold opens the glass where the press lands: on the selected option the
-// lens opens in place; on another, glass grows out of the press while the highlight fades,
-// and settles there when the press is let go (a quick click still travels). Drag it and
-// release to select. While the lens is visible the container carries:
-//   data-glass-moving     — hide the flat highlight:  [[data-glass-moving]_&]:opacity-0
-//   data-glass-over-text  — (at any time) text of the page lies behind the container: cover more of it
-//   data-glass-traveling  — paint the selected label as unselected, so it reads under clear glass
-// Without WebGL2 or with reduced motion the highlight simply jumps.
-
-import { useEffect, useRef } from 'react'
+// as the label's own.) NavLens handles pointer capture and activation. The
+// renderer holds a separate preview so the selected value stays unchanged
+// while the glass slides from one option to the next.
+import { useEffect, useRef, type RefObject } from 'react'
+import type { GlassGesture } from '../../glassSelection.ts'
 
 import { drawAround, drawDom, textBehind } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
@@ -28,11 +23,6 @@ const OPTICS = (OPTION_UNITS * 1.35) / 120
 /** The lens swells while it travels: width +12 %, height +35 %. */
 const TRAVEL_W = 0.12
 const TRAVEL_H = 0.35
-/** A press on another option is held this long (ms) before glass appears under it; a quicker click sends the lens travelling. */
-const HOLD = 100
-/** The click that chooses comes right after the press is let go: this long (ms) without one, and the glass that appeared goes out. */
-const GRACE = 80
-
 /** An option's centre and size; `r` = its corner radius in px, null for a pill. */
 type Box = { x: number; y: number; w: number; h: number; r: number | null }
 
@@ -151,14 +141,13 @@ export type GlassLensProps = {
   palette: string
   /** The selected value (any change slides the lens). `null` = nothing selected. */
   value: string | number | null
-  /** Drag axis. Omit to follow `aria-orientation` / `data-orientation` on the container, or the options' layout. */
-  orientation?: 'horizontal' | 'vertical'
+  gesture: RefObject<GlassGesture | null>
   disabled?: boolean
   /** Which glass (see glass-surface.tsx). With `frosted` and `hybrid` the track is a GlassLayer of that surface; the `frosted` lens bends as GlassTabBar's does, the `hybrid` one is the kit's own clear lens. Default: the nearest GlassSurfaceProvider's, else `liquid`. */
   surface?: GlassSurface
 }
 
-export function GlassLens({ value, palette, orientation, disabled = false, surface: ownSurface }: GlassLensProps) {
+export function GlassLens({ value, palette, gesture, disabled = false, surface: ownSurface }: GlassLensProps) {
   const glass = useGlassSurface(ownSurface)
   /** The track is glass of its own (a GlassLayer): the lens bends it and the page behind it. */
   const overGlass = glass !== 'liquid'
@@ -177,24 +166,9 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
 
     let target: Box | null = null
     let active = false
-    let vertical = false
-    let pressed = false
-    /** The one pointer a press follows: a second finger on the options changes nothing. */
-    let finger = -1
+    const vertical = root.classList.contains('desktop-nav')
+    let preview: Box | null = null
     let lost = false
-    /** Whether the selection last changed by a key (an arrow): the lens is there at once then, as a key is pressed often. */
-    let byKey = false
-    /** Drag coordinates along the container; after `appear()`, the cross-axis coordinate stays where the press landed. */
-    let dragX: number | null = null
-    let dragY: number | null = null
-    /** Glass that appeared under a press on another option, apart from the selection: nothing is chosen yet. */
-    let apart = false
-    /** That glass going out again: the press ended and chose nothing. */
-    let leaving = false
-    let holdTimer = 0
-    let graceTimer = 0
-    /** The selected highlight, faded out while the glass is apart from it. */
-    let fade: Animation | null = null
     let color: Rgb = [0, 0, 0]
     let surface: Rgb = [1, 1, 1]
     let selectedColor = 'white'
@@ -221,8 +195,6 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
     /** Corner radius (px) of a rounded-rectangle lens; it travels with the size. */
     const mr: Spring = { x: 0, v: 0 }
     const press: Spring = { x: 0, v: 0 }
-    /** The size of glass that appears apart from the selection: it grows out of the press, 0 to 1. */
-    const bud: Spring = { x: 1, v: 0 }
     const place = (b: Box) => {
       mx.x = b.x
       my.x = b.y
@@ -231,57 +203,11 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
       mr.x = b.r ?? Math.min(b.w, b.h) / 2
       mx.v = my.v = mw.v = mh.v = mr.v = 0
     }
-    const optionSelector = 'button[aria-pressed], a[href]'
     const selected = () => root.querySelector<HTMLElement>('button[aria-pressed="true"], a[aria-current="page"]')
-    const options = () =>
-      [...root.querySelectorAll<HTMLElement>(optionSelector)].map((el) => {
-        const a = root.getBoundingClientRect()
-        const b = el.getBoundingClientRect()
-        return { el, x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2, w: b.width, h: b.height }
-      })
-    const isColumn = (list: ReturnType<typeof options>) =>
-      list.length >= 2 &&
-      Math.min(...list.map((o) => o.x + o.w / 2)) > Math.max(...list.map((o) => o.x - o.w / 2)) &&
-      Math.max(...list.map((o) => o.y)) - Math.min(...list.map((o) => o.y)) > 0.5
-    const syncOrientation = () => {
-      if (orientation === 'vertical' || orientation === 'horizontal') vertical = orientation === 'vertical'
-      else {
-        const attr = root.getAttribute('aria-orientation') ?? root.getAttribute('data-orientation')
-        vertical = attr === 'vertical' || attr === 'horizontal' ? attr === 'vertical' : isColumn(options())
-      }
-      root.style.touchAction = vertical ? 'pan-x pinch-zoom' : 'pan-y pinch-zoom'
-    }
-    const clampGoal = (x: number, y: number, all: ReturnType<typeof options>, near: ReturnType<typeof options>[number], r: number | null): Box => {
-      if (vertical) {
-        const ys = all.map((o) => o.y)
-        return { x: near.x, y: clamp(y, Math.min(...ys), Math.max(...ys)), w: near.w, h: near.h, r }
-      }
-      const xs = all.map((o) => o.x)
-      return { x: clamp(x, Math.min(...xs), Math.max(...xs)), y: near.y, w: near.w, h: near.h, r }
-    }
-    const nearest = (x: number, y: number, list = options()) => {
-      const col = vertical && isColumn(list)
-      let best: ReturnType<typeof options>[number] | null = null
-      let d = Infinity
-      for (const o of list) {
-        const dd = vertical
-          ? Math.abs(o.y - y) + (col ? 0 : Math.max(0, Math.abs(o.x - x) - o.w / 2) * 4)
-          : Math.abs(o.x - x) + Math.abs(o.y - y) * 4
-        if (dd < d) {
-          d = dd
-          best = o
-        }
-      }
-      return best
-    }
     const stop = () => {
       active = false
       press.x = press.v = 0
-      apart = leaving = false
-      bud.x = 1
-      bud.v = 0
-      fade?.cancel()
-      fade = null
+      preview = null
       if (target) place(target)
       // (The page is pictured again when the lens next moves.)
       page.canvas.width = page.canvas.height = 0
@@ -355,48 +281,29 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
           stop()
           return false
         }
-        let goal: Box = target
-        const dragging = dragX !== null || dragY !== null
-        if (dragging) {
-          const all = options()
-          const px = dragX ?? mx.x
-          const py = dragY ?? my.x
-          const near = nearest(px, py, all)
-          if (near && all.length) goal = clampGoal(px, py, all, near, target.r)
-        } else if (apart) goal = { x: mx.x, y: my.x, w: mw.x, h: mh.x, r: target.r } // Let go, it stays where it appeared.
-        const spring = dragging ? SPRINGS.drag : SPRINGS.slide
+        const goal = preview ?? target
+        const spring = preview ? SPRINGS.drag : SPRINGS.slide
         const a = stepSpring(mx, goal.x, spring, dt)
         const b = stepSpring(my, goal.y, spring, dt)
         const c = stepSpring(mw, goal.w, spring, dt)
         const d = stepSpring(mh, goal.h, spring, dt)
         const f = goal.r !== null && stepSpring(mr, goal.r, spring, dt)
         // The lens stays clear until it is within 6 % of an option's size along its axis from its target.
-        const traveling = !dragging && Math.hypot(mx.x - goal.x, my.x - goal.y) > (vertical ? target.h : target.w) * 0.06
-        // A lens that arrives by itself is lit softly as it lands (the engine's rule, above GLOW).
-        if (wasTraveling && !traveling && !pressed && !apart && !leaving) engine.light(view, { brief: true })
+        const traveling = !preview && Math.hypot(mx.x - goal.x, my.x - goal.y) > (vertical ? goal.h : goal.w) * 0.06
+        if (wasTraveling && !traveling && !preview) engine.light(view, { brief: true })
         wasTraveling = traveling
-        // Glass apart from the selection stays clear, on its way out too.
-        const open = pressed || traveling || apart
-        if (!open || leaving) delete root.dataset.glassTraveling
+        const open = !!preview || traveling
+        if (!open) delete root.dataset.glassTraveling
         else if ('glassMoving' in root.dataset) root.dataset.glassTraveling = ''
         const e = stepSpring(press, open ? 1 : 0, SPRINGS.press, dt)
-        const g = stepSpring(bud, leaving ? 0 : 1, SPRINGS.press, dt)
-        if (leaving && bud.x < 0.02) {
-          stop()
-          return false
-        }
-        const moving = a || b || c || d || e || f || g
+        const moving = a || b || c || d || e || f
         // The lens has landed, and stays for as long as its light does: handed back to the flat
         // highlight sooner, the rest of the light would go out in one frame.
-        if (!moving && !pressed && !apart && !engine.lit(view)) stop()
+        if (!moving && !preview && !engine.lit(view)) stop()
         return moving
       },
       lens: () => {
         if (!active || !target) return null
-        // Glass that appears apart from the selection grows out of the press, whole and already
-        // clear: the open lens, scaled about its centre.
-        const s = clamp(bud.x, 0, 1.15)
-        if (s < 0.02) return null
         const p = clamp(press.x, -0.12, 1.15)
         const pc = clamp(press.x)
         const frost = 1 - pc
@@ -408,14 +315,14 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
         const padBottom = Math.round(tall * 1.1 + 8)
         const box = root.getBoundingClientRect()
         // The optics follow the lens's own height, so they scale as it changes size.
-        const unit = (mh.x / OPTION_UNITS) * s
+        const unit = mh.x / OPTION_UNITS
         const swell = 1 + TRAVEL_H * p
-        const hx = (mw.x / 2) * (1 + TRAVEL_W * p) * s
-        const hy = (mh.x / 2) * swell * s
+        const hx = (mw.x / 2) * (1 + TRAVEL_W * p)
+        const hy = (mh.x / 2) * swell
         const bevel = lerp(OPTION_UNITS * 0.42, 62 * OPTICS, pc)
         const pill = target.r === null
         // The highlight's corners, growing with the glass; a pill stays a pill.
-        const radius = pill ? 999 : Math.min(mr.x * swell * s, hx, hy)
+        const radius = pill ? 999 : Math.min(mr.x * swell, hx, hy)
         const paint = (back: CanvasRenderingContext2D, front: CanvasRenderingContext2D | null) => {
           back.translate(padX, padTop)
           front?.translate(padX, padTop)
@@ -491,9 +398,7 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
       },
       lost: () => {
         lost = true
-        releasePointer()
-        clearTimeout(graceTimer)
-        dragX = dragY = null
+        gesture.current = null
         stop()
       },
     }
@@ -536,16 +441,9 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
         Math.abs(next.h - old.h) < 0.5 &&
         next.r === old.r
       if (same) return
-      // Glass that appeared under the press is the selection's lens from here on: it settles.
-      if (apart) {
-        apart = leaving = false
-        clearTimeout(graceTimer)
-        fade?.cancel()
-        fade = null
-      }
-      if (!slide || byKey || !next || !old || !view.visible || reduced.matches) {
+      if (!slide || !next || !old || !view.visible || reduced.matches) {
         target = next
-        if (active && !pressed) stop()
+        if (active && !preview) stop()
         return
       }
       start()
@@ -555,143 +453,34 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
     syncRef.current = sync
     sync(false)
 
-    // Press, drag, release. The pointer is not captured: a tap still clicks the option.
-    let downX = 0
-    let downY = 0
-    let moved = false
-    let dragged = false
-    // A touch drag synthesizes a click on the original button after we have
-    // activated the destination. Leave taps and keyboard activation alone.
-    const onClick = (e: MouseEvent) => {
-      if (!dragged || !e.detail) return
-      dragged = false
-      e.preventDefault()
-      e.stopPropagation()
-    }
-    const localX = (e: PointerEvent) => e.clientX - root.getBoundingClientRect().left
-    const localY = (e: PointerEvent) => e.clientY - root.getBoundingClientRect().top
-    // Glass appears under a press held on another option: it grows out of the press, already
-    // clear, while the selected highlight fades. Nothing is chosen until the press is let go.
-    const appear = () => {
-      holdTimer = 0
-      if (!pressed || active || !target || !view.visible) return
-      const all = options()
-      if (!all.length) return
-      const x = dragX ?? downX
-      const y = dragY ?? downY
-      const near = nearest(x, y, all)
-      if (!near) return
-      place(clampGoal(x, y, all, near, target.r))
-      bud.x = bud.v = 0
-      press.x = 1
-      press.v = 0
-      apart = active = true
-      dragX = x
-      dragY = y
-      // 140 ms: the highlight is gone, and on the way out back, before the glass has grown or gone.
-      const hl = root.querySelector('[data-glass-highlight]')
-      fade = hl?.animate([{ opacity: getComputedStyle(hl).opacity }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'both' }) ?? null
+    // Read the exact box once per change of preview. No layout reads are
+    // needed for the spring's intermediate frames, including wrapped tabs.
+    let pending: HTMLElement | null = null
+    const aim = (el: HTMLElement) => {
+      if (pending === el || !target) return
+      pending = el
+      const a = root.getBoundingClientRect()
+      const b = el.getBoundingClientRect()
+      preview = { x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2, w: b.width, h: b.height, r: target.r }
       engine.wake()
     }
-    // The press chose nothing: the glass goes back into the point it grew from, and the highlight returns.
-    const leave = () => {
-      graceTimer = 0
-      if (!apart || pressed) return
-      leaving = true
-      fade?.reverse()
-      engine.wake()
+    gesture.current = {
+      press(_event, item) {
+        if (lost || !target || !view.visible || reduced.matches) return false
+        start()
+        aim(item)
+        return true
+      },
+      move(_event, item) {
+        aim(item)
+      },
+      release() {
+        pending = null
+        preview = null
+        engine.wake()
+      },
     }
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerId !== finger) return
-      const x = localX(e)
-      const y = localY(e)
-      if (!moved && Math.abs(vertical ? y - downY : x - downX) < 4) return
-      moved = true
-      if (vertical) dragY = y
-      else dragX = x
-      // Dragged before it was held long enough: the glass appears now.
-      if (holdTimer) {
-        clearTimeout(holdTimer)
-        appear()
-      }
-      engine.wake()
-    }
-    const releasePointer = () => {
-      finger = -1
-      removeEventListener('pointermove', onMove)
-      removeEventListener('pointerup', onUp)
-      removeEventListener('pointercancel', onUp)
-      removeEventListener('blur', onUp)
-      clearTimeout(holdTimer)
-      holdTimer = 0
-      pressed = false
-    }
-    const onUp = (e: PointerEvent | FocusEvent) => {
-      if ('pointerId' in e && e.pointerId !== finger) return
-      releasePointer()
-      const box = root.getBoundingClientRect()
-      const inside = 'pointerId' in e && e.type === 'pointerup'
-        && e.clientX >= box.left - 12 && e.clientX <= box.right + 12
-        && e.clientY >= box.top - 12 && e.clientY <= box.bottom + 12
-      if (moved && (dragX !== null || dragY !== null)) dragged = true
-      if (dragged && inside) {
-        const near = nearest(dragX ?? mx.x, dragY ?? my.x)
-        if (near && near.el !== selected()) {
-          near.el.click()
-        } else apart = false // Dragged back over the selected option, the glass settles on it like any dragged lens.
-      }
-      // Let go where it appeared: the click that follows chooses the option. A press that is
-      // cancelled, or one no click follows, chooses nothing.
-      if (apart) {
-        if (!inside) leave()
-        else graceTimer = window.setTimeout(leave, GRACE)
-      }
-      dragX = dragY = null
-      engine.wake()
-    }
-    const onDown = (e: PointerEvent) => {
-      if (lost || !e.isPrimary || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-      byKey = false
-      dragged = false
-      if (e.button !== 0 || finger !== -1 || reduced.matches || !target || !view.visible) return
-      const option = e.target instanceof Element ? e.target.closest(optionSelector) : null
-      if (!option) return
-      clearTimeout(holdTimer)
-      clearTimeout(graceTimer)
-      // A new press ends glass that was on its way out.
-      if (leaving) stop()
-      syncOrientation()
-      pressed = true
-      finger = e.pointerId
-      moved = false
-      downX = localX(e)
-      downY = localY(e)
-      // The glass opens where the press lands. On the selected option the lens opens in place,
-      // at once. On another, a quick click sends the lens travelling as ever; held (HOLD) or
-      // dragged, the press has glass appear under it.
-      const other = !active && option !== selected() && !option.matches(':disabled, [aria-disabled="true"], [data-disabled]')
-      if (other) holdTimer = window.setTimeout(appear, HOLD)
-      else start()
-      addEventListener('pointermove', onMove)
-      addEventListener('pointerup', onUp)
-      addEventListener('pointercancel', onUp)
-      addEventListener('blur', onUp)
-      engine.wake()
-    }
-    const onKey = () => {
-      byKey = true
-    }
-    const onDragStart = (e: DragEvent) => {
-      if (finger !== -1) e.preventDefault()
-    }
-    root.addEventListener('click', onClick, true)
-    root.addEventListener('pointerdown', onDown)
-    root.addEventListener('keydown', onKey, { capture: true })
-    root.addEventListener('dragstart', onDragStart)
-    const touchAction = root.style.touchAction
-    syncOrientation()
-    const mo = new MutationObserver(() => syncOrientation())
-    mo.observe(root, { attributes: true, attributeFilter: ['aria-orientation', 'data-orientation'] })
+
     // Text behind the track gets in the way of the options' own: the container says so (`data-glass-over-text`), and its owner's CSS covers more there.
     let looked = ''
     let looking = 0
@@ -719,7 +508,6 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
     const ro = new ResizeObserver(() => {
       looked = ''
       look()
-      syncOrientation()
       if (!active) sync(false)
     })
     ro.observe(root)
@@ -735,20 +523,12 @@ export function GlassLens({ value, palette, orientation, disabled = false, surfa
       removeEventListener('scroll', onScroll, { capture: true })
       root.removeAttribute('data-glass-over-text')
       ro.disconnect()
-      mo.disconnect()
-      root.removeEventListener('click', onClick, true)
-      root.removeEventListener('pointerdown', onDown)
-      root.removeEventListener('keydown', onKey, { capture: true })
-      root.removeEventListener('dragstart', onDragStart)
-      releasePointer()
-      clearTimeout(graceTimer)
-      fade?.cancel()
-      root.style.touchAction = touchAction
+      gesture.current = null
       syncRef.current = null
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling
     }
-  }, [disabled, orientation, glass])
+  }, [disabled, gesture, glass])
 
   useEffect(() => {
     syncRef.current?.(true)

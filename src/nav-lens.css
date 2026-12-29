@@ -38,8 +38,17 @@
    only after the first frame, so a missed draw cannot hide the active tab. */
 :root[data-surface=glass] .app :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits) {
   isolation:isolate;
+  touch-action:pan-y pinch-zoom;
   user-select:none;
   -webkit-user-select:none;
+}
+:root[data-surface=glass] .app .desktop-nav { touch-action:pan-x pinch-zoom; }
+:root[data-surface=glass] .app .sample-tabs { touch-action:pinch-zoom; }
+:root[data-surface=glass] .app [data-sliding]:not(.mobile-nav) > .nav-lens[data-ready] ~ :is(button[aria-pressed],a[href]) {
+  color:var(--sub); transition:none;
+}
+:root[data-surface=glass] .app [data-sliding]:not(.mobile-nav) > .nav-lens[data-ready] ~ [data-preview]:is(button[aria-pressed],a[href]) {
+  background:transparent; border-color:transparent; color:var(--blue-dark); box-shadow:none;
 }
 @supports (overflow-clip-margin:12px) {
   :root[data-surface=glass] .app :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits) {
@@ -127,18 +136,7 @@
   :root[data-surface=glass] .nav-lens {
     transition:transform .44s cubic-bezier(.2,.88,.29,1.09),width .36s var(--spring),height .36s var(--spring);
   }
-  :root[data-surface=glass] .mobile-nav {
-    transform:translateX(var(--nav-pull,0px)); transition:transform .42s var(--spring);
-  }
-  :root[data-surface=glass] .mobile-nav[data-sliding] {
-    transform:translateX(var(--nav-pull)) scale(1.015,1.045); transition-duration:.14s;
-  }
-  :root[data-surface=glass] .mobile-nav[data-sliding] .nav-lens {
-    transform:translate3d(var(--nav-x),var(--nav-y),0) scale(calc(1.1 + var(--nav-stretch)),calc(1.1 - var(--nav-stretch)*.45));
-    transition:none;
-    box-shadow:inset 0 0 0 1px var(--glass-glint),inset 0 -4px 9px var(--lens-fill),
-      inset 0 2px 4px var(--lens-flash),0 3px 12px #173e7442;
-  }
+  :root[data-surface=glass] [data-sliding] .nav-lens { transition-duration:.2s; }
   :root[data-surface=glass] :is(.desktop-nav,.mobile-nav) a svg { transition:transform .32s var(--spring); }
   :root[data-surface=glass] :is(.desktop-nav,.mobile-nav) a:is(:active,[data-preview]) svg { transform:translateY(-1px) scale(1.16); }
 }

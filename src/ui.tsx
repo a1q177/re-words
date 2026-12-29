@@ -35,6 +35,8 @@ export function Dialog({ title, onClose, children, wide = false, className = '' 
   const titleId = useId()
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog ref={dialog} aria-labelledby={titleId} className={['dialog', wide && 'wide-dialog', className].filter(Boolean).join(' ')} onCancel={(event) => {
+    // React also delivers a portalled child dialog's cancellation here.
+    if(event.target!==event.currentTarget)return
     event.preventDefault()
     onClose()
   }}>

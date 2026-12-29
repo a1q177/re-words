@@ -42,6 +42,7 @@ import { NavLens } from './NavLens.tsx'
 import { GlassLight } from './GlassEffects.tsx'
 import './glass-deck.css'
 import './glass-shelf.css'
+import './deck-phone.css'
 import { dailyPlan, planFor } from './learning.ts'
 import { useStudyTime } from './studyTime.ts'
 

@@ -189,7 +189,7 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
   const strain = spring()
   let to = { grow: 1, x: 0, y: 0, strain: 0 }
 
-  let hold: { index: number; from: { x: number; y: number }; over: number; dragged: boolean } | null = null
+  let hold: { from: { x: number; y: number }; over: number } | null = null
 
   /** The tab at a point along the bar; the chosen one keeps what it shares with its neighbours. */
   const tabAt = (px: number) => {
@@ -242,27 +242,23 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
       w.x = wide
       x.v = w.v = 0
     },
-    press(p: { x: number; y: number }) {
-      const i = tabAt(p.x)
+    press(p: { x: number; y: number }, i = tabAt(p.x)) {
       if (i < 0 || at.slots[i].off) return false
       arriving = lowering = false
-      hold = { index: i, from: p, over: i, dragged: false }
+      hold = { from: p, over: i }
       pullTo(p)
       travel(i, centre(i), TAB_BAR.settle)
       raised = true
       raisedFor = 0
       return true
     },
-    move(p: { x: number; y: number }) {
-      if (!hold) return
-      const way = p.x - hold.from.x
-      const next = tabAt(p.x)
-      hold.over = next >= 0 ? next : nearest(p.x)
+    move(p: { x: number; y: number }, next = nearest(p.x)) {
+      if (!hold || !at.slots[next] || at.slots[next].off) return
+      hold.over = next
       pullTo(p)
-      if (way === 0 && !hold.dragged) return
-      hold.dragged = true
-      const half = (at.slots[hold.over]?.w ?? wide) / 2
-      travel(hold.over, clamp(centre(hold.index) + way, half, Math.max(half, at.w - half)), TAB_BAR.follow)
+      // Only the shell stretches with the finger. The glass springs to the
+      // same slot that NavLens will activate on release.
+      travel(next, centre(next), TAB_BAR.follow)
     },
     /** Let go: the selection lands on the tab under the pointer, or (`choose` false) goes back. The tab it lands on. */
     release(choose: boolean) {

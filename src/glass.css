@@ -427,6 +427,7 @@
   .theme-gallery button[aria-pressed=true] { border-color:var(--blue); background:var(--blue-pale); }
   .setting-row input[role=switch] {
     appearance:none; position:relative; width:50px; height:30px; border-radius:30px; cursor:pointer; flex-shrink:0;
+    touch-action:pan-y pinch-zoom;
     background:#8594ae70; box-shadow:inset 0 1px 4px #111c3a40,0 1px 1px var(--glass-line);
     border:1px solid var(--border); transition:background-color .2s;
   }
@@ -437,8 +438,8 @@
     box-shadow:inset 0 0 0 1px #fffd,inset 0 -3px 3px #98caff80,0 1px 4px #11244270;
     transition:transform .36s var(--spring),scale .3s var(--spring),background-color .24s;
   }
-  .setting-row input[role=switch]:checked { background-color:var(--solid,var(--blue)); }
-  .setting-row input[role=switch]:checked::before { transform:translateX(20px); }
+  .setting-row input[role=switch]:is(:checked:not([data-snap]),[data-snap="1"]) { background-color:var(--solid,var(--blue)); }
+  .setting-row input[role=switch]:is(:checked:not([data-snap]),[data-snap="1"])::before { transform:translateX(20px); }
   .toast {
     border-radius:24px; background:#102442cc; border:1px solid #e4f7ff59;
     -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur);
@@ -585,7 +586,6 @@
   .setting-switch:not([data-drawn]) { overflow:clip; }
   .setting-switch[data-drawn] input[role=switch] {
     width:calc(137 * 28px / 60); height:28px;
-    touch-action:pan-y pinch-zoom;
     opacity:0;
     cursor:pointer;
   }

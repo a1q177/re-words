@@ -151,6 +151,7 @@
 .table-view .table-top { flex: none; }
 .table-view .felt {
   min-height: 0; overflow-y: auto; overflow-x: hidden; justify-content: flex-start;
+  scrollbar-width: thin; scrollbar-color: #e1f2ff99 transparent;
   padding-bottom: 8px;
 }
 .table-view .felt > * { flex-shrink: 0; }

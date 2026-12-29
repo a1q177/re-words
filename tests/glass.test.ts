@@ -4,12 +4,44 @@ import { artSize, bendLens, lensCrop } from '../src/optics.ts'
 import { cardThemes, readCardTheme, readSurface, saveCardTheme } from '../src/cardThemes.ts'
 import { remember } from '../src/preferences.ts'
 import { drawWallpaper } from '../src/wallpaper.ts'
+import { snapIndex, snapSwitch } from '../src/glassSelection.ts'
 import { createTabBarMotion, TAB_BAR } from '../src/vendor/liquid-glass/glass-tab-bar-motion.ts'
 
 const mobileBar = {
   w: 356, h: 68,
   slots: Array.from({length:5},(_,i)=>({x:42+i*68,w:76})),
 }
+
+test('glass options snap across unequal widths and wrapped rows without jitter at gaps',()=>{
+  const boxes=[
+    {left:0,right:50,top:0,bottom:40},
+    {left:56,right:200,top:0,bottom:40},
+    {left:0,right:80,top:48,bottom:85},
+  ]
+  assert.equal(snapIndex(boxes,54,20,0),0)
+  assert.equal(snapIndex(boxes,58,20,0),1)
+  assert.equal(snapIndex(boxes,55,51,1),2)
+  assert.equal(snapIndex(boxes,170,20,2),1)
+})
+
+test('a switch can snap in either direction and return before release',()=>{
+  assert.equal(snapSwitch(false,9,22,null),0)
+  assert.equal(snapSwitch(false,14,22,0),1)
+  assert.equal(snapSwitch(false,11,22,1),1)
+  assert.equal(snapSwitch(false,0,22,1),0)
+  assert.equal(snapSwitch(true,-15,22,null),0)
+})
+
+test('the held lens snaps to the tab centre but selects only on release',()=>{
+  const motion=createTabBarMotion(mobileBar,0)
+  motion.press({x:45,y:35})
+  motion.move({x:155,y:34})
+  for(let i=0;i<120;i++)motion.step(1/60)
+  assert.ok(Math.abs(motion.step(1/60).lens.x-mobileBar.slots[2].x)<.1)
+  assert.equal(motion.over,2)
+  assert.equal(motion.selected,0)
+  assert.equal(motion.release(true),2)
+})
 
 test('the mobile lens lifts, previews a tab and returns to the current link when cancelled',()=>{
   const motion=createTabBarMotion(mobileBar,0)

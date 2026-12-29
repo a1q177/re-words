@@ -1,0 +1,100 @@
+/* Keep the word, progress and grading within reach. The same tools are
+   available from the ellipsis on phones and directly in the tablet toolbar. */
+.table-top .deck-more { display:none; }
+.deck-tools-dialog { width:min(92%,390px); }
+.deck-tools-dialog .dialog-body h3 { font-size:1rem; line-height:1.45; }
+.deck-tools-dialog .dialog-body > p { margin:4px 0 18px; font-size:.85rem; }
+.deck-tools-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.deck-tools-grid button {
+  display:flex; gap:8px; align-items:center; justify-content:center;
+  min-height:48px; background:var(--glass-fill,var(--white)); color:var(--ink);
+  border:1px solid var(--border); border-radius:16px; font-size:.9rem;
+}
+.deck-tools-grid button:disabled { opacity:.5; }
+.deck-tools-grid button:active { background:var(--blue-pale); }
+.deck-tools-grid button:last-child { grid-column:1 / -1; }
+.deck-help { margin:18px 0 4px; color:var(--sub); font-size:.84rem; line-height:1.7; }
+
+@media (max-width:599px), (orientation:landscape) and (max-height:540px) {
+  .app.at-table .table-top {
+    position:relative;
+    grid-template-columns:minmax(0,1fr) auto 42px;
+    min-height:0; padding:10px 18px 13px; gap:14px;
+    background:none; border:none;
+  }
+  .app.at-table .table-exit { gap:12px; }
+  .app.at-table .table-exit h1 { font-size:1.06rem; }
+  .app.at-table .table-exit span,
+  .app.at-table .table-options,
+  .app.at-table .deck-progress .hand-toggle,
+  .app.at-table .commands .deck-guide { display:none; }
+  .app.at-table .table-exit a,.app.at-table .deck-more {
+    display:flex; align-items:center; justify-content:center; min-width:42px; width:42px; height:42px;
+    padding:0; gap:0; font-size:0; color:white; border-radius:50%;
+    background:var(--frost,#ffffff12); border:1px solid #ffffff36; box-shadow:var(--bevel,none);
+  }
+  .app.at-table .table-exit a svg { width:20px; height:20px; }
+  .app.at-table .deck-progress { grid-area:auto; font-size:.9rem; }
+  .app.at-table .deck-progress div {
+    position:absolute; inset:auto 20px 0; height:3px; background:#ffffff38;
+  }
+  .app.at-table .card-picker:not(.is-picking) .pick-caption {
+    clip-path:inset(50%); height:1px; min-height:0; overflow:hidden;
+  }
+  .app.at-table .card-picker:not(.is-picking) .pick-rail {
+    height:4px;
+  }
+}
+@media (max-width:599px) and (orientation:portrait), (max-width:559px) {
+  .app.at-table .felt {
+    padding:6px clamp(12px,4vw,20px) 8px;
+    --air:clamp(14px,2.6dvh,24px);
+    /* Reserve space for the two-line review notice and the larger card setting. */
+    --card-h:clamp(211px, var(--play-height) - 278px - 2 * var(--air) + var(--card-delta,0px) - var(--control-shift,0px), min(134vw,525px));
+  }
+  .app.at-table .deck-tray {
+    min-height:40px; justify-content:center; margin-top:auto;
+  }
+  .app.at-table .deck-tray .piles { gap:clamp(16px,6vw,32px); margin:0; transform:none; }
+  .app.at-table .deck-tray .pile { gap:6px; font-size:.8rem; }
+  .app.at-table .deck-tray .pile b { font-size:.86rem; }
+  .app.at-table .deck-tray .pile i {
+    width:7px; height:7px; border-radius:50%; box-shadow:none; transform:none;
+  }
+  .app.at-table .deck-tray .pile svg { display:none; }
+  /* Leave a target for the outgoing card's animation when the compact
+     undo strip replaces the counts. */
+  .app.at-table .deck-tray.with-undo .piles { position:absolute; visibility:hidden; }
+  .app.at-table .deck-tray .known-peek {
+    position:static; translate:none; display:flex; align-items:baseline; justify-content:center;
+    gap:10px; max-width:100%; min-width:0; min-height:38px; border-radius:22px; padding:9px 15px;
+  }
+  .app.at-table .deck-tray .known-peek small { flex:none; max-width:43%; font-size:.9rem; }
+  .app.at-table .deck-tray .known-peek strong {
+    display:block; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    font-size:.85rem; font-weight:550;
+  }
+  .app.at-table .known-peek strong svg { vertical-align:-2px; margin-right:5px; }
+  .app.at-table .stack { margin-block:calc(var(--air) - 4px) calc(var(--air) + 10px); }
+  .app.at-table .commands { margin-bottom:auto; }
+  .app.at-table .rating-controls { gap:clamp(8px,3vw,14px); }
+  .app.at-table .commands .rate-button { min-height:60px; padding:10px 2px; }
+  .app.at-table .commands .rate-copy b { font-size:clamp(.88rem,4vw,1rem); }
+  .app.at-table .commands .rate-copy small { font-size:.73rem; opacity:.8; }
+  .app.at-table .card-picker {
+    padding-top:12px; padding-bottom:calc(16px + var(--safe-bottom) + var(--control-shift,0px));
+  }
+  .app.at-table .table-view .stack .thumb-listen { bottom:13px; }
+  .app.at-table .turner .question { padding-bottom:18px; }
+  .app.at-table .solution .card-foot { gap:8px; }
+}
+@media (max-width:599px) and (max-height:675px) {
+  .app.at-table .table-top { padding:6px 12px 9px; }
+  .app.at-table .felt { --air:12px; }
+  .app.at-table .card-picker { padding-top:7px; }
+  .app.at-table .commands .rate-button { min-height:54px; }
+}
+@media (orientation:landscape) and (max-height:540px) and (min-width:560px) {
+  .app.at-table .table-top { padding:4px 14px 7px; }
+  .app.at-table .card-picker { padding-top:6px; }
+}

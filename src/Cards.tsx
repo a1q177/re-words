@@ -1,14 +1,14 @@
 import { CardThemeButton } from './CardThemePicker.tsx'
 import { CardArt } from './CardArt.tsx'
-import { useCardGlass } from './GlassEffects.tsx'
-import { GlassButton } from './GlassControls.tsx'
+import { useCardGlass, useGlassPalette } from './GlassEffects.tsx'
+import { GlassButton, lazyGlass } from './GlassControls.tsx'
 import { readCardTheme, type CardTheme } from './cardThemes.ts'
 import { ExampleText, StarButton } from './WordActions.tsx'
 import { LookupButton } from './Lookup.tsx'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
-import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, Shuffle, SlidersHorizontal, X } from 'lucide-react'
-import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
+import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, Ellipsis, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, Shuffle, SlidersHorizontal, X } from 'lucide-react'
+import { chapterLabel, Dialog, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
 import { targetKey } from './model.ts'
 import { ratingForDirection, summarizeCard, swipeLabel, type createCardLookup } from './cardDeck.ts'
 import { PhoneOptions } from './PhoneOptions.tsx'
@@ -23,6 +23,8 @@ import { SwipeEdges, useCardSwipe } from './CardSwipe.tsx'
 import { KnownPeek, type KnownPeekInfo } from './KnownPeek.tsx'
 import { prefetchPronunciations } from './audioCache.ts'
 import { PICK_UP_THRESHOLD, pickerKnobOffset, pickerSpeed, pickerTarget, pickerWindow } from './picker.ts'
+
+const PickerGlass=lazyGlass(()=>import('./PickerGlass.tsx').then(m=>m.PickerGlass))
 
 const options = [
   { id:'again', name:'需重学', icon:X, key:'3' },
@@ -105,6 +107,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const [fullscreen,setFullscreen]=useState(false)
   const [device,setDevice]=useState(readDeckOptions)
   const [theme,setTheme]=useState(readCardTheme)
+  const [toolsOpen,setToolsOpen]=useState(false)
   const [customize,setCustomize]=useState(false)
   const reverse = device.grading==='reverse'
   const [audioNotice,setAudioNotice]=useState('')
@@ -124,6 +127,10 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const remaining=useMemo(()=>session.items.slice(session.position),[session.items,session.position])
   const picking=!!picker
   const glass=useCardGlass(theme,picking)
+  const palette=useGlassPalette()
+  const pickX=picker?pickerKnobOffset(picker.dx,picker.maxKnob):0
+  // Stop below the confirmation hint, even if the finger keeps moving up.
+  const pickY=picker?20*Math.max(-1,Math.min(0,picker.dy/PICK_UP_THRESHOLD)):0
   const pickAvailable=!miss && !knownPeek?.fresh && !committing.current && remaining.length>1
   const pickIndex=picker?pickerTarget(remaining.length,picker.cursor):0
   const pickWord=picker&&remaining[pickIndex]?lookup(remaining[pickIndex]).word:''
@@ -426,6 +433,17 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const fanSpread=Math.max(50,Math.min(82,(typeof window==='undefined'?390:window.innerWidth)*.18))
   const fullscreenSupported=typeof document!=='undefined'&&(document as FullscreenDocument).fullscreenEnabled!==false&&
     Boolean((document.documentElement as FullscreenRoot).requestFullscreen||(document.documentElement as FullscreenRoot).webkitRequestFullscreen)
+  const tools=<>
+    <button type="button" disabled={picking || !pickAvailable} onClick={()=>{setToolsOpen(false);shuffle()}} title="打乱当前及剩余卡片，保留评分">
+      <Shuffle size={18}/><span>{session.shuffled?'再打乱':'乱序背'}</span>
+    </button>
+    <CardThemeButton place="review" theme={theme} change={setTheme} disabled={picking||knownPeek?.fresh}/>
+    {openBook&&<button disabled={picking||knownPeek?.fresh} onClick={()=>{setToolsOpen(false);openBook()}} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
+    <button type="button" disabled={!fullscreenSupported||picking} aria-label={fullscreen?'退出全屏':'进入全屏'} aria-pressed={fullscreen}
+      title={!fullscreenSupported?'当前浏览器不支持网页全屏':fullscreen?'退出全屏':'全屏'} onClick={()=>{setToolsOpen(false);void toggleFullscreen()}}>
+      {fullscreen?<Minimize2 size={18}/>:<Maximize2 size={18}/>}<span>{fullscreen?'退出全屏':'全屏'}</span>
+    </button>
+  </>
   return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}
     {...handlers}
     data-card-theme={theme} data-size={device.cardSize} data-font={device.cardFont} data-controls={device.controls} data-reach={device.reach} data-grading={device.grading}
@@ -447,17 +465,9 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
         <button type="button" className="hand-toggle phone-adjust" aria-label="手机与单手操作" title="手机与单手操作"
           disabled={picking||knownPeek?.fresh} onClick={()=>setCustomize(true)}><SlidersHorizontal size={16}/></button>
       </div>
-      <div className="table-options">
-        <button type="button" disabled={picking || !pickAvailable} onClick={shuffle} title="打乱当前及剩余卡片，保留评分">
-          <Shuffle size={18}/><span>{session.shuffled?'再打乱':'乱序背'}</span>
-        </button>
-        <CardThemeButton place="review" theme={theme} change={setTheme} disabled={picking||knownPeek?.fresh}/>
-        {openBook&&<button disabled={picking||knownPeek?.fresh} onClick={openBook} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
-        <button type="button" disabled={!fullscreenSupported||picking} aria-label={fullscreen?'退出全屏':'进入全屏'} aria-pressed={fullscreen}
-          title={!fullscreenSupported?'当前浏览器不支持网页全屏':fullscreen?'退出全屏':'全屏'} onClick={()=>{void toggleFullscreen()}}>
-          {fullscreen?<Minimize2 size={18}/>:<Maximize2 size={18}/>}<span>{fullscreen?'退出全屏':'全屏'}</span>
-        </button>
-      </div>
+      <div className="table-options">{tools}</div>
+      <button className="deck-more" type="button" aria-label="更多学习选项" aria-haspopup="dialog"
+        disabled={picking||knownPeek?.fresh} onClick={()=>setToolsOpen(true)}><Ellipsis size={22}/></button>
     </div>
     <div className="felt">
       <div className={'deck-tray'+(!picking&&(knownPeek||undoWord)?' with-undo':'')}>
@@ -573,17 +583,38 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
       <div className="pick-track" ref={pickTrack}>
         <span className="pick-rail" aria-hidden="true"/><span className="pick-mid" aria-hidden="true"/>
         <button type="button" className="pick-knob" disabled={!pickAvailable}
+          data-glass-host={palette?'picker':undefined}
           aria-label="左右拖动选牌，上滑松手确认。键盘用左右方向键选牌，回车确认，Esc 取消。"
           onKeyDown={keyPick} onBlur={()=>{if(!pickDrag.current)cancelPick()}}
           aria-describedby={'pick-caption-'+session.id}
-          style={{'--pick-x':(picker?pickerKnobOffset(picker.dx,picker.maxKnob):0)+'px',
-            '--pick-y':(picker?Math.min(0,picker.dy)*.5:0)+'px'} as CSSProperties}
+          style={{'--pick-x':pickX+'px','--pick-y':pickY+'px'} as CSSProperties}
           onPointerDown={startPick} onPointerMove={movePick} onPointerUp={endPick} onPointerCancel={cancelPick}
           onLostPointerCapture={event=>{if(pickDrag.current?.pointer===event.pointerId)cancelPick()}}>
+          {palette&&<Suspense fallback={null}>
+            <PickerGlass key={palette} track={pickTrack} x={pickX} y={pickY} picking={picking} armed={pickArmed}/>
+          </Suspense>}
           <span className="pick-grip" aria-hidden="true"><i/><i/><i/></span>
         </button>
       </div>
     </div>
+    {toolsOpen && <Dialog title="学习选项" className="deck-tools-dialog" onClose={()=>setToolsOpen(false)}>
+      <div className="dialog-body">
+        <h3>{session.title}</h3>
+        <p>{session.shuffled && '乱序 · '}{prompt?'例句提示':'只看单词'} · {header}<br/>
+          {options.map(({id,name})=>name+' '+totals[id]).join(' · ')}
+        </p>
+        <div className="deck-tools-grid">
+          {tools}
+          <button type="button" onClick={()=>{setToolsOpen(false);setCustomize(true)}}>
+            <SlidersHorizontal size={18}/>手机与单手操作
+          </button>
+        </div>
+        <div className="deck-help">
+          <p>{miss?'左右滑动卡片，继续下一张。':`左滑${swipeLabel(true,turned,reverse)}，右滑${swipeLabel(false,turned,reverse)}。`}</p>
+          <p>按住底部滑钮左右选牌，上滑后松手确认。</p>
+        </div>
+      </div>
+    </Dialog>}
     {customize && <PhoneOptions initial={{...device,hand}} close={()=>setCustomize(false)} apply={next=>{
       setHand(next.hand);setDevice(next)
     }}/>}
