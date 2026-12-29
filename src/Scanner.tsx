@@ -1,4 +1,4 @@
-import { GlassButton } from './GlassControls.tsx'
+import { GlassButton, GlassFileButton } from './GlassControls.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import qr from 'qrcode-generator'
 import type JsQR from 'jsqr'
@@ -128,13 +128,13 @@ export function Scanner({ submit, reply, camera }: { submit: (value: string) => 
     {!cameraAvailable && <p>当前浏览器无法直接打开相机，可选择二维码图片或粘贴连接码。</p>}
     <div className="actions">
       {!scan && cameraAvailable && <GlassButton className="button primary" onClick={() => { setError(''); setScan(true) }}><Camera size={17}/>开启相机</GlassButton>}
-      <label className="button secondary file-button"><ImagePlus size={18}/>识别图片
+      <GlassFileButton className="button secondary file-button" input={
         <input type="file" accept="image/*" aria-label="识别二维码图片" onChange={event => {
           const file = event.target.files?.[0]
           if (file) void upload(file)
           event.target.value = ''
         }}/>
-      </label>
+      }><ImagePlus size={18}/>识别图片</GlassFileButton>
     </div>
     <details className="code-details" onToggle={event => { if (event.currentTarget.open) setScan(false) }}>
       <summary>粘贴{reply ? '回传码' : '配对码'}文本</summary>

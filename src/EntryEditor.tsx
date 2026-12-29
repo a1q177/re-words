@@ -4,7 +4,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { validChapter } from './importer.ts'
 import { newSense } from './model.ts'
 import type { Entry, Exam, Sense } from './model.ts'
-import { Dialog } from './ui.tsx'
+import { Dialog, Select } from './ui.tsx'
 
 export function EntryEditor({ entry, save, close }: { entry: Entry; save: (entry: Entry) => void; close: () => void }) {
   const [draft, setDraft] = useState(entry)
@@ -63,8 +63,8 @@ export function EntryEditor({ entry, save, close }: { entry: Entry; save: (entry
                 evidence: sense.evidence.map((item, i) => at === i ? { ...item, ...changes } : item),
               })
               return <div className="example-editor" key={at}>
-                <div className="editor-fields"><label className="control"><span>考试</span><select value={claim.exam}
-                  onChange={(event) => set({ exam: event.target.value as Exam })}><option>四级</option><option>六级</option><option>考研</option></select></label>
+                <div className="editor-fields"><Select label="考试" value={claim.exam}
+                  change={value=>set({ exam:value as Exam })}><option>四级</option><option>六级</option><option>考研</option></Select>
                   <label className="control"><span>可核对来源</span><input value={claim.source} onChange={(event) => set({ source: event.target.value })}/></label></div>
                 <div className="editor-fields triple"><label className="control"><span>次数</span><input type="number" min="0" step="1" max="10000000"
                   value={claim.count ?? ''} onChange={(event) => set({ count: event.target.value ? Number(event.target.value) : undefined })}/></label>

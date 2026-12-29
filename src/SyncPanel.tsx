@@ -149,7 +149,7 @@ export function SyncPanel({ data, restore, choose, download, files, lastExport, 
         <div className="actions">{!issue && <>
           <GlassButton className="button primary" onClick={() => setMode('create')}><QrCode size={18}/>发起同步</GlassButton>
           <GlassButton className="button secondary" onClick={() => setMode('scan')}><ScanLine size={18}/>扫一扫</GlassButton>
-        </>}<button className={issue ? 'button primary' : 'text-link'} onClick={files}>用文件同步</button></div>
+        </>}<GlassButton className={issue ? 'button primary' : 'text-link'} onClick={files}>用文件同步</GlassButton></div>
         <small>{status.at && <>{status.label} · {stamp(status.at)}<br/>此后新增 {numberLabel(ratingsSince(data,status.at))} 条评分<br/></>}手动同步，不经过云端。{!issue && '没有摄像头可粘贴连接码。'}</small>
       </section>
       <section className="panel snapshot-panel">

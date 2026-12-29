@@ -15,11 +15,8 @@
   .table-exit span,.browse-title small,.commands .deck-guide,
   .card-picker .pick-caption,.card-picker .pick-count { color:#e0edf8; }
   .deck-guide .pad-link { color:#c4e8ff; }
-  .table-options {
-    width:max-content; justify-self:end; border-radius:15px; gap:0;
-    box-shadow:inset 0 0 0 1px #fff2,var(--deck-raised); background:var(--frost);
-  }
-  .table-options button { border-radius:13px; }
+  .table-options { width:max-content; justify-self:end; gap:4px; }
+  .table-options button { border-radius:24px; }
   .table-exit a,.hand-toggle {
     border-radius:22px;
     background:var(--frost); border-color:#fff3; box-shadow:var(--deck-raised);
@@ -69,8 +66,11 @@
   .commands .rate-button.known { --core:#d6f3ede3; }
   .commands .rate-copy small { color:inherit; opacity:.91; }
   .commands kbd { border-radius:6px; opacity:.67; }
-  .miss-note { background:var(--frost),#152e4aa3; border-radius:18px; color:white; }
-  .miss-note button { border-radius:16px; }
+  .miss-note { background:var(--frost),#152e4aa3; border-radius:18px; color:white; overflow:clip; }
+  .miss-note button { border-radius:24px; }
+  .table-options button,.table-exit a,.miss-note button:not(.move-on) {
+    background:var(--frost),#284969cf; box-shadow:var(--deck-raised);
+  }
   .miss-note .move-on { background:#e9f4ff; color:#183956; }
 
   .card-picker .pick-caption b,.card-picker .pick-hint { color:#e6f6ff; }
@@ -156,17 +156,31 @@
     --stock:transparent;
     --haze:245 251 255;
     --sheen:linear-gradient(134deg,#fff6,transparent 42%,#94cbff1a);
-    --density:.42;
+    --density:var(--front,.08);
+    --reading:.2;
     --detail:#294a67;
     --wash:#f1faff85;
     --depth:0 19px 38px -16px #001b3f78,0 3px 8px -3px #122d5061;
     .card-glass { display:block; }
-    .turned,&.browse-hand,&.theme-stack { --density:.67; }
-    &[data-glass-ready=still] canvas { filter:blur(1.5px); }
-    .turned .card-glass canvas { scale:-1 1; }
+    .turned,&.browse-hand,&.theme-stack { --density:var(--reading); }
     .card-glass::after {
+      content:""; position:absolute; inset:0;
+      background:rgb(var(--haze) / var(--density));
+    }
+    &[data-glass-ready=live] {
+      /* GlassCard already draws its own highlights and frosted body. */
+      --prism:inset 0 1px var(--glass-rim);
+      .flashcard,.theme-sample { border-color:transparent; }
+      .flashcard::before { content:none; }
+    }
+    &[data-glass-ready=still] {
+      --front:.45; --reading:.67;
+      canvas { filter:blur(3px) saturate(125%); }
+    }
+    .turned .card-glass canvas { scale:-1 1; }
+    &[data-glass-ready=still] .card-glass::after {
       /* Keep the bevel clearer than the reading area. */
-      content:""; position:absolute; inset:7px; border-radius:calc(var(--cut) - 7px);
+      inset:7px; border-radius:calc(var(--cut) - 7px);
       background:var(--sheen),rgb(var(--haze) / var(--density));
       filter:blur(5px);
     }
@@ -196,6 +210,7 @@
 }
 :root[data-surface=glass][data-scheme=dark] [data-card-theme=glass] :is(.hand,.theme-stack)[data-glass-ready] {
   --haze:10 29 55; --detail:#d5eeff; --wash:#91c5ff2e;
+  &[data-glass-ready=live] { --front:.14; --reading:.33; }
   --sheen:linear-gradient(134deg,#cfeaff18,transparent 45%,#329ceb14);
   .flashcard,.theme-sample { border-color:#ceeaff6b; }
   .flashcard::before {

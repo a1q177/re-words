@@ -22,6 +22,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 jsQR 1.4.0
+@ui-sdk/core and @ui-sdk/react 0.1.0-beta.13
+https://github.com/vercel-labs/ui
+
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -337,14 +340,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Liquid Glass UI · WebGL2 engine, surfaces, lenses, tab bar and switches
+Liquid Glass UI · WebGL2 engine, surfaces, lenses and controls
 https://github.com/bilalgursen/liquid-glass/tree/64e81488d06060c6e5d3a4625a25d8fcf31afc0b
 https://liquidglass.onemorethink.dev/r/liquid-glass.json (v4, 2026-12-29)
 src/components/liquid-glass/ engine.ts, dom-snapshot.ts, glass-adapt.ts,
 glass-layer.tsx, glass-surface.tsx, glass-lens.tsx, glass-tab-bar.tsx,
-glass-tab-bar-motion.ts, controls/Switch.tsx and controls/glass/.
-The rendering and gesture code has been adapted for native buttons, links
-and checkboxes in this application.
+glass-tab-bar-motion.ts, glass-popup.tsx, glass-select.tsx, glass-dropdown-menu.tsx,
+glass-button.tsx, glass-card.tsx, controls/Switch.tsx and controls/glass/.
+The rendering, menu and gesture code has been adapted for this application's
+buttons, links, checkboxes, selectors and study cards.
 Includes material from Glass-HQ/liquid-glass, unzoid/liquid-glass,
 0kzh/glisse and iyinchao/liquid-glass-studio.
 

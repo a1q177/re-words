@@ -72,8 +72,8 @@ export function College({ install, books=[], only }: { install: Install; books?:
       <button className="cover-hit" aria-label={'试读'+v.name} disabled={!!busy} onClick={()=>void open(v,true)}><Cover id={v.id}/></button>
       <div><h3>{v.name}</h3><p>{v.count} 个词 · {v.note.split(' · ')[0]}</p>
         <div className="volume-actions">
-          <GlassButton material="clear" className="button compact primary" disabled={!!busy} aria-label={'加入'+v.name} onClick={()=>void open(v,false)}><Plus size={15}/>{busy===v.id?'加载中':'加入词书'}</GlassButton>
-          <button className="text-link" disabled={!!busy} onClick={()=>void open(v,true)}><BookOpen className="glass-only" size={16} aria-hidden="true"/>试读</button>
+          <GlassButton className="button compact primary" disabled={!!busy} aria-label={'加入'+v.name} onClick={()=>void open(v,false)}><Plus size={15}/>{busy===v.id?'加载中':'加入词书'}</GlassButton>
+          <GlassButton className="text-link" disabled={!!busy} onClick={()=>void open(v,true)}><BookOpen className="glass-only" size={16} aria-hidden="true"/>试读</GlassButton>
         </div>
       </div>
     </article>)}</div>

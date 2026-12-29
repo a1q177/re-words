@@ -62,9 +62,10 @@ export function BookPage({ book, mnemonics, start, edit, sessions, planned, plan
         <Select label="章节" value={scope.unit} change={(unit) => { setScope({ ...scope, unit }); setPage(0) }}>
           <option value="">全部章节</option>
           {units.length > 0 && <optgroup label="单元">{units.map((unit) => <option key={unit} value={unit}>{unit} 全部</option>)}</optgroup>}
-          <optgroup label="小节">{chapters.filter((item) => !units.includes(item)).map((chapter) => <option key={chapter} value={chapter}>
-            {book.id === textbookBId ? chapter.replace(/^(U\d+)L([12])$/, '$1 · Lesson $2').replace(/^(U\d+)T([ABC])$/, '$1 · Text $2') : chapter}
-          </option>)}</optgroup>
+          <optgroup label="小节">{chapters.filter(item=>!units.includes(item)).map(chapter=>{
+            const name=book.id===textbookBId ? chapter.replace(/^(U\d+)L([12])$/, '$1 · Lesson $2').replace(/^(U\d+)T([ABC])$/, '$1 · Text $2') : chapter
+            return <option key={chapter} value={chapter} data-search={name===chapter?undefined:name+' '+chapter}>{name}</option>
+          })}</optgroup>
         </Select>
         <Select label="首字母" value={scope.letter} change={(letter) => { setScope({ ...scope, letter }); setPage(0) }}>
           <option value="">全部字母</option>{Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ#').map((letter) => <option key={letter}>{letter}</option>)}

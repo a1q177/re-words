@@ -1,4 +1,4 @@
-import { GlassButton } from './GlassControls.tsx'
+import { GlassButton, GlassLink } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { LookupButton } from './Lookup.tsx'
 import { useEffect, useRef, useState } from 'react'
@@ -129,10 +129,10 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
     style={{ '--read-size': [15,17,20,23][sizes.indexOf(size)]+'px' } as CSSProperties}>
     <header className="reader-head">
       <div className="reader-top">
-        <a href="#/" className="exit-reader" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出学习</a>
+        <GlassLink href="#/" className="exit-reader" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出学习</GlassLink>
         <h1>{session.shuffled && '乱序 · '}{book.title}</h1>
-        <button className="reader-switch" onClick={()=>setSettings(true)} title="阅读设置" aria-label="阅读设置"><Settings2 size={18}/><span>阅读设置</span></button>
-        {openCards && <button className="reader-switch go-deck" onClick={openCards} aria-label="自测卡片"><WalletCards size={18}/>自测卡片</button>}
+        <GlassButton className="reader-switch" onClick={()=>setSettings(true)} title="阅读设置" aria-label="阅读设置"><Settings2 size={18}/><span>阅读设置</span></GlassButton>
+        {openCards && <GlassButton className="reader-switch go-deck" material="tinted" onClick={openCards} aria-label="自测卡片"><WalletCards size={18}/>自测卡片</GlassButton>}
       </div>
       <div className="reader-tools">
         <div className="reader-tabs" role="group" aria-label="阅读方式"><NavLens active={layout}/>{layouts.map((name,i)=>{
@@ -217,9 +217,9 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
         leftward={{label:end===items.length?'完成阅读':single?'下一词':'下一页'}}/>
     </div>}
     <div className="read-bottom">
-      <button className="page-turn" disabled={!first} onClick={previous}><ChevronLeft size={17}/>{single?'上一词':'上一页'}</button>
+      <GlassButton className="page-turn" disabled={!first} onClick={previous}><ChevronLeft size={17}/>{single?'上一词':'上一页'}</GlassButton>
       <button className="reader-page" onClick={()=>setPlace(true)} aria-label="跳转到指定词条">{posLabel} / {items.length}</button>
-      <button className="page-turn forward" onClick={next}>{end===items.length?'完成阅读':single?'下一词':'下一页'}<ChevronRight size={17}/></button>
+      <GlassButton className="page-turn forward" material="tinted" onClick={next}>{end===items.length?'完成阅读':single?'下一词':'下一页'}<ChevronRight size={17}/></GlassButton>
     </div>
     <div className="desktop-shortcuts"><kbd>←</kbd><kbd>→</kbd> 翻页 <PadButton pad={pad}/></div>
     {curve && currentWord && <CurveDialog word={currentWord} target={curve.target} events={data.events} close={()=>setCurve(undefined)}/>}

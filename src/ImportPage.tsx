@@ -1,4 +1,4 @@
-import { GlassButton } from './GlassControls.tsx'
+import { GlassButton, GlassFileButton } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { useState } from 'react'
 import { AlertCircle, FileText, FolderUp, Upload, X } from 'lucide-react'
@@ -68,10 +68,10 @@ export function ImportPage({ books, commit, install }: { books: Book[]; commit: 
         onDrop={(event) => { event.preventDefault(); setDrag(false); if (!loading) void choose(event.dataTransfer.files) }}>
         <span className="empty-icon"><Upload size={24}/></span><strong>拖入 TXT 文件</strong>
         <p>支持一次选择多个文件，以及每行末尾的 U1R1 等章节代码。</p>
-        <label className="button secondary file-button">{loading ? '读取中…' : '选择文件'}
+        <GlassFileButton className="button secondary file-button" input={
           <input type="file" multiple accept=".txt,text/plain" disabled={loading} aria-label="选择 TXT 文件"
             onChange={(event) => { if (event.target.files?.length) void choose(event.target.files); event.target.value = '' }}/>
-        </label>
+        }>{loading ? '读取中…' : '选择文件'}</GlassFileButton>
       </div> : <label className="control paste-label"><span>每行一个词条</span>
         <textarea rows={7} value={pasted} placeholder={'adapt\t/əˈdæpt/\tv. 适应 U1R1\nmaintain /meɪnˈteɪn/ v. 保持 U1R1'}
           onChange={(event) => { setPasted(event.target.value); setPreview(null) }}/>

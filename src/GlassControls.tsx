@@ -1,14 +1,18 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 import { useGlassPalette, useGlassSurface } from './GlassEffects.tsx'
 import { snapSwitch } from './glassSelection.ts'
+import './glass-buttons.css'
 
-// The native element and its children stay mounted through every appearance
-// change. Only the decoration suspends, including during an offline update.
-export function lazyGlass<P extends object>(load:()=>Promise<ComponentType<P>>) {
-  return lazy<ComponentType<P>>(async()=>({default:await load().catch(()=>()=>null)}))
+// Keep the native control mounted even if an offline update loses the chunk.
+export function lazyGlass<P extends object>(load:()=>Promise<ComponentType<P>>,fallback:ComponentType<P>=()=>null) {
+  return lazy<ComponentType<P>>(async()=>({default:await load().catch(()=>fallback)}))
 }
 
 export const GlassLayer=lazyGlass(()=>import('./vendor/liquid-glass/glass-layer.tsx').then(m=>m.GlassLayer))
+const GlassSwap=lazyGlass(
+  ()=>import('./vendor/liquid-glass/glass-layer.tsx').then(m=>m.GlassSwap),
+  ({children})=><>{children}</>
+)
 const SwitchCanvas=lazyGlass(async()=>{
   const {getGlassEngine}=await import('./vendor/liquid-glass/engine.ts')
   // No reason to start the separate switch renderer if WebGL2 is blocked.
@@ -17,30 +21,34 @@ const SwitchCanvas=lazyGlass(async()=>{
 })
 
 type Material='clear'|'tinted'
-const backdrop='.day-plan,.welcome-banner,.volume-option,.dialog,.panel'
-function buttonMaterial(className?:string):Material {
-  return className?.split(/\s+/).includes('primary')?'tinted':'clear'
-}
-function buttonLayer(palette:string,material:Material) {
-  return palette && <Suspense fallback={null}>
-    <GlassLayer key={palette} surface="hybrid" material={material} backdrop={backdrop}/>
-  </Suspense>
+const backdrop='.day-plan,.welcome-banner,.volume-option,.dialog,.panel,.reader-head,.read-bottom'
+// Like the kit's GlassButton, the layer is the first child and only the
+// changing text/icon animates. A file input stays outside the swap boundary.
+function useButtonFace(label:ReactNode,className='',material?:Material) {
+  const palette=useGlassPalette()
+  const kind=material??(className.split(/\s+/).some(c=>c==='primary'||c==='danger')?'tinted':'clear')
+  return {
+    'data-glass-host':palette?kind:undefined,
+    children:palette?<Suspense fallback={label}>
+      <GlassLayer key={palette} surface="hybrid" material={kind} backdrop={backdrop} pull/>
+      <GlassSwap>{label}</GlassSwap>
+    </Suspense>:label
+  }
 }
 
 export function GlassButton({children,material,...props}:ComponentProps<'button'>&{material?:Material}) {
-  const palette=useGlassPalette()
-  const kind=material??buttonMaterial(props.className)
-  return <button {...props} data-glass-host={palette?kind:undefined}>
-    {buttonLayer(palette,kind)}{children}
-  </button>
+  const face=useButtonFace(children,props.className,material)
+  return <button {...props} {...face}/>
 }
 
-export function GlassLink({children,...props}:ComponentProps<'a'>) {
-  const palette=useGlassPalette()
-  const kind=buttonMaterial(props.className)
-  return <a {...props} data-glass-host={palette?kind:undefined}>
-    {buttonLayer(palette,kind)}{children}
-  </a>
+export function GlassLink({children,material,...props}:ComponentProps<'a'>&{material?:Material}) {
+  const face=useButtonFace(children,props.className,material)
+  return <a {...props} {...face}/>
+}
+
+export function GlassFileButton({children,input,...props}:ComponentProps<'label'>&{input:ReactNode}) {
+  const {children:face,...host}=useButtonFace(children,props.className)
+  return <label {...props} {...host}>{face}{input}</label>
 }
 
 export function GlassSwitch(props:ComponentProps<'input'>) {

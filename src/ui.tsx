@@ -1,6 +1,7 @@
 import { ExampleText } from './WordActions.tsx'
 import { Word } from './Word.tsx'
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
+import { useGlassSurface } from './GlassEffects.tsx'
 import type { ReactNode } from 'react'
 import { BookOpen, ChevronDown, Hand as HandIcon, LoaderCircle, Square, Volume2, X } from 'lucide-react'
 import type { Entry, Sense } from './model.ts'
@@ -21,13 +22,26 @@ export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: 
   </div>
 }
 
-export function Select({ label, value, change, children }: { label: string; value: string; change: (value: string) => void; children: ReactNode }) {
+export type SelectProps = {label:string; value:string; change:(value:string)=>void; children:ReactNode; compact?:boolean}
+
+function NativeSelect({label,value,change,children,compact}:SelectProps) {
+  const field=<select aria-label={label} value={value} onChange={event=>change(event.target.value)}>{children}</select>
+  if(compact)return field
   return <label className="control">
     <span>{label}</span><span className="select-wrap">
-      <select aria-label={label} value={value} onChange={(event) => change(event.target.value)}>{children}</select>
+      {field}
       <ChevronDown size={16} aria-hidden/>
     </span>
   </label>
+}
+
+// Keep the system picker usable in the original theme and during offline updates.
+const GlassSelect = lazy(()=>import('./GlassSelect.tsx').catch(()=>({default:NativeSelect})))
+export function Select(props:SelectProps) {
+  const glass=useGlassSurface()
+  const native=<NativeSelect {...props}/>
+  if(!glass || !('showPopover' in HTMLElement.prototype))return native
+  return <Suspense fallback={native}><GlassSelect {...props}/></Suspense>
 }
 
 export function Dialog({ title, onClose, children, wide = false, className = '' }: { className?: string; title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {

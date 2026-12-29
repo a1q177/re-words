@@ -7,7 +7,7 @@ import { useCardGlass } from './GlassEffects.tsx'
 import { cardThemes, saveCardTheme, type CardTheme } from './cardThemes.ts'
 import { Dialog } from './ui.tsx'
 
-function ThemeDialog({initial,close,apply}:{initial:CardTheme; close:()=>void; apply:(theme:CardTheme)=>void}) {
+export function ThemeDialog({initial,close,apply}:{initial:CardTheme; close:()=>void; apply:(theme:CardTheme)=>void}) {
   const [draft,select] = useState(initial)
   const [back,flip] = useState(false)
   const glass=useCardGlass(draft)
@@ -52,8 +52,9 @@ export function CardThemeButton({theme,change,place,disabled}:{
 }) {
   const [open,setOpen] = useState(false)
   const name=cardThemes.find(t=>t.id===theme)!.name
+  const Trigger=place==='review'?GlassButton:'button'
   return <>
-    <button type="button" aria-label="卡片主题" aria-haspopup="dialog" title={'卡片主题 · '+name}
+    <Trigger type="button" material={place==='review'?'tinted':undefined} aria-label="卡片主题" aria-haspopup="dialog" title={'卡片主题 · '+name}
       className={place==='settings'?'phone-settings card-theme-setting':place==='browse'?'hand-toggle browse-theme':'deck-theme'}
       onClick={()=>setOpen(true)} disabled={disabled}>
       {place==='settings'?<>
@@ -63,7 +64,7 @@ export function CardThemeButton({theme,change,place,disabled}:{
         </span>
         更换
       </>:<><Palette size={place==='browse'?16:18}/><span>主题</span></>}
-    </button>
+    </Trigger>
     {open && createPortal(<ThemeDialog initial={theme} apply={change} close={()=>setOpen(false)}/>,document.body)}
   </>
 }

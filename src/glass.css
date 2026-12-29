@@ -24,6 +24,9 @@
   --float:0 2px 5px #17396608,0 14px 35px -15px #1a497c33;
   --glass-shadow:0 0 0 1px #3652800c,inset 0 1px 1px var(--glass-glint),
     inset 0 -2px 3px #688fba14,inset 1px 0 2px var(--glass-rim),var(--float);
+  /* GlassCard's fine rim and panel shadow for cards without a canvas. */
+  --card-rim:inset 0 1px 0 var(--glass-glint),inset 0 2px 4px var(--glass-rim),inset 0 -1px 2px #355a8117;
+  --card-shadow:var(--card-rim),0 8px 24px rgb(0 0 0 / .06);
   --button-shadow:inset 0 1px 1px var(--glass-glint),inset 0 -2px 3px #537ab212,0 3px 9px -2px #1f426123;
   --edge-shine:linear-gradient(127deg,var(--glass-rim),transparent 37%,transparent 74%,var(--glass-thin));
   --ink:#112a4f; --sub:#344e72; --muted:#516783; --border:#37587923;
@@ -94,10 +97,11 @@
   .day-heading { margin-bottom:22px; gap:17px; }
   .practice-links,.book-tile,.continue-list button,.volume-option,.panel,.day-plan,.welcome-banner {
     background:var(--edge-shine),var(--glass-fill); border:1px solid var(--glass-line);
-    border-radius:var(--radius); box-shadow:var(--glass-shadow);
+    border-radius:var(--radius); box-shadow:var(--card-shadow);
   }
+  .panel,.day-plan,.welcome-banner { border-radius:28px; }
   .volume-option,.practice-links,.my-shelf .book-tile {
-    -webkit-backdrop-filter:blur(12px) saturate(125%); backdrop-filter:blur(12px) saturate(125%);
+    -webkit-backdrop-filter:blur(10px) saturate(120%); backdrop-filter:blur(10px) saturate(120%);
   }
   .panel .panel { box-shadow:var(--button-shadow); }
   .volume,.brand-mark { box-shadow:inset 0 1px 1px #ffffff8c,0 5px 12px -3px #1c305532; }
@@ -119,15 +123,14 @@
   .book-caption { color:var(--blue-dark); font-weight:620; max-width:100%; }
   .book-caption span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .welcome-banner,.day-plan {
-    border-radius:32px; overflow:hidden;
+    overflow:hidden;
     background:linear-gradient(108deg,var(--sky) 36%,var(--lake));
-    box-shadow:var(--glass-shadow),0 14px 32px -18px #17427e44;
+    box-shadow:0 16.5px 36px rgb(0 0 0 / .08),0 26.4px 55.9px rgb(0 0 0 / .08);
   }
   .welcome-banner:before,.day-plan:before {
     inset:0; width:auto; height:auto; transform:none; mask-image:none; background:none;
     z-index:1; border-radius:inherit;
-    box-shadow:inset 0 2px 2px var(--glass-glint),inset 2px 0 3px var(--glass-rim),
-      inset -2px -2px 3px var(--glass-rim),inset 0 -4px 9px #3965941a;
+    box-shadow:var(--card-rim),inset 1px 0 3px var(--glass-rim),inset -1px 0 3px var(--glass-rim);
   }
   .lake-art { position:absolute; inset:0; height:100%; width:100%; pointer-events:none; z-index:-1; }
   .day-copy h2 { margin:16px 0 13px; font-size:clamp(1.48rem,2.46vw,2rem); font-weight:690; }

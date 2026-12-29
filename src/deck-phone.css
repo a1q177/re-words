@@ -1,19 +1,49 @@
 /* Keep the word, progress and grading within reach. The same tools are
    available from the ellipsis on phones and directly in the tablet toolbar. */
-.table-top .deck-more { display:none; }
+.table-top .deck-more { display:none; position:relative; isolation:isolate; }
+.deck-more > span { display:grid; place-items:center; }
 .deck-tools-dialog { width:min(92%,390px); }
-.deck-tools-dialog .dialog-body h3 { font-size:1rem; line-height:1.45; }
-.deck-tools-dialog .dialog-body > p { margin:4px 0 18px; font-size:.85rem; }
-.deck-tools-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.deck-tools-grid button {
-  display:flex; gap:8px; align-items:center; justify-content:center;
-  min-height:48px; background:var(--glass-fill,var(--white)); color:var(--ink);
-  border:1px solid var(--border); border-radius:16px; font-size:.9rem;
+.deck-tools-menu {
+  --deck-room:var(--available-height,100dvh);
+  width:min(306px,100vw - 32px); padding:0; border:0; border-radius:24px;
+  color:var(--ink); outline:none; user-select:none;
 }
-.deck-tools-grid button:disabled { opacity:.5; }
-.deck-tools-grid button:active { background:var(--blue-pale); }
-.deck-tools-grid button:last-child { grid-column:1 / -1; }
-.deck-help { margin:18px 0 4px; color:var(--sub); font-size:.84rem; line-height:1.7; }
+.deck-tools-menu:not([data-glass-popup]),.deck-tools-menu[data-glass-popup][data-glass-off] {
+  background:var(--overlay,var(--white)); box-shadow:0 12px 44px #07183138, inset 0 0 0 1px var(--border);
+  -webkit-backdrop-filter:var(--glass-blur,none); backdrop-filter:var(--glass-blur,none);
+}
+.deck-tools-menu[data-glass-tone=dark] { color:#fff; }
+.deck-tools-menu[data-glass-tone=light] { color:#141925; }
+.deck-tools-list {
+  max-height:min(var(--deck-room,100dvh), calc(100dvh - 84px - var(--safe-top) - var(--safe-bottom)));
+  overflow-y:auto; overscroll-behavior:contain; padding:7px; border-radius:inherit;
+}
+.deck-tools-list :is([role=menuitem],button) {
+  display:flex; gap:12px; align-items:center; min-height:44px; padding:0 14px;
+  font-size:.94rem; font-weight:550; border-radius:16px; cursor:pointer;
+}
+.deck-tools-list [role=menuitem] { outline:none; }
+.deck-tools-list :is([data-highlighted],button:active) { background:color-mix(in srgb,currentColor 11%,transparent); }
+.deck-tools-list :is([data-disabled],:disabled) { cursor:not-allowed; opacity:.45; }
+.deck-summary,.deck-help {
+  grid-column:1/-1; margin:0 12px; padding:10px 2px; font-size:.8rem; line-height:1.55;
+}
+.deck-summary { margin-bottom:4px; border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent); }
+.deck-summary strong { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.96rem; }
+.deck-help { margin-top:4px; border-top:1px solid color-mix(in srgb,currentColor 15%,transparent); }
+.deck-tools-list p { margin:0; opacity:.82; }
+@media (orientation:landscape) and (max-height:540px) and (min-width:480px) {
+  .deck-tools-menu { width:366px; }
+  .deck-tools-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .deck-tools-list > :nth-child(even):nth-last-child(2) { grid-column:1/-1; }
+  .deck-summary,.deck-help { padding-block:5px; }
+}
+@media (min-width:480px) and (max-height:370px) {
+  .deck-tools-list { max-height:min(var(--deck-room,100dvh),100dvh - 66px - var(--safe-top) - var(--safe-bottom)); }
+  .deck-summary,.deck-help { padding-block:3px; line-height:1.4; }
+  .deck-summary p { display:inline; }
+  .deck-summary p + p::before { content:' · '; }
+}
 
 @media (max-width:599px), (orientation:landscape) and (max-height:540px) {
   .app.at-table .table-top {

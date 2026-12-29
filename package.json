@@ -13,6 +13,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
     "jsqr": "1.4.0",
     "lucide-react": "^0.577.0",
     "qrcode-generator": "1.4.4",

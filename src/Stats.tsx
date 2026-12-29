@@ -182,9 +182,9 @@ export function Stats({data,start,initial}: {data:Data; start:(s:Session)=>void;
             </div>
             {pages>1 && <div className="report-pager">
               <button className="text-link" disabled={!index} onClick={()=>setPage(index-1)}>上一页</button>
-              <select aria-label="跳转页码" value={index} onChange={event=>setPage(Number(event.target.value))}>
-                {Array.from({length:pages},(_,i)=><option key={i} value={i}>第 {i+1} / {pages} 页</option>)}
-              </select>
+              <Select label="跳转页码" compact value={String(index)} change={value=>setPage(Number(value))}>
+                {Array.from({length:pages},(_,i)=><option key={i} value={i} data-search={String(i+1)}>第 {i+1} / {pages} 页</option>)}
+              </Select>
               <button className="text-link" disabled={index+1===pages} onClick={()=>setPage(index+1)}>下一页</button>
             </div>}</>}
         </section>

@@ -1,12 +1,13 @@
 import { Suspense, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronRight, Search, X } from 'lucide-react'
-import { GlassLayer } from './GlassControls.tsx'
+import { GlassLayer, lazyGlass } from './GlassControls.tsx'
 import { useGlassPalette } from './GlassEffects.tsx'
 import { useLookupSources } from './Lookup.tsx'
 import { searchBooks, type Hit } from './searchBooks.ts'
 import type { Book } from './model.ts'
 
 type Props = {home:boolean; books:Book[]; open:(query:string,hit?:Hit)=>void}
+const LookupResultGlass=lazyGlass(()=>import('./LookupResultGlass.tsx').then(m=>m.LookupResultGlass))
 
 export function FloatingLookup({home,books,open}:Props) {
   const palette=useGlassPalette()
@@ -112,18 +113,22 @@ export function FloatingLookup({home,books,open}:Props) {
           <Search size={21} strokeWidth={2.1}/>
         </button>
       </form>
-      {query && <div className="lookup-results" onMouseDown={e=>e.preventDefault()}>
-        <div id={listId} role="listbox" aria-label="匹配词条">
-          {items.map((hit,i)=><div key={hit.entry.word} id={listId+'-'+i} className="lookup-match" role="option"
-            aria-selected={i===index} onClick={()=>show(hit)}>
-            <span><b lang="en">{hit.entry.word}</b><small>{hit.meaning||hit.book.title}</small></span>
-            <ChevronRight size={16}/>
-          </div>)}
+      {query && <div className="lookup-results" data-glass-host={palette?'suggestions':undefined}
+        onMouseDown={e=>e.preventDefault()}>
+        {palette && <Suspense fallback={null}><LookupResultGlass key={palette}/></Suspense>}
+        <div className="lookup-scroll">
+          <div id={listId} role="listbox" aria-label="匹配词条">
+            {items.map((hit,i)=><div key={hit.entry.word} id={listId+'-'+i} className="lookup-match" role="option"
+              aria-selected={i===index} onClick={()=>show(hit)}>
+              <span><b lang="en">{hit.entry.word}</b><small>{hit.meaning||hit.book.title}</small></span>
+              <ChevronRight size={16}/>
+            </div>)}
+          </div>
+          {!items.length && <p role="status">{pending?'正在查词…':failed.length?'部分词书未加载':'暂无匹配词条'}</p>}
+          <button type="button" className="lookup-all" onClick={()=>show()}>
+            {items.length || pending?'查看全部结果':'打开全站查词'}<ArrowUpRight size={16}/>
+          </button>
         </div>
-        {!items.length && <p role="status">{pending?'正在查词…':failed.length?'部分词书未加载':'暂无匹配词条'}</p>}
-        <button type="button" className="lookup-all" onClick={()=>show()}>
-          {items.length || pending?'查看全部结果':'打开全站查词'}<ArrowUpRight size={16}/>
-        </button>
       </div>}
     </div>
   </div>

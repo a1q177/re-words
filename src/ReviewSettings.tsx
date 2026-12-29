@@ -1,4 +1,4 @@
-import { GlassButton, GlassLink, GlassSwitch } from './GlassControls.tsx'
+import { GlassButton, GlassFileButton, GlassLink, GlassSwitch } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { Appearance } from './Appearance.tsx'
 import { Guide } from './Guide.tsx'
@@ -118,7 +118,7 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
         <p>备份包含词条、例句、校对结果和复习记录。换设备、换浏览器或清理数据前，请先导出。</p>
         {embeddedSpeech() && <p className="hint">转到另一台设备时，请同时保留这份网页和最新备份。音频保存在网页中。</p>}
         <div className="actions"><GlassButton className="button primary" onClick={exportCurrent}><Download size={18}/> 导出备份</GlassButton>
-          <label className="button secondary file-button"><Upload size={18}/> 导入备份{fileInput('导入 JSON 备份')}</label></div>
+          <GlassFileButton className="button secondary file-button" input={fileInput('导入 JSON 备份')}><Upload size={18}/> 导入备份</GlassFileButton></div>
         {error && !incoming && !files && !remove && <p className="inline-error" role="alert"><AlertCircle size={17}/>{error}</p>}
         <p className="hint local-note"><ShieldCheck size={16}/> 词书和进度保存在此浏览器。</p>
         <div className="settings-import">
@@ -146,7 +146,7 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
             catch (cause) { setError(cause instanceof Error ? cause.message : '无法导出同步文件。') }
           }}><Download size={18}/>导出同步文件</GlassButton>
           {files === 'merged' ? <GlassButton className="button primary" onClick={closeImport}>完成</GlassButton> :
-            <label className="button primary file-button"><Upload size={18}/>{restoring ? '读取中…' : '选择文件合并'}{fileInput('选择文件合并')}</label>}
+            <GlassFileButton className="button primary file-button" input={fileInput('选择文件合并')}><Upload size={18}/>{restoring ? '读取中…' : '选择文件合并'}</GlassFileButton>}
         </div>
         {error && <p className="inline-error" role="alert">{error}</p>}
       </div>
@@ -185,12 +185,12 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
       <div className="dialog-body"><p>从本机删除「{remove.title}」及其学习记录。删除前会自动备份。另一台设备仍保留这本书时，再次合并会加回来。</p>
         {error && <p className="inline-error" role="alert">{error}</p>}</div>
       <div className="dialog-actions"><GlassButton className="button secondary" disabled={restoring} onClick={() => { setError(''); setRemove(null) }}>取消</GlassButton>
-        <button className="button danger" disabled={restoring} onClick={async () => {
+        <GlassButton className="button danger" disabled={restoring} onClick={async () => {
           setRestoring(true)
           try { await deleteBook(remove); setRemove(null); setError('') }
           catch (e) { setError(e instanceof Error ? e.message : '备份失败，未删除词书。') }
           finally { setRestoring(false) }
-        }}>{restoring ? '正在备份…' : '确认删除'}</button></div>
+        }}>{restoring ? '正在备份…' : '确认删除'}</GlassButton></div>
     </Dialog>}
   </>
 }

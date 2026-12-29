@@ -1,4 +1,5 @@
 import { bendLens, lensCrop } from './optics.ts'
+import type { createGlassCard } from './glass-card.ts'
 import type { GlassEngine, GlassView, stepSpring } from './vendor/liquid-glass/engine.ts'
 import { drawWallpaper } from './wallpaper.ts'
 
@@ -48,7 +49,7 @@ function measure(sky:Scene['sky'],host:HTMLElement) {
   const crop=sky&&lensCrop(sky,backdrop,box)
   let painted=false
   return {
-    width,height,screenX,screenY,radius,card,
+    width,height,screenX,screenY,radius,crop,
     bezel:{depth,bend:depth*(card?3.1:2.15),split:card ? .19 : .14,shine:.98,zoom:ring?1.13:card?1.05:1.07},
     paint(back:CanvasRenderingContext2D,_front?:CanvasRenderingContext2D,kept?:boolean){
       // The spring changes the optics, not the underlying pixels.
@@ -85,43 +86,41 @@ function drawStill(sky:HTMLCanvasElement,canvas:HTMLCanvasElement,host:HTMLEleme
   host.dataset.glassReady='still'
 }
 
-function attachLens(engine:GlassEngine,spring:typeof stepSpring,sky:Scene['sky'],canvas:HTMLCanvasElement,host:HTMLElement,lost:()=>void) {
+function attachLens(engine:GlassEngine,spring:typeof stepSpring,sky:Scene['sky'],canvas:HTMLCanvasElement,host:HTMLElement,lost:()=>void,card?:ReturnType<typeof createGlassCard>) {
   const ctx=canvas.getContext('2d')
   if(!ctx)return
   const hand=host.classList.contains('hand')
-  const panel=hand||!sky?host:sky.parentElement!
+  const panel=card?null:sky?.parentElement
   const lift={x:0,v:0}
-  let target=panel.matches(':hover')?1:0,settled=false,sliding=false
+  let target=panel?.matches(':hover')?1:0,settled=false,sliding=false
   let shape:ReturnType<typeof measure>
   const view:GlassView={
-    canvas,ctx,dirty:true,visible:true,parts:['bend','lit'],
+    canvas,ctx,dirty:true,visible:true,parts:card?['face']:['bend','lit'],
     step(dt){
       if(!view.visible)return false
-      settled=!spring(lift,target,{omega:19,zeta:.68},dt)
+      settled=!!card||!spring(lift,target,{omega:19,zeta:.68},dt)
       if(sliding||settled&&!target)view.dirty=true
       return sliding||!settled
     },
     lens(refresh){
       if(refresh)shape=measure(sky,host)
       if(!shape)return null
-      const {width,height,radius,screenX,screenY,bezel,paint,card}=shape
       const dark=document.documentElement.dataset.scheme==='dark'
+      if(card)return card(shape,dark)
+      const {width,height,radius,screenX,screenY,bezel,paint}=shape
       return {
         left:0,top:0,width,height,screenX,screenY,
         unit:Math.min(1,width/120),cx:width/2,cy:height/2,hx:width/2,
-        // Keep equal-distance pixels off the diagonal where WebKit can
-        // produce a zero normal (a hairline through the middle of the card).
-        hy:height/2+(card||!sky ? .125 : 0),
-        radius,bodyX:0,bevel:card?20:28,
+        hy:height/2,radius,bodyX:0,bevel:28,
         color:dark?[.06,.13,.22]:[1,1,1],surface:dark?[.07,.14,.21]:[1,1,1],
         edgeClear:.3,strength:1,cursorLight:true,
         shadow:0,shadowSoftness:20,shadowOffset:11,
         tune:{rim:1.34,inner:.66,frostEdge:.15,mirror:0,saturation:1.15,caustic:1.45},
         border:[1,1,1],borderWidth:1,borderAlpha:dark ? .28 : .57,
         refraction:{
-          paint,front:false,bezel:{...bezel,zoom:bezel.zoom+(card ? .035 : .09)*lift.x,bend:bezel.bend*(1+.2*lift.x)},
+          paint,front:false,bezel:{...bezel,zoom:bezel.zoom+.09*lift.x,bend:bezel.bend*(1+.2*lift.x)},
           refract:44,magnify:0,dispersion:.16,blurCenter:.25,blurEdge:.45,
-          frost:card ? .16 : .09,blur:card?2:.7,
+          frost:.09,blur:.7,
         },
       }
     },
@@ -135,8 +134,8 @@ function attachLens(engine:GlassEngine,spring:typeof stepSpring,sky:Scene['sky']
   const refresh=()=>{view.visible=true;view.dirty=true;engine.wake()}
   const enter=()=>{target=1;refresh()}
   const leave=()=>{target=0;refresh()}
-  panel.addEventListener('pointerenter',enter)
-  panel.addEventListener('pointerleave',leave)
+  panel?.addEventListener('pointerenter',enter)
+  panel?.addEventListener('pointerleave',leave)
   // Both swipe controllers already move .hand via CSS. Follow their writes and
   // the return transition without taking pointer capture or polling at rest.
   const drag=hand?new MutationObserver(refresh):null
@@ -160,8 +159,8 @@ function attachLens(engine:GlassEngine,spring:typeof stepSpring,sky:Scene['sky']
     refresh,
     dispose(){
       engine.remove(view)
-      panel.removeEventListener('pointerenter',enter)
-      panel.removeEventListener('pointerleave',leave)
+      panel?.removeEventListener('pointerenter',enter)
+      panel?.removeEventListener('pointerleave',leave)
       drag?.disconnect()
       felt?.removeEventListener('scroll',refresh)
       stack?.removeEventListener('animationend',arrived)
@@ -205,10 +204,13 @@ export function showGlassArt(canvas:HTMLCanvasElement,{kind,sky}:Scene) {
     if(lens){lens.refresh();return}
     if(loading)return
     loading=true
-    void import('./vendor/liquid-glass/engine.ts').then(({getGlassEngine,stepSpring})=>{
+    void Promise.all([
+      import('./vendor/liquid-glass/engine.ts'),
+      kind==='plan'?null:import('./glass-card.ts'),
+    ]).then(([{getGlassEngine,stepSpring},material])=>{
       if(stopped||!query.matches)return
       const engine=getGlassEngine()
-      if(engine)lens=attachLens(engine,stepSpring,sky,canvas,host,useStill)
+      if(engine)lens=attachLens(engine,stepSpring,sky,canvas,host,useStill,material?.createGlassCard(sky))
       if(!lens)useStill()
     }).catch(useStill)
       .finally(()=>{loading=false})

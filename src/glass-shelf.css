@@ -44,16 +44,17 @@
   .volume-option .cover-hit { border-radius:7px; flex:none; }
   .volume-option h3 { font-weight:650; font-size:clamp(.97rem,1.6cqw,1.1rem); letter-spacing:0; }
   .volume-option p { color:var(--muted); font-size:clamp(.8rem,1.27cqw,.87rem); margin:4px 0 13px; }
-  .volume-actions { gap:clamp(12px,1.5cqw,16px); flex-wrap:wrap; }
+  .volume-actions { gap:clamp(8px,1.2cqw,14px); flex-wrap:wrap; }
   .volume-option .volume-actions .button.primary {
-    color:var(--blue-dark); background:var(--edge-shine),var(--glass-fill);
-    box-shadow:var(--button-shadow); border:1px solid var(--glass-line);
-    padding:7px clamp(11px,1.4cqw,15px); gap:4px; min-height:38px; font-size:.87rem; text-shadow:none;
+    padding:7px clamp(9px,1.2cqw,15px); gap:4px; min-height:38px; font-size:.87rem; text-shadow:none;
   }
   .volume-option .volume-actions .text-link {
-    min-height:38px; color:var(--sub); font-size:.87rem; font-weight:540;
+    min-height:38px; color:var(--sub); font-size:.87rem; font-weight:600;
+    border-radius:999px; padding-inline:clamp(7px,.85cqw,12px); gap:4px; background:var(--edge-shine),var(--glass-fill);
+    border:1px solid var(--glass-line); box-shadow:var(--button-shadow);
   }
-  .volume-option .volume-actions .text-link:hover { color:var(--blue-dark); }
+  .volume-actions .text-link svg { width:14px; height:14px; }
+  .volume-option .volume-actions .text-link:hover { color:var(--blue-dark); text-decoration:none; }
   .source-line { margin-top:16px; line-height:1.7; }
   .book-tile:only-child { grid-column:1/-1; }
   .library-grid .book-tile { gap:18px; }

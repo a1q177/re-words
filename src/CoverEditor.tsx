@@ -1,4 +1,4 @@
-import { GlassButton } from './GlassControls.tsx'
+import { GlassButton, GlassFileButton } from './GlassControls.tsx'
 import { useState } from 'react'
 import { Check, ImagePlus } from 'lucide-react'
 import { Cover } from './College.tsx'
@@ -84,11 +84,12 @@ export function CoverEditor({ book, save, close }: { book:Book; save:(cover:Book
         <label className="control"><span>封面文字（最多 4 个字）</span>
           <input value={draft.label ?? ''} placeholder="例如 CET4、精读"
             onChange={e=>apply({color:draft.color ?? 'indigo',label:Array.from(e.target.value).slice(0,4).join('')})}/></label>
-        <label className="button secondary file-button"><ImagePlus size={17}/>选择封面图片
+        <GlassFileButton className="button secondary file-button" input={
           <input aria-label="选择封面图片" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{
             if (e.target.files?.[0]) void choose(e.target.files[0])
             e.target.value=''
-          }}/></label>
+          }}/>
+        }><ImagePlus size={17}/>选择封面图片</GlassFileButton>
         {photo && <label className="control"><span>调整裁剪位置</span><input type="range" min="0" max="100" value={position}
           onChange={e=>setPosition(Number(e.target.value))}/></label>}
       </fieldset>

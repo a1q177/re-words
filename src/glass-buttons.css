@@ -1,0 +1,54 @@
+/* GlassSwap animates individual letters and exposes a single accessible label. */
+[data-glass-host] .sr-only {
+  position:absolute; width:1px; height:1px; margin:-1px; padding:0;
+  overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0;
+}
+
+:root[data-surface=glass] {
+  :is(.button,.volume-actions .text-link,.pair-panel .text-link,.exit-reader,.reader-switch,.page-turn) {
+    -webkit-user-select:none; user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  :is(.button,.volume-actions .text-link) svg { flex-shrink:0; }
+  :is(.button,.volume-actions .text-link):focus-visible,.file-button:has(input:focus-visible) {
+    outline:2px solid #3291ff; outline-offset:2px;
+  }
+  :is(.button,.volume-actions .text-link):is(:disabled,[aria-disabled=true]),.file-button:has(input:disabled) {
+    cursor:not-allowed; opacity:.4;
+  }
+  &[data-scheme=dark] .app [data-glass-host=clear][data-glass-ready][data-glass-tone=light] { color:#17263f; }
+  &:not([data-scheme=dark]) .app [data-glass-host=clear][data-glass-ready][data-glass-tone=dark] { color:#fff; }
+  .file-button[data-glass-ready] { overflow:visible; }
+  .file-button input { height:100%; border-radius:inherit; }
+  .file-button input:disabled { cursor:not-allowed; }
+  .button.compact { gap:6px; }
+  .button.compact svg { width:14px; height:14px; }
+  .pair-panel .actions .text-link {
+    padding:8px 12px; min-height:38px; border-radius:999px; text-decoration:none;
+    background:var(--edge-shine),var(--glass-fill); box-shadow:var(--button-shadow);
+  }
+  /* Keep the spare transparent canvas pixels inside the sticky bars. */
+  .reader-head,.read-bottom { overflow-x:clip; }
+  .page-turn,.read-bottom { border-radius:999px; }
+  .page-turn.forward { background:var(--solid,var(--accent)); }
+  :is(.page-turn:not(.forward),.exit-reader,.reader-switch:not(.go-deck)) {
+    background:var(--edge-shine),var(--glass-fill); box-shadow:var(--button-shadow);
+  }
+  /* Inline tools can occur hundreds of times in one word list. */
+  :is(.icon-button,.read-icon,.mini-icon) { border-radius:999px; }
+  @media (prefers-reduced-motion:no-preference) {
+    :is(.icon-button,.read-icon,.mini-icon):enabled {
+      transition:background-color .16s,box-shadow .16s,scale .32s cubic-bezier(.2,1.45,.42,1);
+    }
+    :is(.icon-button,.read-icon,.mini-icon):enabled:is(:active,:focus-visible) {
+      background:var(--edge-shine),var(--glass-fill); box-shadow:var(--button-shadow);
+    }
+    :is(.icon-button,.read-icon,.mini-icon):enabled:active { scale:1.09; }
+  }
+  @media (min-width:781px) {
+    :is(.day-copy,.welcome-banner) .button {
+      min-height:48px; padding-inline:24px; font-size:.9375rem;
+    }
+    :is(.day-copy,.welcome-banner) .button svg { width:18px; height:18px; }
+  }
+}
