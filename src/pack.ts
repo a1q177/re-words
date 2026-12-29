@@ -6,11 +6,16 @@ export const cet4Id = 'ciye-cet4'
 export const cet6Id = 'ciye-cet6'
 export const builtinIds: readonly string[] = [collegeId, textbookBId, cet4Id, cet6Id]
 
+// The bundled templates are JSON. Some mobile browsers predate structuredClone.
+function copyTemplate(book: Book): Book {
+  return typeof structuredClone === 'function' ? structuredClone(book) : JSON.parse(JSON.stringify(book))
+}
+
 // Accept the published book only. Never import the template's history or preferences.
 export function addCollegeBook(saved: Data, template: Book, now = new Date()): Data {
   if (template.id !== collegeId || !template.entries.length) throw new Error('词书不完整')
   if (saved.books.some(book => book.id === collegeId)) return saved
-  const book = { ...structuredClone(template), title: '大学英语 · 精读词汇', createdAt: now.toISOString() }
+  const book = { ...copyTemplate(template), title: '大学英语 · 精读词汇', createdAt: now.toISOString() }
   return { ...saved, books: [...saved.books, book], settings: { ...saved.settings, packRevision: 3 } }
 }
 
@@ -68,7 +73,7 @@ export function installBook(data: Data, book: Book): Data {
   if (!builtinIds.includes(book.id) || !book.entries.length) throw new Error('词书不完整')
   if (data.books.some(b=>b.id===book.id)) return data
   // Textbook templates are cached across installs. CET loaders build fresh entries each time.
-  const copy = book.id === textbookBId ? structuredClone(book) : book
+  const copy = book.id === textbookBId ? copyTemplate(book) : book
   return { ...data, books:[...data.books,{...copy,createdAt:new Date().toISOString()}] }
 }
 

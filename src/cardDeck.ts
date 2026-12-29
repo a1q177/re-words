@@ -33,6 +33,12 @@ export function summarizeCard(events: ReviewEvent[], sessionId: string, target: 
   return { previous, roundReviews, totals }
 }
 
-export function ratingForDirection(left: boolean, turned: boolean): Rating {
-  return left ? 'again' : turned ? 'hard' : 'known'
+export function ratingForDirection(left: boolean, turned: boolean, reverse = false): Rating {
+  return left !== reverse ? 'again' : turned ? 'hard' : 'known'
+}
+
+export function swipeLabel(left:boolean, turned:boolean, reverse:boolean) {
+  const rating = ratingForDirection(left, turned, reverse)
+  if (rating === 'again') return turned ? '记错了' : '不记得'
+  return rating === 'known' ? '确定记得' : '待强化'
 }

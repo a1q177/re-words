@@ -1,0 +1,210 @@
+/* Mobile browser chrome, display cutouts and the on-screen keyboard. */
+:root {
+  --screen-height: 100dvh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --play-height: calc(var(--screen-height) - var(--safe-top) - var(--safe-bottom));
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.app, .workspace, .in-reader .workspace { min-height: var(--screen-height); }
+.table-view:not(.browse-stage) { min-height: 0; height: var(--screen-height); }
+.dialog {
+  top: var(--visible-top, 0px);
+  bottom: calc(100% - var(--visible-height, 100%) - var(--visible-top, 0px));
+  max-height: min(900px, var(--visible-height, 100vh) * .88);
+  overscroll-behavior: contain;
+  scroll-padding-block: 72px;
+}
+@supports not (height:100dvh) {
+  .reading-paper { min-height: calc(var(--screen-height) - 229px); }
+  .table-view.browse-stage { --card-h: clamp(330px, var(--screen-height) * .64, 620px); }
+  .table-view .felt { --card-h: clamp(235px, var(--play-height) - 390px, 520px); }
+  .camera-view { height: min(var(--screen-height) * .38, 320px); }
+  .qr-paper.expanded img { width: min(100vw, var(--screen-height)); }
+}
+@supports not (translate: 0 -50%) {
+  @media (max-width:700px) {
+    .table-view .deck-tray .known-peek { position: static; margin-left: auto; }
+  }
+}
+
+@media (max-width:780px), (pointer:coarse) {
+  .app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .sidebar { overflow-y: auto; }
+  .topbar, .table-view:not(.browse-stage) { padding-top: var(--safe-top); }
+  .reader-head { padding-top: calc(6px + var(--safe-top)); }
+  .read-bottom { bottom: calc(10px + var(--safe-bottom)); }
+  .control input, .control textarea, .control select { font-size: max(1rem,16px); }
+  .control input, .control textarea { scroll-margin-block: 16px; }
+  .dialog { max-height: min(900px, var(--visible-height, 100vh) - var(--safe-top) - var(--safe-bottom) - 24px); }
+  .icon-button, .entry-meta .icon-button, .read-icon, .table-options button {
+    min-height: 40px; min-width: 40px; justify-content: center;
+  }
+  .button.compact, .reader-tabs button, .guide-help, .check { min-height: 40px; }
+  .check input { width: 20px; height: 20px; }
+  .toast { pointer-events: none; }
+  .sample-page, .managed-book, .folio, .browse-chapter { overflow-wrap: anywhere; }
+  .sample-page .chip, .entry-meta .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .reader-tools, .volume-actions { flex-wrap: wrap; }
+  .reader-tools .reader-tabs { flex-basis: auto; }
+  .reader-tools .reader-tabs.masks { flex: 1.1 auto; }
+  .browse-chapter { margin-left: 10px; }
+  /* The browser decides whether to capture a swipe at the nearest scrollable
+     element, including the word itself. Long, scrollable words keep pan-x. */
+  .hand, .hand .paper-center, .hand .answer-center, .hand .browse-card,
+  .hand .fit-word:not([data-scroll]) { touch-action: pan-y pinch-zoom; }
+  /* Let a horizontal pull start on the exposed edges of the deck too. */
+  .hand::before { content: ''; position: absolute; inset: -7px -13px; }
+  .table-view .deck-guide .desk-tip, .table-view .deck-guide .pad-link { display: none; }
+  .table-view .deck-guide .touch-tip { display: flex; gap: 12px; }
+  .touch-tip span:first-child { color: #ffc5a9; }
+  .touch-tip span:last-child { color: #bbf0db; }
+  .table-view .commands { display: flex; flex-direction: column; }
+  .table-view .commands .deck-guide { order: -1; margin: 0 0 8px; }
+  .card-picker { width: min(340px, 100% - 48px); padding-bottom: calc(18px + var(--safe-bottom)); }
+  .card-picker .pick-knob { width: 86px; height: 46px; }
+  .card-picker .pick-track { height: 48px; }
+}
+@media (max-width:780px) {
+  html { scroll-padding-bottom: calc(74px + var(--safe-bottom)); }
+  .mobile-nav { padding-left: max(6px,env(safe-area-inset-left)); padding-right: max(6px,env(safe-area-inset-right)); }
+  .mobile-nav a { min-height: 46px; }
+  .top-tools .guide-help { white-space: nowrap; }
+  .book-filter .text-link { min-height: 40px; }
+  .entry-meta { max-width: 32vw; }
+}
+@media (max-width:550px) {
+  .app:not(.in-reader,.at-table) .content { padding: 18px 14px 22px; }
+  .book-heading { position: relative; display: block; margin-bottom: 14px; }
+  .book-heading h1 { font-size: 1.5rem; }
+  .book-heading .context-label { display: flex; gap: 6px; align-items: center; min-height: 40px; margin: 0 7.5rem 8px 0; }
+  .book-heading .button { position: absolute; top: 0; right: 0; min-height: 40px; padding-inline: 10px; font-size: .85rem; }
+  .book-heading .page-intro { display: none; }
+  .book-tools { margin: 0 0 14px; gap: 6px 10px; justify-content: space-between; }
+  .book-tools .text-link, .book-tools .button { font-size: .82rem; }
+  .book-tools .button { padding-inline: 9px; }
+  .book-tools .edit-cover { gap: 6px; }
+  .book-tools .edit-cover .volume { font-size: 26px; }
+  .scope-footer { align-items: center; gap: 6px 14px; margin-top: 9px; }
+  .scope-footer > .control { width: 100%; grid-template-columns: auto minmax(0,1fr); gap: 14px; align-items: center; }
+  .scope-footer .actions { margin-top: 6px; }
+  .scope-footer .actions .button { padding-inline: 6px; min-height: 46px; gap: 5px; }
+  .scope-panel .control select { padding-left: 8px; padding-right: 26px; }
+  .scope-panel .select-wrap svg { right: 7px; }
+  .dialog-head, .dialog-body, .dialog-actions { padding-inline: 14px; }
+  .dialog-head { padding-block: 7px; }
+  .dialog-actions { padding-block: 10px; }
+}
+@media (max-width:365px) {
+  .topbar-inner { padding-inline: 12px; }
+  .mobile-brand { gap: 7px; }
+  .top-tools { gap: 12px; }
+  .top-tools .guide-help:not(.lookup-trigger) svg { display: none; }
+  .book-tools { gap: 5px; }
+  .book-tools .text-link, .book-tools .button { font-size: .78rem; }
+  .book-tools .button { padding-inline: 7px; }
+  .reader-tools .reader-tabs button { font-size: .78rem; }
+  .entry-meta { gap: 2px; }
+  .scope-footer .actions .button { font-size: .86rem; }
+}
+@media (max-width:550px) and (max-height:700px) {
+  .app:not(.in-reader,.at-table) .content { padding-top: 10px; }
+  .book-heading .context-label { margin-bottom: 3px; }
+  .book-heading, .book-tools { margin-bottom: 8px; }
+  .scope-panel { padding: 12px; }
+  .scope-panel .section-head { margin-bottom: 9px; }
+  .scope-panel .control { row-gap: 4px; }
+  .scope-panel .filter-grid { row-gap: 7px; }
+  .scope-footer { margin-top: 4px; row-gap: 3px; }
+}
+
+/* Budget the space used by the rating row and the separate bottom picker. */
+@media (max-width:700px) {
+  .table-view .felt {
+    --air: clamp(16px, var(--play-height) * .024, 23px);
+    --card-h: clamp(195px, var(--play-height) - 418px - max(0px, 10rem - 160px) + var(--card-delta, 0px) - var(--control-shift, 0px), 480px);
+  }
+  .table-view .table-top { padding-inline: 12px; gap: 7px; }
+  .table-view .table-options button { min-width: 40px; }
+  .table-view .deck-progress .hand-toggle { min-height: 32px; }
+  .table-view .turner .question { height: var(--card-h); }
+  .table-view .turner .question .paper-center { min-height: 0; overflow-y: auto; justify-content: flex-start; }
+  .table-view .turner .question .paper-center > * { flex-shrink: 0; }
+  .turner .paper-center > :first-child { margin-top: auto; }
+  .turner .paper-center > :last-child { margin-bottom: auto; }
+  .table-view .solution .card-foot { flex-wrap: nowrap; gap: 3px; }
+  .table-view .solution .card-foot button { min-height: 36px; padding-inline: 5px; font-size: .78rem; }
+  .table-view .solution .card-foot .more-answer { min-width: 34px; justify-content: center; }
+  .table-view .commands .deck-guide { font-size: .76rem; }
+  .card-picker { padding-top: 30px; }
+}
+@media (max-width:700px) and (max-height:670px) {
+  .table-view .felt { --air: 12px; --card-h: clamp(179px, var(--play-height) - 222px - 8rem + var(--card-delta, 0px) - var(--control-shift, 0px), 320px); }
+  .table-view .table-top { padding-block: 5px; gap: 4px; }
+  .table-view .rate-copy b { font-size: min(.94rem, 5vw); }
+  .table-view .commands .deck-guide { margin-bottom: 5px; }
+  .table-view .deck-tray { min-height: 38px; }
+  .table-view .turner .question .print-scene { display: none; }
+  .table-view .turner .question .paper-center { padding-bottom: 0; }
+  .table-view .turner .question .paper-center .face-word { margin-top: auto; font-size: 2.45rem; }
+  .card-picker { padding-top: 25px; }
+}
+@media (min-width:560px) and (max-height:570px) and (orientation:landscape) {
+  .table-view .felt { --air: 10px; --card-h: clamp(146px, var(--play-height) - 188px, 350px); }
+  .table-view.is-picking .stack { --card-h: clamp(102px, var(--play-height) - 235px, 310px); }
+  .table-view .commands .deck-guide { margin-bottom: 6px; }
+  .card-picker { padding-bottom: calc(12px + var(--safe-bottom)); padding-top: 24px; }
+}
+
+/* The side of the drag and the outcome are independent when swipes are mirrored. */
+.hand .ink-stamp[data-missed=true] { color:#b0442a; }
+.hand .ink-stamp[data-missed=false] { color:#106849; }
+.guide-directions[data-grading=reverse]>span:first-child { color:#295043; }
+.guide-directions[data-grading=reverse]>span:last-child { color:#92422e; }
+.table-view[data-grading=reverse] .touch-tip span:first-child { color:#bbf0db; }
+.table-view[data-grading=reverse] .touch-tip span:last-child { color:#ffc5a9; }
+.table-view[data-font=small] { --type-scale:.86; }
+.table-view[data-font=large] { --type-scale:1.18; }
+.table-view[data-font]:not([data-font=normal]) .turner .question .paper-center .face-word {
+  font-size:calc(clamp(2.4rem, 13vw, 3.9rem) * var(--type-scale));
+}
+.table-view[data-font]:not([data-font=normal]) .answer-center .face-word { font-size:calc(2.1rem * var(--type-scale)); }
+.table-view[data-font]:not([data-font=normal]) .card-answer strong { font-size:calc(1.1rem * var(--type-scale)); }
+.table-view[data-font]:not([data-font=normal]) :is(.card-answer .ipa,.ex-lines,.ink-note,.prompt-line) {
+  font-size:calc(.96rem * var(--type-scale));
+}
+.table-view[data-font]:not([data-font=normal]) .ex-lines>div { font-size:1.12em; }
+.table-view .stamp-row>span:first-child { margin-right:auto; }
+.table-view .phone-adjust { width:36px; padding:0; }
+@media (max-width:700px) and (orientation:portrait) {
+  .table-view[data-grading=reverse] .rating-controls { direction:rtl; }
+  .table-view[data-grading=reverse] .rate-button { direction:ltr; }
+  .table-view[data-grading=reverse] .piles { flex-direction:row-reverse; }
+  .table-view[data-size=small] { --card-delta:-38px; }
+  .table-view[data-size=large] { --card-delta:10px; }
+  .table-view[data-size=small] .stack { width:min(330px,100% - 70px); }
+  .table-view[data-size=large] .stack { width:min(464px,100% - 26px); }
+  .table-view[data-size=small] .flashcard { padding-inline:14px; }
+  .table-view[data-size=small] .stamp-row .icon-button { min-width:34px; width:34px; }
+  .table-view[data-size=small] .turner .question .print-scene { display:none; }
+  .table-view[data-size=small] .turner .question .face-word { margin-top:auto; }
+  .table-view[data-controls=low] { --control-shift:-10px; }
+  .table-view[data-controls=high] { --control-shift:clamp(10px, var(--play-height) - 592px, 46px); }
+  .table-view .card-picker { padding-bottom:calc(18px + var(--safe-bottom) + var(--control-shift, 0px)); }
+  .table-view[data-reach=single] .commands { width:min(340px, max(292px, 86%)); max-width:100%; }
+  .table-view[data-reach=single] .card-picker { width:min(300px, max(236px, 74%)); margin-inline:20px; }
+  .table-view[data-reach=single].hand-left :is(.card-picker,.commands) { align-self:flex-start; }
+  .table-view[data-reach=single].hand-right :is(.card-picker,.commands) { align-self:flex-end; }
+  .table-view[data-reach=single].hand-left .deck-progress { flex-direction:row-reverse; }
+  .table-view[data-reach=single].hand-left .deck-progress .hand-toggle:not(.phone-adjust) { order:1; }
+}
+@media (max-width:350px) {
+  .table-view .stamp-row .icon-button { min-width:34px; width:34px; }
+  .table-view .solution .card-foot button { padding-inline:3px; font-size:.74rem; }
+  .table-view .stamp-row { font-size:.73rem; }
+  .table-view .relearn-mark { display:block; }
+}
+@media (min-width:560px) and (orientation:landscape) {
+  .table-view .deck-progress .hand-toggle { display:none; }
+}

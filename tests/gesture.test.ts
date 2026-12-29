@@ -1,6 +1,66 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DRAG_DEAD_ZONE, resistedDrag, swipeCommit } from '../src/gesture.ts'
+import { DRAG_DEAD_ZONE, resistedDrag, scrollingVertically, swipeCommit, swipeOriginAllowed } from '../src/gesture.ts'
+import { ratingForDirection, swipeLabel } from '../src/cardDeck.ts'
+import { defaults, readDeckOptions, saveDeckOptions } from '../src/deckOptions.ts'
+
+test('sensitivity changes the distance required for a rating, never the vertical guard', () => {
+  assert.equal(swipeCommit(62,2,360,500,'quick'),true)
+  assert.equal(swipeCommit(62,2,360,500,'normal'),false)
+  assert.equal(swipeCommit(90,2,360,500,'normal'),true)
+  assert.equal(swipeCommit(90,2,360,500,'careful'),false)
+  assert.equal(swipeCommit(-110,2,360,500,'careful'),true)
+  assert.equal(swipeCommit(90,90,360,100,'quick'),false)
+})
+
+test('reverse swaps only the two swipe directions, including the revealed card and its hint', () => {
+  assert.equal(ratingForDirection(true,false,true),'known')
+  assert.equal(ratingForDirection(true,true,true),'hard')
+  assert.equal(ratingForDirection(false,true,true),'again')
+  assert.equal(swipeLabel(true,false,true),'确定记得')
+  assert.equal(swipeLabel(true,true,true),'待强化')
+  assert.equal(swipeLabel(false,true,true),'记错了')
+  assert.equal(swipeLabel(false,false,true),'不记得')
+})
+
+test('unavailable device preference storage leaves every setting usable with its default', () => {
+  saveDeckOptions(defaults)
+  assert.deepEqual(readDeckOptions(),defaults)
+})
+
+test('phone preferences round-trip per site, rejecting unsupported settings individually', (t) => {
+  const storage = new Map<string,string>()
+  const location = {protocol:'https:',pathname:'/re-words/'}
+  for (const [key,value] of Object.entries({
+    location,
+    localStorage:{getItem:(name:string)=>storage.get(name),setItem:(name:string,text:string)=>storage.set(name,text)},
+  })) {
+    const before = Object.getOwnPropertyDescriptor(globalThis,key)
+    Object.defineProperty(globalThis,key,{value,configurable:true})
+    t.after(()=>before ? Object.defineProperty(globalThis,key,before) : Reflect.deleteProperty(globalThis,key))
+  }
+  const saved = {...defaults,hand:'left',grading:'reverse',cardSize:'large',cardFont:'small',controls:'high',reach:'single',sensitivity:'quick'} as const
+  saveDeckOptions(saved)
+  assert.deepEqual(readDeckOptions(),saved)
+  storage.set('ciye:/re-words/:sensitivity','invalid')
+  assert.deepEqual(readDeckOptions(),{...saved,sensitivity:'normal'})
+  location.pathname='/other/'
+  assert.deepEqual(readDeckOptions(),defaults)
+})
+
+test('phone gestures leave either system edge and zoomed pages alone', () => {
+  for (const width of [320, 360, 430, 800]) {
+    assert.equal(swipeOriginAllowed(12, width), false)
+    assert.equal(swipeOriginAllowed(width - 16, width), false)
+    assert.equal(swipeOriginAllowed(24, width), true)
+    assert.equal(swipeOriginAllowed(width - 24, width), true)
+    assert.equal(swipeOriginAllowed(width / 2, width, 1.5), false)
+  }
+  assert.equal(scrollingVertically(0, 6), false)
+  assert.equal(scrollingVertically(35, 19), false)
+  assert.equal(scrollingVertically(15, -24), true)
+  assert.equal(scrollingVertically(-32, 32), true)
+})
 
 test('small uncertain dragging barely moves the card and needs a deliberate release', () => {
   assert.equal(resistedDrag(DRAG_DEAD_ZONE, 108), 0)

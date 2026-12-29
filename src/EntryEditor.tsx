@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
+import { validChapter } from './importer.ts'
 import { newSense } from './model.ts'
 import type { Entry, Exam, Sense } from './model.ts'
 import { Dialog } from './ui.tsx'
@@ -22,7 +23,7 @@ export function EntryEditor({ entry, save, close }: { entry: Entry; save: (entry
         })),
       }))
       if (!draft.word.trim()) { setError('请填写英文词头。'); return }
-      if (chapter && !/^U\d{1,3}(?:[RL]\d{1,3})?$/.test(chapter)) { setError('章节格式示例为 U1R1 或 U1。未分组可以留空。'); return }
+      if (chapter && !validChapter.test(chapter)) { setError('章节可以写 U1、U1R1、U1L2 或 U1TA。未分组可以留空。'); return }
       if (!senses.some((sense) => sense.origin === 'book' && (sense.zh || sense.en))) { setError('请保留至少一个原始义项，并填写释义。'); return }
       if (senses.some((sense) => sense.origin === 'supplement' && !sense.zh && !sense.en)) { setError('请填写补充释义，或删除空白的补充义项。'); return }
       save({ ...draft, word: draft.word.trim(), chapter, senses })

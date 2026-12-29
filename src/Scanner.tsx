@@ -29,7 +29,7 @@ export function Code({ code, label }: { code: string; label: string }) {
   return <>
     <button className={'qr-paper' + (expand ? ' expanded' : '')} aria-label={expand ? '缩小二维码' : '放大二维码'}
       onClick={() => setExpand(!expand)}><img src={image.url} alt={label}
-        style={expand ? undefined : { width: 'round(down, min(380px, 100%), ' + image.grid + 'px)' }}/></button>
+        style={expand ? undefined : { width: `max(min(100%, ${image.grid * 3}px), round(down, min(380px, 100%), ${image.grid}px))` }}/></button>
     <details className="code-details"><summary>查看或复制连接码</summary>
       <textarea readOnly rows={2} aria-label={label + '文本'} value={code} onFocus={event => event.target.select()}/>
       <button type="button" className="button compact secondary" onClick={async () => {
@@ -41,7 +41,8 @@ export function Code({ code, label }: { code: string; label: string }) {
 }
 
 export function Scanner({ submit, reply, camera }: { submit: (value: string) => void; reply: boolean; camera: boolean }) {
-  const [scan, setScan] = useState(camera)
+  const cameraAvailable = typeof navigator.mediaDevices?.getUserMedia === 'function'
+  const [scan, setScan] = useState(camera && cameraAvailable)
   const [front, setFront] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
@@ -61,9 +62,11 @@ export function Scanner({ submit, reply, camera }: { submit: (value: string) => 
       stream?.getTracks().forEach(track => track.stop())
       video.srcObject = null
     }
-    const fail = () => {
+    const fail = (reason: unknown) => {
       if (stopped) return
-      setError('无法使用摄像头。请允许相机权限，或用下方的图片和连接码。')
+      setError(reason instanceof Error && reason.name === 'NotAllowedError'
+        ? '相机权限未开启。请在浏览器和系统设置中允许访问相机，或使用图片或连接码。'
+        : '无法使用摄像头。请关闭占用相机的应用，或使用图片或连接码。')
       setScan(false)
       release()
     }
@@ -74,7 +77,7 @@ export function Scanner({ submit, reply, camera }: { submit: (value: string) => 
         const code = decode(jsQR, video, canvas, [1, .85, 1.25][attempt++ % 3])
         if (code) { release(); latest.current(code); return }
         timer = window.setTimeout(() => tick(jsQR), 150)
-      } catch { fail() }
+      } catch (e) { fail(e) }
     }
     async function start(video: HTMLVideoElement) {
       try {
@@ -85,7 +88,7 @@ export function Scanner({ submit, reply, camera }: { submit: (value: string) => 
         video.srcObject = stream
         await video.play()
         tick((await import('jsqr')).default)
-      } catch { fail() }
+      } catch (e) { fail(e) }
     }
     void start(video)
     return release
@@ -121,8 +124,9 @@ export function Scanner({ submit, reply, camera }: { submit: (value: string) => 
         <button className="button secondary compact" onClick={() => setScan(false)}>关闭相机</button></div>
     </>}
     {error && <p className="inline-error" role="alert">{error}</p>}
+    {!cameraAvailable && <p>当前浏览器无法直接打开相机，可选择二维码图片或粘贴连接码。</p>}
     <div className="actions">
-      {!scan && <button className="button primary" onClick={() => { setError(''); setScan(true) }}><Camera size={17}/>开启相机</button>}
+      {!scan && cameraAvailable && <button className="button primary" onClick={() => { setError(''); setScan(true) }}><Camera size={17}/>开启相机</button>}
       <label className="button secondary file-button"><ImagePlus size={18}/>识别图片
         <input type="file" accept="image/*" aria-label="识别二维码图片" onChange={event => {
           const file = event.target.files?.[0]

@@ -1,4 +1,4 @@
-import { RATINGS, sessionKind } from './model.ts'
+import { coverColors, RATINGS, sessionKey, sharedPurposes, validTaskKey } from './model.ts'
 import type { Data } from './model.ts'
 import { DAY, MAX_INTERVAL_DAYS } from './memory.ts'
 
@@ -24,7 +24,9 @@ function checkSense(value: unknown) {
 function checkEntry(value: unknown) {
   return record(value) && fields(value, ['id', 'word', 'chapter']) && strings(value.flags) &&
     optional(value.mark, mark => record(mark) && typeof mark.star === 'boolean' &&
-      str(mark.color) && ['', 'mint', 'gold', 'rose'].includes(mark.color) && str(mark.note) && timestamp(mark.changed)) &&
+      str(mark.color) && ['', 'mint', 'gold', 'rose'].includes(mark.color) && str(mark.note) && timestamp(mark.changed) &&
+      optional(mark.times, times => record(times) && Object.entries(times).every(([key,at]) =>
+        ['star','color','note'].includes(key) && timestamp(at)))) &&
     Array.isArray(value.senses) && value.senses.length > 0 && value.senses.every(checkSense) &&
     optional(value.source, (source) => record(source) && fields(source, ['name', 'raw']) &&
       integer(source.line) && source.line > 0)
@@ -32,6 +34,10 @@ function checkEntry(value: unknown) {
 
 function checkBook(value: unknown) {
   return record(value) && fields(value, ['id', 'title']) && timestamp(value.createdAt) &&
+    optional(value.cover, c => record(c) && timestamp(c.changed) &&
+      optional(c.color, color => coverColors.some(item => item === color)) &&
+      optional(c.label, text => str(text) && Array.from(text).length <= 4) &&
+      optional(c.image, url => str(url) && url.length <= 160000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(url))) &&
     optional(value.cetRevision, integer) && optional(value.demo, (demo) => typeof demo === 'boolean') &&
     Array.isArray(value.entries) && value.entries.every(checkEntry)
 }
@@ -43,13 +49,15 @@ function checkTarget(value: unknown) {
 function checkSession(value: unknown) {
   return value === null || (record(value) && fields(value, ['id', 'title']) &&
     (value.mode === 'book' || value.mode === 'cards') && (value.cardStyle === 'word' || value.cardStyle === 'example') &&
-    optional(value.purpose, p => value.mode === 'cards' && (p === 'daily' || p === 'difficult')) &&
+    optional(value.purpose, p => value.mode === 'cards' && (p === 'daily' || p === 'difficult' || sharedPurposes.some(kind => p === kind))) &&
     typeof value.includeSupplements === 'boolean' && Array.isArray(value.items) && value.items.length > 0 &&
     value.items.every((item) => record(item) && checkTarget(item.target) && strings(item.entryIds) &&
       item.entryIds.length > 0 && optional(item.senseId, str)) &&
     integer(value.position) && value.position <= value.items.length &&
     optional(value.extraSenseIds, strings) &&
-    optional(value.scope, (scope) => record(scope) && fields(scope, ['bookId', 'unit', 'letter', 'search'])) &&
+    optional(value.scope, (scope) => record(scope) && fields(scope, ['bookId', 'unit', 'letter', 'search']) &&
+      optional(scope.markedOnly, value => typeof value === 'boolean')) &&
+    optional(value.shuffled, (flag) => typeof flag === 'boolean') &&
     optional(value.viewingMiss, (flag) => typeof flag === 'boolean') &&
     optional(value.pickSeq, integer) &&
     optional(value.undo, (undo) => record(undo) && str(undo.eventId) && integer(undo.length) && integer(undo.position) && optional(undo.insertedAt, integer)))
@@ -66,11 +74,14 @@ function checkData(value: unknown): value is Data {
           Number.isFinite(event.stability) && event.stability > 0 && event.stability <= MAX_INTERVAL_DAYS * DAY)) &&
       integer(event.streak)) ||
     !optional(value.revoked, strings) || !optional(value.sessionUpdatedAt, timestamp) ||
-    !optional(value.savedSessions, v => Array.isArray(v) && v.length <= 3 && v.every(s => !!s && checkSession(s))) ||
+    !optional(value.taskTimes, times => record(times) && Object.entries(times).every(([kind,at]) =>
+      validTaskKey(kind) && timestamp(at))) ||
+    !optional(value.savedSessions, v => Array.isArray(v) && v.every(s => !!s && checkSession(s))) ||
     !checkSession(value.session) || !optional(value.paused, (paused) => checkSession(paused) && paused !== null) || !record(value.settings) ||
     typeof value.settings.mask !== 'boolean' || typeof value.settings.mnemonics !== 'boolean' ||
     !optional(value.settings.touchpad, v => v === 'off' || v === 'natural' || v === 'reverse') ||
-    !optional(value.settings.plan, p => record(p) && str(p.bookId) && integer(p.limit) && p.limit >= 1 && p.limit <= 100 && typeof p.adaptive === 'boolean') ||
+    !optional(value.settings.plan, p => record(p) && str(p.bookId) && integer(p.limit) && p.limit >= 1 && p.limit <= 100 &&
+      typeof p.adaptive === 'boolean' && optional(p.shuffle, flag => typeof flag === 'boolean')) ||
     !optional(value.settings.packRevision, integer)) return false
 
   const data = value as unknown as Data
@@ -85,7 +96,7 @@ function checkData(value: unknown): value is Data {
     data.events.every((event) => books.has(event.target.bookId)) &&
     (!data.savedSessions || (!!data.session && !!data.paused)) &&
     new Set(sessions.map(s => s.id)).size === sessions.length &&
-    new Set(sessions.map(sessionKind)).size === sessions.length &&
+    new Set(sessions.map(sessionKey)).size === sessions.length &&
     (!data.paused || (!!data.session && data.paused.id !== data.session.id)) &&
     sessions.every((session) => (!session.scope || books.has(session.scope.bookId)) &&
       session.items.every((item) => item.entryIds.every((id) => books.get(item.target.bookId)?.has(id))) &&
@@ -97,14 +108,24 @@ function checkData(value: unknown): value is Data {
         session.undo.length <= session.items.length && session.undo.position + (session.viewingMiss ? 0 : 1) === session.position)))
 }
 
-export function readBackup(raw: string): Data {
+export function readImport(raw: string) {
   let parsed: unknown
   try { parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) }
   catch { throw new Error('文件不是有效的 JSON 备份。当前数据保持原样。') }
   if (!record(parsed) || parsed.format !== 'ci-ye-backup' || parsed.version !== 1 || !checkData(parsed.data)) {
     throw new Error('不支持的备份格式，或文件中的数据不完整。当前数据保持原样。')
   }
-  return parsed.data
+  // Early sync files shared the backup envelope but omitted exportedAt,
+  // raw lines and personal settings. Avoid offering a destructive restore.
+  const { settings, books } = parsed.data
+  const legacySync = !parsed.exportedAt && settings.mask === false && settings.mnemonics === true &&
+    Object.keys(settings).every(key => ['mask','mnemonics','packRevision'].includes(key)) &&
+    books.every(book => book.entries.every(entry => !entry.source))
+  return { data:parsed.data, sync:parsed.purpose === 'sync' || legacySync }
+}
+
+export function readBackup(raw: string): Data {
+  return readImport(raw).data
 }
 
 export function writeBackup(data: Data) {

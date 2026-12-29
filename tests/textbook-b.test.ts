@@ -5,6 +5,7 @@ import { readBackup, writeBackup } from '../src/backup.ts'
 import { makeInitialData } from '../src/demo.ts'
 import { activateSession, emptyScope, getReviewQueue, rateCard, resolveItem, startCards, startReading } from '../src/model.ts'
 import { installBook, textbookBId } from '../src/pack.ts'
+import { previewImport, validChapter } from '../src/importer.ts'
 import { pronunciationSources } from '../src/pronunciation.ts'
 
 const pack = readBackup(readFileSync(new URL('../src/textbookB.json', import.meta.url), 'utf8'))
@@ -79,4 +80,11 @@ test('a repeated phrase keeps its selected lesson and sense in review after back
   const { entries, sense } = resolveItem(restoredBook, due[0].item)
   assert.equal(entries[0].chapter, 'U10TC')
   assert.match(sense!.zh, /生产|制造/)
+})
+
+test('editor and pasted imports accept every textbook B chapter including Text A/B/C',()=>{
+  assert.ok(book.entries.every(e=>validChapter.test(e.chapter)))
+  assert.ok(!validChapter.test('U1TD'))
+  const {entries}=previewImport([], 'confusion 混淆 U1TA\nturn out\t生产 u10tc\nroot 根 U1R1')
+  assert.deepEqual(entries.map(e=>[e.chapter,e.senses[0].zh]),[['U1TA','混淆'],['U10TC','生产'],['U1R1','根']])
 })

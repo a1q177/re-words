@@ -23,7 +23,7 @@ export async function loadCollegeBook(id: typeof collegeId | typeof textbookBId 
   return books[0]
 }
 
-type Metadata = { key: 'app'; session: Session | null; paused?: Session | null; savedSessions?: Session[]; settings: Settings; revision?: string; revoked?: string[]; sessionUpdatedAt?: string }
+type Metadata = { key: 'app'; session: Session | null; paused?: Session | null; savedSessions?: Session[]; settings: Settings; revision?: string; revoked?: string[]; sessionUpdatedAt?: string; taskTimes?: Data['taskTimes'] }
 let revision: string | undefined
 export const backupChanges = new EventTarget()
 export type Guard = '删除前' | '合并前' | '恢复前' | '编辑前' | '升级前'
@@ -70,7 +70,7 @@ export async function loadData(onWarning?: (message: string) => void): Promise<D
   const saved = metadata && { books, events, session: metadata.session, settings: metadata.settings,
     ...(metadata.paused ? { paused: metadata.paused } : {}),
     ...(metadata.savedSessions?.length ? {savedSessions:metadata.savedSessions} : {}),
-    revoked: metadata.revoked, sessionUpdatedAt: metadata.sessionUpdatedAt }
+    revoked: metadata.revoked, taskTimes: metadata.taskTimes, sessionUpdatedAt: metadata.sessionUpdatedAt }
   let data: Data = saved ?? { books: [], events: [], session: null, settings: { mask: false, mnemonics: true } }
   // Only migrate an installed first edition. New and previously deleted books stay opt-in.
   if (saved && (saved.settings.packRevision ?? 0) < 2 && books.some(book => book.id === collegeId)) {
@@ -180,7 +180,7 @@ export async function saveData(next: Data, previous?: Data, guard?: Guard, rewri
         saveRecords(transaction.objectStore('books'), next.books, rewrite ? undefined : previous?.books)
         saveRecords(transaction.objectStore('reviews'), next.events, rewrite ? undefined : previous?.events)
         store.put({ key: 'app', revision: id, session: next.session, paused: next.paused ?? null, savedSessions: next.savedSessions, settings: next.settings, revoked: next.revoked,
-          sessionUpdatedAt: next.sessionUpdatedAt } satisfies Metadata)
+          taskTimes: next.taskTimes, sessionUpdatedAt: next.sessionUpdatedAt } satisfies Metadata)
         checkpoint(store, index.result?.rows ?? [], next, previous, guard, rewrite)
       } catch (error) {
         transaction.abort()

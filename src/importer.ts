@@ -3,6 +3,9 @@ import type { Book, Entry, Sense } from './model.ts'
 
 export type SourceText = { name: string; text: string }
 export type ImportPreview = { entries: Entry[]; rows: number; duplicates: number }
+const chapterCode = /U\d{1,3}(?:[RL]\d{1,3}|T[ABC])?/
+export const validChapter = new RegExp('^' + chapterCode.source + '$', 'i')
+const chapterSuffix = new RegExp('(?:^|\\s)(' + chapterCode.source + ')\\s*$', 'i')
 const han = /\p{Script=Han}/u
 const posSource = '(?:adj|adv|conj|prep|pron|interj|abbr|num|art|vt|vi|ad|v|n|a)'
 const posAtStart = new RegExp(`^(${posSource})\\.\\s*`, 'i')
@@ -49,7 +52,7 @@ function cleanHead(raw: string) {
 
 function parseRow(raw: string, name: string, line: number): Entry {
   let remainder = raw.replace(/^\uFEFF/, '').trim()
-  const chapterMatch = remainder.match(/(?:^|\s)(U\d{1,3}(?:[RL]\d{1,3})?)\s*$/i)
+  const chapterMatch = remainder.match(chapterSuffix)
   const chapter = chapterMatch?.[1].toUpperCase() ?? ''
   if (chapterMatch) remainder = remainder.slice(0, chapterMatch.index).trim()
   let ipa = ''

@@ -1,5 +1,5 @@
 import { DAY, estimatedRecall, memoryOf } from './memory.ts'
-import { compareReviews, emptyScope, getReviewQueue, groupEntries, startCards, startReview, targetKey, unfinishedSessions } from './model.ts'
+import { compareReviews, emptyScope, getReviewQueue, groupEntries, randomOrder, startReview, targetKey, unfinishedSessions } from './model.ts'
 import type { Book, Data, Plan, ReviewEvent, Session, StudyItem } from './model.ts'
 
 export const levels = ['未学习', '陌生', '模糊', '熟悉', '掌握'] as const
@@ -86,7 +86,7 @@ export function difficultSession(book: Book, words: ReturnType<typeof bookProgre
 export function planFor(data: Data): Plan {
   const plan = data.settings.plan
   return { bookId: data.books.find(b=>b.id===plan?.bookId)?.id ?? data.books[0]?.id ?? '',
-    limit:plan?.limit ?? 20, adaptive:plan?.adaptive ?? true }
+    limit:plan?.limit ?? 20, adaptive:plan?.adaptive ?? true, shuffle:plan?.shuffle ?? false }
 }
 
 export function dailyPlan(data: Data, book: Book, now: Date) {
@@ -113,10 +113,17 @@ export function dailyPlan(data: Data, book: Book, now: Date) {
   const percent = total ? Math.floor((Math.min(fresh,goal)+reviewed)*100/total) : 100
   const daysLeft = Math.ceil(Math.max(0,counts[0]-remaining)/plan.limit)
   const seen = new Set(progress.words.filter(word=>word.level>0).map(word=>word.key))
+  function drawNew(count: number, shuffle?: boolean, queued?: Set<string>): StudyItem[] {
+    const unseen = progress.words.filter(word => !word.level && !queued?.has(word.key))
+    return (shuffle ? randomOrder(unseen) : unseen).slice(0,count).map(word => ({
+      target: { bookId: book.id, kind: 'word', id: word.key },
+      entryIds: word.entries.map(entry => entry.id),
+    }))
+  }
   function newCards(): Session {
-    const session = startCards(book,emptyScope(book.id),'word',true)
-    return { ...session, purpose:'daily', title:'每日新词 · '+book.title,
-      items:session.items.filter(item=>!seen.has(item.target.id)).slice(0,remaining) }
+    const session = startReview(drawNew(remaining, plan.shuffle), '每日新词 · '+book.title)
+    return { ...session, purpose:'daily', scope:emptyScope(book.id), cardStyle:'word',
+      ...(plan.shuffle && { shuffled:true }) }
   }
   // A free practice round or a change in quota can make a saved queue stale.
   // Keep intentional repeats and any pending answer. Reindex the undo slot.
@@ -139,12 +146,7 @@ export function dailyPlan(data: Data, book: Book, now: Date) {
       items.push(item)
     }
     // If a quota grew or a new day started, extend the original ordering.
-    if (added.size < remaining) for (const word of progress.words) {
-      if (added.size>=remaining) break
-      if (word.level || added.has(word.key)) continue
-      items.push({ target:{bookId:book.id,kind:'word',id:word.key}, entryIds:word.entries.map(e=>e.id) })
-      added.add(word.key)
-    }
+    if (added.size < remaining) items.push(...drawNew(remaining - added.size, saved.shuffled, added))
     if (items.length===saved.position) return
     if (items.length===saved.items.length && items.every((item,i)=>item===saved.items[i])) return saved
     const undo = saved.undo && { ...saved.undo, length:items.length-Number(insertedAt!==undefined), insertedAt }

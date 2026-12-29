@@ -6,7 +6,7 @@
 .table-view {
  --gold:#edcc8f;--fern:#163d34;
  min-height:100dvh;display:flex;flex-direction:column;
- background:url("data:image/svg+xml,%3Csvg width='170' height='170' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='felt'%3E%3CfeTurbulence baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23felt)' opacity='.125' d='M0 0h170v170H0z'/%3E%3C/svg%3E"),radial-gradient(ellipse at 50% 38%,#27675b 0%,#164e45 45%,#0c3532 95%);
+ background:url("data:image/svg+xml,%3Csvg width='170' height='170' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='felt'%3E%3CfeTurbulence baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23felt)' opacity='.125' d='M0 0h170v170H0z'/%3E%3C/svg%3E"),radial-gradient(ellipse at 50% 38%,var(--table-light,#27675b) 0%,var(--table-mid,#164e45) 45%,var(--table-dark,#0c3532) 95%);
 }
 .table-top {padding:16px clamp(18px,4vw,62px);min-height:77px;display:grid;grid-template-columns:minmax(0,1fr) minmax(155px,23vw) minmax(0,1fr);align-items:center;border-bottom:1px solid #ebf8dc22;background:#08282542;gap:18px}
 .table-exit,.table-options,.table-options button,.deck-progress,.piles,.pile,.stamp-row,.word-speech,.ex-lines>div,.prompt-line,.flip-mark,.card-foot,.card-foot button,.deck-guide,.deck-guide span,.miss-note,.miss-note button,.rate-button {display:flex;align-items:center}

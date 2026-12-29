@@ -2,7 +2,7 @@ import { makeId } from './model.ts'
 
 type Ticket = { type: 'offer' | 'answer'; room: string; at: number; sdp: string }
 const prefix = 'CIYE1.'
-const maxAge = 5 * 60_000
+export const ticketLifetime = 5 * 60_000
 
 // Substitute common SDP phrases before compression so a phone can use a coarser QR grid.
 // Only exact matches are replaced. A different browser's extensions round-trip unchanged.
@@ -65,7 +65,7 @@ export async function decodeTicket(text: string, offer?: Ticket): Promise<Ticket
   } catch { throw invalid }
   if (!t || t.sdp.length > 16000 || typeof t.room !== 'string' || !/^[a-f0-9-]{32,36}$/i.test(t.room) ||
     !Number.isSafeInteger(t.at) || (t.type !== 'offer' && t.type !== 'answer')) throw invalid
-  if (Math.abs(Date.now() - t.at) > maxAge) throw new Error('配对码过期或两台设备时间不一致，请检查系统时间并重新配对。')
+  if (Math.abs(Date.now() - t.at) >= ticketLifetime) throw new Error('配对码过期或两台设备时间不一致，请检查系统时间并重新配对。')
   if (offer && (offer.room !== t.room || offer.at !== t.at || t.type !== 'answer')) throw new Error('请扫描对方本次生成的回传码。')
   if (!offer && t.type !== 'offer') throw new Error('请先扫描发起设备的配对码。')
   const lines = t.sdp.split(/\r?\n/)

@@ -1,3 +1,4 @@
+import { ExampleText } from './WordActions.tsx'
 import { Word } from './Word.tsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -29,11 +30,11 @@ export function Select({ label, value, change, children }: { label: string; valu
   </label>
 }
 
-export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Dialog({ title, onClose, children, wide = false, className = '' }: { className?: string; title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   useEffect(() => { dialog.current?.showModal() }, [])
-  return <dialog ref={dialog} aria-labelledby={titleId} className={wide ? 'dialog wide-dialog' : 'dialog'} onCancel={(event) => {
+  return <dialog ref={dialog} aria-labelledby={titleId} className={['dialog', wide && 'wide-dialog', className].filter(Boolean).join(' ')} onCancel={(event) => {
     event.preventDefault()
     onClose()
   }}>
@@ -47,7 +48,7 @@ let stopPlayback: (() => void) | undefined
 export function embeddedSpeech() {
   return !!document.getElementById('local-speech')
 }
-function lookupTrack(text: string) {
+export function lookupTrack(text: string) {
   if (!bank) {
     const source = document.getElementById('local-speech')
     if (!source) return
@@ -130,7 +131,7 @@ export function SenseContent({ sense, masked = false, mnemonics = true, preload 
   return <div className="sense-content">
     {!masked && sense.en && <p className="definition-en">{sense.en}</p>}
     {sense.examples.map((example, index) => <blockquote key={index}>
-      <div className="listen-row"><p lang="en">{example.en}</p>{example.en.trim() && <Listen text={example.en} label="朗读例句" preload={preload && index===0}/>}</div>
+      <div className="listen-row"><p lang="en"><ExampleText text={example.en}/></p>{example.en.trim() && <Listen text={example.en} label="朗读例句" preload={preload && index===0}/>}</div>
       {!masked && example.zh && <p>{example.zh}</p>}
       {!masked && example.source && <cite>{example.source}</cite>}
     </blockquote>)}

@@ -1,8 +1,10 @@
+import { LookupButton } from './Lookup.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, TouchEvent } from 'react'
 import { ArrowLeft, Bookmark, BookOpen, ChartSpline, Check, ChevronLeft, ChevronRight, Eye, EyeOff,
-  Layers, List, NotebookPen, Pencil, Rows3, Settings2, WalletCards } from 'lucide-react'
+  Layers, List, NotebookPen, Pencil, Rows3, Settings2, Shuffle, WalletCards } from 'lucide-react'
 import { BrowseCards } from './BrowseCards.tsx'
+import { isSwipeControl, scrollingVertically, swipeOriginAllowed } from './gesture.ts'
 import { CurveDialog } from './Curve.tsx'
 import { resolveItem, wordKey } from './model.ts'
 import type { Book, Data, Entry, Session, StudyItem } from './model.ts'
@@ -29,9 +31,10 @@ type Props = {
   jump: (index: number) => void; setMask: (hidden: boolean) => void
   toggleExtra: (id: string) => void; edit: (bookId: string, entry: Entry) => void
   annotate: (entry: Entry, mark: Mark) => void; openCards?: () => void
+  shuffle: () => void
 }
 
-export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, edit, annotate, openCards, hand, setHand }: Props) {
+export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, edit, annotate, openCards, hand, setHand, shuffle }: Props) {
   const [layout, setLayout] = useState(() => option('layout', layouts, '精读'))
   const [paper, setPaper] = useState(() => option('paper', themes, '米白'))
   const [size, setSize] = useState(() => option('size', sizes, '中'))
@@ -69,7 +72,7 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
-  useEffect(() => { setReveal(new Set()) }, [position, layout, mask])
+  useEffect(() => { setReveal(new Set()) }, [position, layout, mask, session.pickSeq])
   useEffect(() => {
     if (embeddedSpeech() || navigator.onLine === false) return
     const ahead = items.slice(first, end).concat(items.slice(end, end + 3)).map(item => resolveItem(book, item).word)
@@ -91,9 +94,16 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
   }
   function touchStart(e: TouchEvent) {
     finger.current = null
-    if (e.touches.length !== 1 || (e.target as Element).closest('input,button,a,textarea,details,.fit-word[data-scroll]')) return
+    if (e.touches.length !== 1 || isSwipeControl(e.target)) return
     const point = e.touches[0]
+    if (!swipeOriginAllowed(point.clientX, window.innerWidth, window.visualViewport?.scale)) return
     finger.current = { x: point.clientX, y: point.clientY }
+  }
+  function touchMove(e: TouchEvent) {
+    const start = finger.current
+    if (!start) return
+    const point = e.touches[0]
+    if (e.touches.length !== 1 || scrollingVertically(point.clientX - start.x, point.clientY - start.y)) finger.current = null
   }
   function touchEnd(e: TouchEvent) {
     const start = finger.current
@@ -111,7 +121,7 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
     <header className="reader-head">
       <div className="reader-top">
         <a href="#/" className="exit-reader" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出学习</a>
-        <h1>{book.title}</h1>
+        <h1>{session.shuffled && '乱序 · '}{book.title}</h1>
         <button className="reader-switch" onClick={()=>setSettings(true)} title="阅读设置" aria-label="阅读设置"><Settings2 size={18}/><span>阅读设置</span></button>
         {openCards && <button className="reader-switch go-deck" onClick={openCards} aria-label="自测卡片"><WalletCards size={18}/>自测卡片</button>}
       </div>
@@ -127,8 +137,8 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
         <i style={{ width: (position+1)/items.length*100+'%' }}/>
       </div>
     </header>
-    {layout === '卡片' ? <BrowseCards data={data} book={book} session={session} jump={jump} edit={edit} hand={hand} setHand={setHand}/> :
-    <section className="reading-paper" aria-label={layout+'模式'} onTouchStart={touchStart} onTouchEnd={touchEnd} onTouchCancel={()=>{finger.current=null}}>
+    {layout === '卡片' ? <BrowseCards key={session.pickSeq} data={data} book={book} session={session} jump={jump} edit={edit} hand={hand} setHand={setHand}/> :
+    <section className="reading-paper" aria-label={layout+'模式'} onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd} onTouchCancel={()=>{finger.current=null}}>
       <div className="folio"><span>{session.scope?.unit || '全部章节'}{session.scope?.letter && ' · '+session.scope.letter}</span>
         <i/><span>{posLabel} / {items.length}</span></div>
       {current.map((item,i)=>{
@@ -160,7 +170,7 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
         return <article className="print-entry" key={entry.id}>
           <div className="read-meta">
             <span>{String(index+1).padStart(3,'0')}　{chapterLabel(entry.chapter)}</span>
-            <div>{!focus && detail}{!hiddenWord && <button className="read-icon curve-open" onClick={()=>setCurve(item)} aria-label="记忆曲线"><ChartSpline size={17}/>记忆曲线</button>}
+            <div>{!focus && detail}{focus && !hiddenWord && <LookupButton word={word}/>}{!hiddenWord && <button className="read-icon curve-open" onClick={()=>setCurve(item)} aria-label="记忆曲线"><ChartSpline size={17}/>记忆曲线</button>}
               <button className="read-icon" aria-label="高亮和批注" title="高亮和批注" onClick={()=>setMarking(entry)}><NotebookPen size={18}/></button>{bookmark}</div>
           </div>
           {head}
@@ -202,6 +212,10 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
     {curve && currentWord && <CurveDialog word={currentWord} target={curve.target} events={data.events} close={()=>setCurve(undefined)}/>}
     {settings && <Dialog title="阅读设置" onClose={()=>setSettings(false)}>
       <div className="dialog-body reader-settings">
+        <button className="button secondary compact" disabled={items.length - position < 2}
+          onClick={()=>{shuffle();setSettings(false);window.scrollTo(0,0)}}>
+          <Shuffle size={16}/>{session.shuffled ? '重新打乱剩余词条' : '乱序背剩余词条'}
+        </button>
         <h3>纸张</h3><div className="reader-tabs">{themes.map((v,i)=><button key={v} aria-pressed={v===paper}
           onClick={()=>{setPaper(v);remember('paper',v)}}><i className={'paper-dot tone-'+i}/>{v}</button>)}</div>
         <h3>文字大小</h3><div className="reader-tabs">{sizes.map(v=><button key={v} aria-pressed={v===size}

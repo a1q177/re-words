@@ -1,18 +1,20 @@
+import { updateMark } from './marks.ts'
 import { upgradeCet } from './cetResources.ts'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlertCircle, ChartNoAxesColumn, Check, CircleHelp, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2 } from 'lucide-react'
+import { AlertCircle, ChartNoAxesColumn, Check, CircleHelp, HardDrive, House, LibraryBig, Plus, RotateCcw, Settings2, Search } from 'lucide-react'
+import { OpenLookup, ToggleStar } from './WordActions.tsx'
+import { saveDefinition } from './searchBooks.ts'
+import { Lookup } from './Lookup.tsx'
 import { Guide } from './Guide.tsx'
 import { remember } from './preferences.ts'
 import { BookPage } from './BookPage.tsx'
 import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
 import { EntryEditor } from './EntryEditor.tsx'
-import { ImportPage } from './ImportPage.tsx'
 import { appendImport, makeBook } from './importer.ts'
-import { activateSession, removeBook, unfinishedSessions, continueAfterMiss, pickQueuedCard, rateCard, undoRating, wordKey } from './model.ts'
+import { activateSession, removeBook, sessionKey, sessionTimes, unfinishedSessions, continueAfterMiss, pickQueuedCard, rateCard, shuffleRemaining, undoRating, wordKey } from './model.ts'
 import type { Book, Data, Entry, Plan, Rating, Session } from './model.ts'
 import { ReviewPage } from './ReviewPage.tsx'
-import { SettingsPage } from './ReviewSettings.tsx'
 import { loadData, saveData } from './storage.ts'
 import type { Guard } from './storage.ts'
 import { installBook, builtinIds } from './pack.ts'
@@ -26,9 +28,24 @@ import './edition.css'
 import './cards-ux.css'
 import './plan.css'
 import './review.css'
-import { Stats } from './Stats.tsx'
+import { initTheme } from './Appearance.tsx'
+import './lookup.css'
+import './appearance.css'
+import './mobile.css'
+import './viewport.ts'
+import { Practice } from './Practice.tsx'
+import './practice.css'
 import { dailyPlan, planFor } from './learning.ts'
 import { useStudyTime } from './studyTime.ts'
+
+function pageUnavailable() {
+  return {default:()=> <section className="panel"><Empty title="页面暂时无法加载"
+    text="请检查网络后重新加载。已保存的学习进度会保留。"
+    action={<button className="button secondary" onClick={()=>window.location.reload()}>重新加载</button>}/></section>}
+}
+const Stats = lazy(()=>import('./Stats.tsx').then(m=>({default:m.Stats}),pageUnavailable))
+const ImportPage = lazy(()=>import('./ImportPage.tsx').then(m=>({default:m.ImportPage}),pageUnavailable))
+const SettingsPage = lazy(()=>import('./ReviewSettings.tsx').then(m=>({default:m.SettingsPage}),pageUnavailable))
 
 const navigation = [
   { key: '/', label: '学习主页', mobile: '主页', icon: House },
@@ -44,6 +61,7 @@ function App() {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
+  const [lookup, setLookup] = useState<string>()
   const [guide, setGuide] = useState(false)
   const [editing, setEditing] = useState<{ bookId: string; entry: Entry } | null>(null)
   const stateRef = useRef<Data | null>(null)
@@ -61,7 +79,7 @@ function App() {
         setData(value)
       }
     }).catch(() => { if (active) setError('无法读取浏览器中的词书库。请允许网站存储，然后重新加载。') })
-    const change = () => { setGuide(false); setPath(getPath()); window.scrollTo(0, 0) }
+    const change = () => { setGuide(false); setLookup(undefined); setPath(getPath()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', change)
     return () => { active = false; window.removeEventListener('hashchange', change); window.clearTimeout(toastTimer.current) }
   }, [])
@@ -91,7 +109,11 @@ function App() {
     if (!previous || replacing.current) return
     const next = change(previous)
     if (previous === next) return
-    if (previous.session !== next.session) next.sessionUpdatedAt = new Date().toISOString()
+    if (previous.session !== next.session && next.session) {
+      next.sessionUpdatedAt = new Date().toISOString()
+      next.taskTimes = sessionTimes(previous)
+      next.taskTimes[sessionKey(next.session)] = next.sessionUpdatedAt
+    }
     accept(next)
     writes.current = writes.current.then(async () => {
       try {
@@ -137,7 +159,10 @@ function App() {
         }
       }
     }
-    if (!session.items.length) return
+    if (!session.items.length) {
+      notify('当前范围没有可学习的词条，请调整筛选条件')
+      return
+    }
     if (session.scope?.bookId) remember('last-book', session.scope.bookId)
     setToast('')
     persist((previous) => activateSession(previous, session))
@@ -167,13 +192,20 @@ function App() {
 
   function edit(bookId: string, entry: Entry) { setEditing({ bookId, entry }) }
 
-  function annotate(entry: Entry, mark: NonNullable<Entry['mark']>) {
-    const bookId=stateRef.current?.session?.scope?.bookId
+  function bookmark(book: Book, entry: Entry) {
+    annotate(entry, { color:'', note:'', changed:'', ...entry.mark, star:!entry.mark?.star }, book)
+  }
+
+  function annotate(entry: Entry, mark: NonNullable<Entry['mark']>, source?: Book) {
+    const bookId = source?.id ?? stateRef.current?.session?.scope?.bookId
     if (!bookId) return
-    const edited={...entry,mark:{...mark, changed:new Date().toISOString()}}
-    persist(prior => ({ ...prior, books:prior.books.map(b=>b.id!==bookId?b:{
-      ...b,entries:b.entries.map(e=>e.id===entry.id?edited:e),
-    }) }), entry.mark?.note && entry.mark.note !== mark.note ? '编辑前' : undefined)
+    const changed = new Date().toISOString()
+    persist(prior => {
+      const current = source && !prior.books.some(b=>b.id===bookId) ? installBook(prior,source) : prior
+      return { ...current, books:current.books.map(b=>b.id!==bookId ? b : {
+        ...b, entries:b.entries.map(e=>e.id!==entry.id ? e : { ...e, mark:updateMark(e.mark,mark,changed) })
+      }) }
+    }, entry.mark?.note && entry.mark.note !== mark.note ? '编辑前' : undefined)
   }
 
   function saveEntry(bookId: string, entry: Entry) {
@@ -237,14 +269,15 @@ function App() {
     notify('已更新每日计划')
   }
 
-  const selectedNav = path.startsWith('/stats/') ? '/stats' : path.startsWith('/books/') || path==='/import' || path==='/study' ? '/books' : path
+  const selectedNav = path.startsWith('/stats/') ? '/stats' : path.startsWith('/books/') || path.startsWith('/practice') || path==='/import' || path==='/study' ? '/books' : path
   let content
   if (data) {
     if (path === '/') content = <Dashboard data={data} install={install} start={start} save={savePlan}/>
     else if (selectedNav === '/stats') content = <Stats key={path} data={data} start={start} initial={data.books.find(b=>path==='/stats/'+encodeURIComponent(b.id))?.id ?? ''}/>
     else if (path === '/books') content = <Library data={data} install={install}/>
+    else if (path === '/practice' || path.startsWith('/practice/')) content = <Practice data={data} start={start} initial={path.split('/')[2] ?? ''}/>
     else if (path === '/import') content = <ImportPage books={data.books} commit={handleImport} install={install}/>
-    else if (path === '/study') content = <Study data={data} start={start} move={move} rate={rate} pick={pick} annotate={annotate}
+    else if (path === '/study') content = <Study data={data} start={start} shuffle={()=>persist(shuffleRemaining)} move={move} rate={rate} pick={pick} annotate={annotate}
       setPad={touchpad => persist(prior => ({ ...prior, settings: { ...prior.settings, touchpad } }))}
       undo={() => persist(undoRating)} edit={edit} setMask={(mask) => persist((prior) => ({ ...prior, settings: { ...prior.settings, mask } }))}
       toggleExtra={(sessionId, senseId) => persist((prior) => {
@@ -260,13 +293,14 @@ function App() {
       const offered = builtinIds.find(id=>path==='/books/'+id)
       content = book ? <BookPage key={book.id} book={book} mnemonics={data.settings.mnemonics} edit={edit} start={start}
         sessions={unfinishedSessions(data).filter(s=>s.scope?.bookId===book.id)}
+        setCover={cover=>persist(prior=>({...prior,books:prior.books.map(b=>b.id===book.id?{...b,cover}:b)}),'编辑前')}
         planned={planFor(data).bookId===book.id}
         plan={()=>{ if(planFor(data).bookId!==book.id)savePlan({...planFor(data),bookId:book.id});window.location.hash='/' }}/>
         : offered ? <College install={install} only={offered}/>
         : <div className="panel"><Empty title="找不到这个页面" text="词书可能已被移除。" action={<a href="#/" className="button primary">回到主页</a>}/></div>
     }
   }
-  const atTable = path === '/study' && data?.session?.mode === 'cards' && data.session.position < data.session.items.length
+  const atTable = path === '/study' && data?.session?.mode === 'cards' && data.session.purpose !== 'spelling' && data.session.purpose !== 'dictation' && data.session.position < data.session.items.length
   const inReader=path==='/study' && data?.session?.mode==='book' && data.session.position<data.session.items.length
   return <div className={atTable ? 'app at-table' : inReader ? 'app in-reader' : 'app'}>
     <a className="skip-link" href="#main-content" onClick={(event) => {
@@ -283,24 +317,31 @@ function App() {
     <div className="workspace">
       <header className="topbar"><div className="topbar-inner">
         <a className="mobile-brand brand" href="#/"><img className="brand-mark" src="./mark.svg" alt=""/><strong>词页</strong></a>
-        <span className="top-location">{path === '/study' ? '学习' : path === '/import' ? '导入' : navigation.find(({ key }) => key === selectedNav)?.label ?? '词页'}</span>
-        <div className="top-tools"><button className="guide-help" onClick={()=>setGuide(true)} aria-label="新手教程"><CircleHelp size={17}/>新手教程</button>
+        <span className="top-location">{path.startsWith('/practice') ? '专项练习' : path === '/study' ? '学习' : path === '/import' ? '导入' : navigation.find(({ key }) => key === selectedNav)?.label ?? '词页'}</span>
+        <div className="top-tools">
+          <button className="guide-help lookup-trigger" disabled={!data} onClick={()=>setLookup('')}><Search size={17}/>全站查词</button>
+          <button className="guide-help" onClick={()=>setGuide(true)} aria-label="新手教程"><CircleHelp size={17}/>新手教程</button>
           <a className="button top-import" href="#/import"><Plus size={17}/> 导入词书</a></div>
       </div></header>
       <main key={path} className="content" id="main-content" tabIndex={-1}>
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
-        {content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}
+        <ToggleStar value={(id,entry)=>{
+          const book=data?.books.find(b=>b.id===id)
+          if(book) bookmark(book,entry)
+        }}><OpenLookup value={setLookup}><Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <button className="button secondary" onClick={() => window.location.reload()}>重新加载</button> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense></OpenLookup></ToggleStar>
       </main>
-      <footer className="content-footer"><span>词页 v1.1</span><a href="#/settings">备份与同步</a></footer>
+      <footer className="content-footer"><span>词页 v1.3</span><a href="#/settings">备份与同步</a></footer>
     </div>
     <nav aria-label="移动端导航" className="mobile-nav">{navigation.map(({ key, mobile, icon: Icon }) => <a key={key} href={`#${key}`}
       className={selectedNav === key ? 'active' : ''} aria-current={selectedNav === key ? 'page' : undefined}><Icon size={21}/><span>{mobile}</span></a>)}</nav>
-    {guide && <Guide close={()=>{remember('welcome','seen');setGuide(false)}}/>}
+    {lookup!==undefined && data && <Lookup save={(query,defs)=>persist(prior=>({...prior,books:saveDefinition(prior.books,query,defs)}))} bookmark={bookmark} initial={lookup} books={data.books} mnemonics={data.settings.mnemonics} close={()=>setLookup(undefined)}/>}
+    {guide && <Guide lookup={data ? setLookup : undefined} close={()=>{remember('welcome','seen');setGuide(false)}}/>}
     {editing && <EntryEditor entry={editing.entry} save={(entry) => saveEntry(editing.bookId, entry)} close={() => setEditing(null)}/>}
     {toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
   </div>
 }
 
+initTheme()
 createRoot(document.getElementById('root')!).render(<App/>)
 
 if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator && window.isSecureContext) {

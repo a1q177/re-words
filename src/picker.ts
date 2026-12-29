@@ -18,8 +18,9 @@ export function pickerKnobOffset(dx: number, maxOffset: number) {
 }
 
 /** Signed scroll velocity in cards/second. Distance from centre controls speed. */
-export function pickerSpeed(dx: number, maxOffset: number) {
-  if (maxOffset <= 0) return 0
+export function pickerSpeed(dx: number, maxOffset: number, dy = 0) {
+  // Hold the selected word still while the finger is raised to confirm it.
+  if (dy <= -PICK_UP_THRESHOLD || maxOffset <= 0) return 0
   const usable = maxOffset - PICK_SPEED_DEAD_ZONE
   if (usable <= 0) return 0
   const offset = pickerKnobOffset(dx, maxOffset)

@@ -1,49 +1,92 @@
+import { Appearance } from './Appearance.tsx'
 import { localVoiceOnly } from './audioCache.ts'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AlertCircle, Archive, Download, HardDrive, Settings2, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import type { Book, Data, Settings } from './model.ts'
 import { Dialog, embeddedSpeech, numberLabel } from './ui.tsx'
-import { readBackup, writeBackup } from './backup.ts'
+import { readImport, writeBackup } from './backup.ts'
 import { PadSettings } from './Touchpad.tsx'
 import { SyncPanel } from './SyncPanel.tsx'
-import { remember } from './preferences.ts'
-import { mergeData } from './merge.ts'
+import { MergeChoices } from './MergeChoices.tsx'
+import { lastSync, markSync } from './syncStatus.ts'
+import { remember, recall } from './preferences.ts'
+import { mergeData, resolveDifferences, transferPayload } from './merge.ts'
 import type { Restore } from './merge.ts'
 
-function download(data: Data) {
-  const blob = new Blob([writeBackup(data)], { type: 'application/json;charset=utf-8' })
+function download(data: Data, sync = false) {
+  const blob = new Blob([sync ? transferPayload(data) : writeBackup(data)], { type: 'application/json;charset=utf-8' })
+  if (sync && blob.size > 64_000_000) throw new Error('词书与记录超过 64 MB，无法生成同步文件。')
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = `词页备份-${new Date().toISOString().slice(0, 10)}.json`
-  anchor.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  const date = new Date().toISOString()
+  anchor.download = sync ? `词页同步-${date.slice(0, 19).replace(/:/g, '-')}Z.json` : `词页备份-${date.slice(0, 10)}.json`
+  anchor.hidden = true
+  document.body.append(anchor)
+  try { anchor.click() }
+  finally { anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 10000) }
 }
 
 export function SettingsPage({ data, update, restore, deleteBook }: {
   data: Data; update: (value: Settings) => void; restore: Restore; deleteBook: (book: Book) => Promise<void>;
 }) {
+  const [lastExport, setLastExport] = useState(()=>recall('last-export'))
+  const [status, setStatus] = useState(lastSync)
+  const [selected, setSelected] = useState(new Set<string>())
+  function synced(method:'pair'|'file') {
+    markSync(method)
+    setStatus(lastSync())
+  }
+  function exportCurrent() {
+    download(data)
+    const time = new Date().toISOString()
+    setLastExport(time)
+    remember('last-export',time)
+  }
   const [local, setLocal] = useState(localVoiceOnly)
   const [incoming, setIncoming] = useState<Data | null>(null)
   const [remove, setRemove] = useState<Book | null>(null)
   const [error, setError] = useState('')
   const [restoring, setRestoring] = useState(false)
   const [replace, setReplace] = useState(false)
+  const [files, setFiles] = useState<'start' | 'merged' | null>(null)
+  const preview = useMemo(() => {
+    if (!incoming) return null
+    try { return mergeData(data, incoming) }
+    catch (e) { return e instanceof Error ? e : new Error('无法安全合并，请检查文件。') }
+  }, [data, incoming])
   function inspect(value: Data) {
+    setSelected(new Set())
     setReplace(false)
     setError('')
     setIncoming(value)
   }
   async function choose(file: File) {
     setError('')
+    setRestoring(true)
     try {
       if (file.size > 64_000_000) throw new Error('备份超过 64 MB，无法在当前版本恢复。')
-      inspect(readBackup(await file.text()))
+      const imported = readImport(await file.text())
+      if (imported.sync) setFiles('start')
+      inspect(imported.data)
     } catch (cause) { setError(cause instanceof Error ? cause.message : '读取备份失败。') }
+    finally { setRestoring(false) }
+  }
+  function closeImport() {
+    if (restoring) return
+    setIncoming(null)
+    setFiles(null)
+    setError('')
+  }
+  function fileInput(label: string) {
+    return <input type="file" accept=".json,application/json" aria-label={label} disabled={restoring}
+      onChange={event => { if (event.target.files?.[0]) void choose(event.target.files[0]); event.target.value = '' }}/>
   }
   return <>
     <div className="page-heading"><div><h1>设置与备份</h1><p className="page-intro">同步手机和电脑的进度，管理本机数据与学习偏好。</p></div></div>
-    <SyncPanel data={data} restore={restore} choose={inspect} download={download}/>
+    <SyncPanel data={data} restore={restore} choose={inspect} download={download} exportCurrent={exportCurrent} lastExport={lastExport}
+      status={status} completed={() => synced('pair')} files={() => { setFiles('start'); setError('') }}/>
+    <Appearance/>
     <div className="settings-grid">
       <section className="panel settings-panel">
         <div className="section-head"><div><h2><Settings2 size={20}/> 学习偏好</h2><p>用于下一张卡片或下一页词条。</p></div></div>
@@ -60,10 +103,9 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
         <div className="section-head"><div><h2><HardDrive size={20}/> 本地数据</h2><p>{data.books.length} 本词书 · {numberLabel(data.events.length)} 条学习记录</p></div></div>
         <p>备份包含词条、例句、校对结果和复习记录。换设备、换浏览器或清理数据前，请先导出。</p>
         {embeddedSpeech() && <p className="hint">转到另一台设备时，请同时保留这份网页和最新备份。音频保存在网页中。</p>}
-        <div className="actions"><button className="button primary" onClick={() => download(data)}><Download size={18}/> 导出备份</button>
-          <label className="button secondary file-button"><Upload size={18}/> 导入备份<input type="file" accept=".json,application/json" aria-label="导入 JSON 备份"
-            onChange={(event) => { if (event.target.files?.[0]) void choose(event.target.files[0]); event.target.value = '' }}/></label></div>
-        {error && !incoming && !remove && <p className="inline-error" role="alert"><AlertCircle size={17}/>{error}</p>}
+        <div className="actions"><button className="button primary" onClick={exportCurrent}><Download size={18}/> 导出备份</button>
+          <label className="button secondary file-button"><Upload size={18}/> 导入备份{fileInput('导入 JSON 备份')}</label></div>
+        {error && !incoming && !files && !remove && <p className="inline-error" role="alert"><AlertCircle size={17}/>{error}</p>}
         <p className="hint local-note"><ShieldCheck size={16}/> 词书和进度保存在此浏览器。</p>
       </section>
     </div>
@@ -72,22 +114,49 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
         <strong>{book.title}</strong><button className="icon-button danger-text" aria-label={`删除 ${book.title}`} onClick={() => { setError(''); setRemove(book) }}><Trash2 size={18}/></button>
       </article>)}</div> : <p className="muted">暂无词书。</p>}
     </section>
-    {incoming && <Dialog title="使用备份" onClose={() => { if (!restoring) { setIncoming(null); setError('') } }}>
-      <div className="dialog-body"><p>备份有 {incoming.books.length} 本词书和 {incoming.events.length} 条学习记录。本机现有 {data.events.length} 条记录。</p>
-        <div className="segmented backup-switch">
+    {files && !incoming && <Dialog title="用文件同步" onClose={closeImport}>
+      <div className="dialog-body">
+        {files === 'merged' ? <p role="status">本机已合并。若另一台设备尚未收到这些记录，请导出最新文件并传回合并。</p> : <ol className="sync-file-steps">
+          <li>在第一台设备导出同步文件，传给另一台设备。</li>
+          <li>另一台设备选择文件，查看预览并确认合并。</li>
+          <li>将合并后的新文件传回第一台设备，再合并一次。</li>
+        </ol>}
+        <p>同步文件包含词书、自定义封面、书签与批注、进度和作答，省略导入原文和设备偏好。JSON 是明文文件，请妥善保管。</p>
+        <div className="sync-file-actions">
+          <button className="button secondary" onClick={() => {
+            try { setError(''); download(data, true) }
+            catch (cause) { setError(cause instanceof Error ? cause.message : '无法导出同步文件。') }
+          }}><Download size={18}/>导出同步文件</button>
+          {files === 'merged' ? <button className="button primary" onClick={closeImport}>完成</button> :
+            <label className="button primary file-button"><Upload size={18}/>{restoring ? '读取中…' : '选择文件合并'}{fileInput('选择文件合并')}</label>}
+        </div>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+      </div>
+    </Dialog>}
+    {incoming && <Dialog title={files ? '合并同步文件' : '使用备份'} onClose={closeImport}>
+      <div className="dialog-body"><p>文件有 {incoming.books.length} 本词书和 {incoming.events.length} 条学习记录。本机现有 {data.events.length} 条记录。</p>
+        {files && <p>同步文件只用于合并，不会覆盖本机的学习计划和偏好。</p>}
+        {!files && <div className="segmented backup-switch">
           <button type="button" aria-pressed={!replace} onClick={() => setReplace(false)}>合并进度</button>
           <button type="button" aria-pressed={replace} onClick={() => setReplace(true)}>覆盖恢复</button>
-        </div>
-        <p>{replace ? '将用备份替换本机全部词书、进度和偏好。' : '合并双方作答并去重，沿用最新学习位置。词条内容不同时保留本机编辑。'}操作前自动备份。</p>
-        <button className="button secondary compact" onClick={() => download(data)}><Download size={16}/> 先导出当前备份</button>
+        </div>}
+        {replace ? <p>将用备份替换本机全部词书、进度和偏好。操作前自动备份。</p> :
+          preview instanceof Error ? <p className="inline-error" role="alert">{preview.message}</p> : preview && <>
+            <p>本机将新增 {preview.newBooks} 本词书、{numberLabel(preview.added)} 条记录，撤销 {numberLabel(preview.withdrawn)} 条评分。合并去重后共 {numberLabel(preview.data.events.length)} 条记录。</p>
+            {preview.covers > 0 && <p>将更新 {preview.covers} 本词书的封面。</p>}
+            <MergeChoices differences={preview.differences} selected={selected} change={setSelected} disabled={restoring}/>
+            <p>各类任务保留最近进度，合并前自动备份。{files && '此次只更新本机。'}</p>
+          </>}
+        <button className="button secondary compact" onClick={exportCurrent}><Download size={16}/> 先导出当前备份</button>
         {error && <p className="inline-error" role="alert">{error}</p>}</div>
-      <div className="dialog-actions"><button className="button secondary" disabled={restoring} onClick={() => { setIncoming(null); setError('') }}>取消</button>
-        <button className="button primary" disabled={restoring} onClick={async () => {
+      <div className="dialog-actions"><button className="button secondary" disabled={restoring} onClick={closeImport}>取消</button>
+        <button className="button primary" disabled={restoring || (!replace && (!preview || preview instanceof Error))} onClick={async () => {
           setRestoring(true)
           try {
-            if (replace) await restore(incoming, '恢复前', data)
-            else await restore(mergeData(data, incoming).data, '合并前', data)
+            if (replace && !files) await restore(incoming, '恢复前', data)
+            else if (preview && !(preview instanceof Error)) await restore(resolveDifferences(preview.data,preview.differences,selected), '合并前', data)
             setIncoming(null)
+            if (files) { synced('file'); setFiles('merged') }
             setError('')
           }
           catch (e) { setError(e instanceof Error && /[\u4e00-\u9fff]/.test(e.message) ? e.message : '保存失败，原有数据没有被替换。') }

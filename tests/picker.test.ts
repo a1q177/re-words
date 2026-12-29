@@ -24,6 +24,9 @@ test('knob distance controls signed scroll speed, not absolute card position', (
   assert.ok(pickerSpeed(30, 120) < pickerSpeed(60, 120) && pickerSpeed(60, 120) < pickerSpeed(120, 120))
   assert.equal(pickerSpeed(-60, 120), -pickerSpeed(60, 120))
   assert.equal(pickerSpeed(50, 0), 0)
+  assert.equal(pickerSpeed(120, 120, -PICK_UP_THRESHOLD), 0, 'hold the selection still until release')
+  assert.equal(pickerSpeed(-100, 120, -PICK_UP_THRESHOLD - 20), 0)
+  assert.equal(pickerSpeed(-100, 120, -PICK_UP_THRESHOLD + 1), pickerSpeed(-100, 120))
 })
 
 test('selection moves with a clamped cursor inside the real queue, never wraps', () => {

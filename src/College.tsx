@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOpen, Plus } from 'lucide-react'
-import type { Book } from './model.ts'
+import type { Book, BookCover } from './model.ts'
 import { loadCollegeBook } from './storage.ts'
 import { loadCetBook } from './cetResources.ts'
 import { collegeId, textbookBId, cet4Id, cet6Id } from './pack.ts'
@@ -9,7 +9,7 @@ import six from './cet6.json?url'
 import { Dialog, EntryPreview } from './ui.tsx'
 
 export type Install = (book: Book) => void
-const catalog = [
+export const catalog = [
   { id:collegeId, name:'大学英语 · 精读词汇', count:'998', code:'Aa', accent:'indigo', series:'READ',
     note:'双语例句 · 谐音联想 · 32 个小节', samples:['account for','minute','retain'], load:()=>loadCollegeBook() },
   { id:textbookBId, name:'大学英语 · B 版教材', count:'1,346', code:'B', accent:'amber', series:'READ',
@@ -29,11 +29,12 @@ export function CetCredits() {
   </p>
 }
 
-export function Cover({id}: {id: string}) {
+export function Cover({id,cover}: {id: string; cover?:Omit<BookCover,'changed'>}) {
+  if (cover?.image) return <span aria-hidden="true" className="volume"><img src={cover.image} alt=""/></span>
   const info = catalog.find(v=>v.id===id)
-  return <span aria-hidden="true" className={'volume '+(info?.accent ?? 'umber')}>
+  return <span aria-hidden="true" className={'volume '+(cover?.color ?? info?.accent ?? 'umber')}>
     <span>{info?.series ?? 'MY'}</span>
-    <b>{info?.code ?? <BookOpen size={26}/>}</b>
+    <b className={cover?.label ? 'letters-'+Array.from(cover.label).length : undefined}>{cover?.label || info?.code || <BookOpen size={26}/>}</b>
     <svg viewBox="0 0 90 52" fill="none" stroke="currentColor" strokeWidth=".9">
       {Array.from({length:10},(_,i)=><path key={i} d={'M-4 '+(6+i*3)+' C24 '+(55+i*2)+' 50 '+(-18+i*3)+' 95 '+(16+i*4)}/>)}
     </svg>

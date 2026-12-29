@@ -2,7 +2,7 @@
 :root { --pine: #175c4c; --pine-dark: #123d35; --linen: #fcfaf2; }
 .top-tools, .guide-help, .table-exit a, .reader-top, .reader-tools, .reader-tabs, .reader-tabs button,
 .reader-switch, .exit-reader, .reader-word, .read-meta, .read-meta>div, .read-icon, .folio, .read-bottom,
-.page-turn, .reader-page, .ink-cover, .view-entry, .resume-line, .mark-filter, .margin-note, .guide-meter,
+.page-turn, .reader-page, .ink-cover, .view-entry, .resume-line, .margin-note, .guide-meter,
 .forecast-title, .forecast-title h2, .recall-summary>div { display: flex; align-items: center; gap: 7px; }
 .top-tools { gap: 19px; }
 .guide-help, .read-icon, .reader-tabs button, .reader-switch, .reader-page, .view-entry,
@@ -26,8 +26,6 @@
 .table-options button:first-child { color:#fde4b7; }
 .resume-line { justify-content:flex-start; padding:14px 18px; background:#e9f5ed; border:1px solid #d3e8db; color:var(--pine); margin-bottom:15px; border-radius:13px; font-weight:600; }
 .resume-line span { margin-left:auto; font-variant-numeric:tabular-nums; }
-.mark-filter { padding:8px 12px; border-radius:20px; border:1px solid #cee1d7; background:white; font-size:.85rem; color:var(--pine); margin-bottom:10px; }
-.mark-filter[aria-pressed=true] { background:var(--pine); color:white; }
 .margin-note { width:fit-content; padding:9px 13px; border-radius:5px; margin-top:12px; color:#65522c; background:var(--marker,#faf0cd); font-size:.88em; line-height:1.6; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; }
 .gold { --marker:#fbe9ab; }
 .mint { --marker:#cdeede; }
@@ -133,9 +131,9 @@
 
 /* Tutorial */
 .guide-body {padding:15px 24px 20px;}
-.guide-meter {font-size:.82rem; font-weight:650; color:var(--pine); gap:6px; margin-bottom:11px;}
-.guide-meter span {margin-right:6px;}
-.guide-meter button {flex:1; min-height:26px;}
+.guide-meter {font-size:.82rem; font-weight:650; color:var(--pine); gap:4px; margin-bottom:6px;}
+.guide-meter span {margin-right:6px; white-space:nowrap;}
+.guide-meter button {flex:1; min-height:34px;}
 .guide-meter button::after {content:'';display:block;height:4px;background:#dce8df;border-radius:3px;}
 .guide-meter button.read::after {background:#277960;}
 .guide-demo {position:relative;isolation:isolate;display:grid;place-items:center;min-height:202px;border-radius:15px;overflow:hidden;
@@ -143,8 +141,11 @@
 .guide-demo:before {content:'';position:absolute;inset:0;z-index:-1;opacity:.35;background:radial-gradient(#48785445 .8px, transparent 1px) 0 0/12px 12px;}
 .guide-book,.guide-file {position:absolute; width:120px; height:151px; display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;
   box-shadow:0 9px 15px #2345332b; border-radius:4px 10px 10px 4px; }
-.guide-book {color:#fff2c7;transform:translate(-50px,-3px) rotate(-9deg);background:#165648;z-index:1;
+.guide-book {color:#fff2c7;transform:translate(-50px,-3px) rotate(-9deg);background:#165648;z-index:1;border:0;padding:0;
   border-left:7px solid #0c4238; box-shadow:inset 0 0 0 3px #236557,0 3px #f4edcf,0 5px #194a3c,0 12px 16px #26453830;}
+.guide-book[aria-pressed=true] {background:#783f59;border-color:#55283c;box-shadow:inset 0 0 0 3px #94526e,0 3px #f4edcf,0 5px #633747,0 12px 16px #26453830;}
+.guide-book>span,.guide-online b {display:flex;align-items:center;justify-content:center;gap:4px;}
+.guide-book>span {font-size:12px;border:1px solid #fff2c780;border-radius:24px;padding:3px 7px;}
 .guide-book strong {font:700 19px Georgia,"Songti SC",serif;letter-spacing:2px;}
 .guide-book small {font-size:11px;}
 .guide-book svg.print-scene {color:#efd496;width:85px;height:44px;margin:0;}
@@ -157,9 +158,18 @@
 .guide-sample strong,.guide-card strong {display:block;font:2rem/1.1 Georgia,serif;}
 .guide-sample p {margin:7px 0 11px;font:1rem/1.3 Georgia,serif;}
 .guide-sample .ink-cover {font-size:.87rem;width:100%;}
-.guide-card {max-width:235px;min-height:145px;display:grid;place-items:center;position:relative;box-shadow:0 5px #eac878,0 10px #357865,0 12px 20px #1b54353a;outline:1px solid #d6ceaa; outline-offset:-8px;}
+.guide-card {max-width:255px;min-height:145px;display:grid;place-items:center;gap:5px;position:relative;box-shadow:0 5px #eac878,0 10px #357865,0 12px 20px #1b54353a;outline:1px solid #d6ceaa; outline-offset:-8px;touch-action:pan-y pinch-zoom;user-select:none;}
 .guide-card small {display:flex;align-items:center;gap:4px;color:#487569;}
 .guide-card[aria-pressed=true] {background:#fcf3d9;}
+.guide-directions {display:flex;justify-content:space-between;width:100%;font-size:.8rem;font-weight:600;}
+.guide-directions>span:first-child {color:#92422e;}
+.guide-example {width:min(94%,340px);display:grid;justify-items:center;align-content:center;gap:12px;padding-block:12px;}
+.guide-example ol {background:#fffdf4;border-radius:10px;margin:0;width:100%;padding:10px 9px 10px 2em;line-height:1.65;font-size:.86rem;}
+.guide-order {width:100%;display:flex;gap:6px;}
+.guide-order span {flex:1;display:grid;justify-items:center;gap:3px;padding:10px 0 14px;border-radius:8px;background:#fffdf4;box-shadow:0 4px 12px #26503920;}
+.guide-order small {font-size:.77rem;color:#547364;}
+.guide-order b {font:1.2rem/1.25 Georgia,serif;}
+.guide-online {display:grid;text-align:center;gap:4px;font-size:.83rem;line-height:1.5;}
 .guide-curve {background:white;padding:12px 9px;border-radius:11px;width:93%;text-align:center;}
 .guide-curve .memory-chart {margin:0 auto 5px;max-width:336px;}
 .guide-curve small {font-size:.75rem;}

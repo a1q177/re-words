@@ -1,18 +1,28 @@
 import { readBackup } from './backup.ts'
-import { checkDigits, decodeTicket, gather } from './pairing.ts'
-import { mergeData, transferPayload } from './merge.ts'
+import { checkDigits, decodeTicket, gather, ticketLifetime } from './pairing.ts'
+import { mergeData, resolveDifferences, transferPayload } from './merge.ts'
 import type { MergeResult, Restore } from './merge.ts'
 import type { Data } from './model.ts'
 
 export type Step = 'start' | 'building' | 'offer' | 'answer' | 'connecting' | 'verify' | 'sending' | 'preview' | 'saving' | 'done' | 'error'
 export type SyncView = {
-  step: Step; code?: string; digits?: string; consent?: boolean; approved?: boolean; received?: number
+  step: Step; code?: string; digits?: string; expiresAt?: number
+  consent?: boolean; approved?: boolean; peerConsent?: boolean; peerApproved?: boolean
+  sent?: number; received?: number; saved?: boolean
   summary?: Omit<MergeResult, 'data'> & { total: number }; message?: string
 }
 type Signal = 'consent' | 'begin' | 'end' | 'approve' | 'saved'
 const limit = 64_000_000
-const linkHelp = '请连接同一 Wi-Fi，允许本地网络访问，避开访客网络。仍无法直连时，可以先把电脑备份导入手机并合并，再导回电脑合并。'
+const linkHelp = '请连接同一 Wi-Fi，允许本地网络访问，避开访客网络。仍无法直连时，可改用文件同步。'
+const expired = '配对码已过期，请重新配对。'
 export const problem = (e: unknown) => e instanceof Error && /[\u4e00-\u9fff]/.test(e.message) ? e.message : linkHelp
+
+export function pairingProblem() {
+  if (!window.isSecureContext) return '扫码同步需要安全连接，请通过 HTTPS 打开词页。'
+  if (!window.RTCPeerConnection || !window.crypto?.subtle || !window.CompressionStream || !window.DecompressionStream)
+    return '当前浏览器缺少扫码同步所需的功能。请更新浏览器，或使用文件同步。'
+  return ''
+}
 
 // A single-use, ordered WebRTC channel. QR codes convey signaling only.
 // Both parties authorize transmission, then independently approve the resulting merge.
@@ -26,14 +36,11 @@ export class Pair {
   private offer?: Awaited<ReturnType<typeof gather>>
   private timer?: number
   private closed = false
-  private consent = false
-  private approved = false
   private received = 0
   private length = 0
   private bytes?: Uint8Array<ArrayBuffer>
   private pending?: Data
   private sent = false
-  private saved = false
   private peerSaved = false
   private sending = false
 
@@ -65,32 +72,41 @@ export class Pair {
 
   private fail(message: string) {
     if (this.closed || this.view.step === 'done') return
-    if (this.view.step === 'saving') message = (this.saved ? '本机已保存，未确认另一端。' : '未确认两端均已保存。') +
+    if (this.view.step === 'saving') message = (this.view.saved ? '本机已保存，未确认另一端。' : '未确认两端均已保存。') +
       '请核对两端记录后重新同步，重复的作答会自动跳过。' + message
     this.show({ step: 'error', message })
     this.close()
   }
 
   private setup() {
-    if (!window.isSecureContext || !window.RTCPeerConnection || !crypto.subtle || !window.CompressionStream || !window.DecompressionStream)
-      throw new Error('请用较新的浏览器通过 HTTPS 或本机页面打开词页。当前环境可用 JSON 文件合并。')
+    const issue = pairingProblem()
+    if (issue) throw new Error(issue)
     const pc = new RTCPeerConnection({ iceServers: [] })
     this.pc = pc
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') this.fail(linkHelp)
     }
-    this.timeout(300000, '配对码已过期，请重新配对。')
+    this.timeout(30000, linkHelp)
     return pc
   }
 
+  private displayCode({ code, ticket }: Awaited<ReturnType<typeof gather>>, digits?: string) {
+    if (this.closed) return
+    // Both codes expire with the original offer, including time spent scanning.
+    const expiresAt = Math.min(ticket.at, Date.now()) + ticketLifetime
+    if (expiresAt <= Date.now()) { this.fail(expired); return }
+    this.timeout(expiresAt - Date.now(), expired)
+    this.show({ step: ticket.type, expiresAt, code, digits })
+  }
+
   async create() {
-    if (this.view.step !== 'start') return
+    if (this.closed || this.view.step !== 'start') return
     this.show({ step: 'building' })
     try {
       const pc = this.setup()
       this.attach(pc.createDataChannel('ciye-1'))
       this.offer = await gather(pc)
-      this.show({ step: 'offer', code: this.offer.code })
+      this.displayCode(this.offer)
     } catch (e) { this.fail(problem(e)) }
   }
 
@@ -98,6 +114,8 @@ export class Pair {
     if (this.closed || !['offer', 'start'].includes(this.view.step)) return
     const prev = this.view.step
     this.show({ step: 'building', message: '' })
+    const issue = pairingProblem()
+    if (issue) { this.fail(issue); return }
     const code = raw.trim()
     let ticket
     try { ticket = await decodeTicket(code, this.offer?.ticket) }
@@ -106,7 +124,8 @@ export class Pair {
     try {
       if (this.offer && this.pc) {
         const digits = await checkDigits(this.offer.code, code)
-        this.show({ step: 'connecting', digits })
+        if (this.closed) return
+        this.show({ step: 'connecting', digits, code: undefined })
         this.timeout(30000, linkHelp)
         await this.pc.setRemoteDescription({ type: ticket.type, sdp: ticket.sdp })
       } else {
@@ -118,7 +137,7 @@ export class Pair {
         await pc.setRemoteDescription({ type: ticket.type, sdp: ticket.sdp })
         const reply = await gather(pc, ticket)
         const digits = await checkDigits(code, reply.code)
-        this.show({ step: 'answer', code: reply.code, digits })
+        this.displayCode(reply, digits)
       }
     } catch (e) { this.fail(problem(e)) }
   }
@@ -155,21 +174,30 @@ export class Pair {
     } catch (e) { this.fail(problem(e)) }
   }
 
+  private progress(key: 'sent' | 'received', bytes: number, size: number) {
+    const percent = Math.floor(100 * bytes / size)
+    if (percent === this.view[key]) return
+    this.timeout(180000, '传输长时间没有进展，请重新配对。')
+    this.show({ [key]: percent })
+  }
+
   private async send() {
-    if (!this.consent || !this.view.consent || this.sending || this.closed) return
+    if (!this.view.peerConsent || !this.view.consent || this.sending || this.closed) return
     this.sending = true
-    this.show({ step: 'sending', received: 0 })
-    this.timeout(180000, '传输超时，请重试。')
+    this.show({ step: 'sending', sent: 0, received: 0 })
+    this.timeout(180000, '传输超时，请重新配对。')
     try {
       const buffer = new TextEncoder().encode(transferPayload(this.local))
       if (buffer.length > limit) throw new Error('本机词书与记录已超过 64 MB 传输上限。')
       const channel = this.channel!
       this.signal('begin', buffer.length)
-      const step = 12288
+      const step = Math.min(this.pc?.sctp?.maxMessageSize || 12288, 12288)
       for (let i = 0; i < buffer.length; i += step) {
         while (!this.closed && channel.bufferedAmount > 384 * 1024) await new Promise(resolve => setTimeout(resolve, 20))
         if (this.closed) return
-        channel.send(buffer.subarray(i, i + step))
+        const chunk = buffer.subarray(i, i + step)
+        channel.send(chunk)
+        this.progress('sent', i + chunk.byteLength, buffer.length)
       }
       this.signal('end')
       this.sent = true
@@ -183,13 +211,13 @@ export class Pair {
       if (!this.bytes || this.received + packet.byteLength > this.length || !packet.byteLength) throw invalid
       this.bytes.set(new Uint8Array(packet), this.received)
       this.received += packet.byteLength
-      this.show({ received: Math.floor(100 * this.received / this.length) })
+      this.progress('received', this.received, this.length)
       return
     }
     if (typeof packet !== 'string' || packet.length > 150) throw invalid
     const { type, size } = JSON.parse(packet)
-    if (type === 'consent' && !this.consent && this.view.step === 'verify') {
-      this.consent = true
+    if (type === 'consent' && !this.view.peerConsent && this.view.step === 'verify') {
+      this.show({ peerConsent: true })
       void this.send()
     } else if (type === 'begin' && this.sending && !this.length && Number.isSafeInteger(size) && size > 0 && size <= limit) {
       this.length = size
@@ -201,8 +229,8 @@ export class Pair {
       this.pending = data
       this.show({ summary: { ...summary, total: data.events.length } })
       this.preview()
-    } else if (type === 'approve' && this.view.step === 'preview' && !this.approved) {
-      this.approved = true
+    } else if (type === 'approve' && this.view.step === 'preview' && !this.view.peerApproved) {
+      this.show({ peerApproved: true })
       void this.commit()
     } else if (type === 'saved' && this.view.step === 'saving' && !this.peerSaved) {
       this.peerSaved = true
@@ -216,9 +244,12 @@ export class Pair {
     this.show({ step: 'preview' })
   }
 
-  approve() {
+  approve(selected: ReadonlySet<string> = new Set()) {
     if (this.closed || this.view.step !== 'preview' || this.view.approved) return
     try {
+      if (this.pending && this.view.summary) {
+        this.pending = resolveDifferences(this.pending, this.view.summary.differences, selected)
+      }
       this.signal('approve')
       this.show({ approved: true })
       void this.commit()
@@ -226,20 +257,20 @@ export class Pair {
   }
 
   private async commit() {
-    if (!this.approved || !this.view.approved || !this.pending || this.closed) return
+    if (!this.view.peerApproved || !this.view.approved || !this.pending || this.closed) return
     this.show({ step: 'saving' })
     this.timeout(60000, '等待保存超时。')
     try {
       await this.save(this.pending, '合并前', this.local)
-      this.saved = true
       if (this.closed) return
+      this.show({ saved: true })
       this.signal('saved')
       this.finish()
     } catch (e) { this.fail(problem(e)) }
   }
 
   private finish() {
-    if (!this.saved || !this.peerSaved) return
+    if (!this.view.saved || !this.peerSaved) return
     window.clearTimeout(this.timer)
     this.show({ step: 'done' })
     this.pending = undefined

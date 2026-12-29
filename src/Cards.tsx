@@ -1,15 +1,19 @@
+import { ExampleText, StarButton } from './WordActions.tsx'
+import { LookupButton } from './Lookup.tsx'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
-import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, FlipHorizontal2, Maximize2, Minimize2, Pencil, RotateCcw, Shuffle, SlidersHorizontal, X } from 'lucide-react'
 import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
 import { targetKey } from './model.ts'
-import { ratingForDirection, summarizeCard, type createCardLookup } from './cardDeck.ts'
+import { ratingForDirection, summarizeCard, swipeLabel, type createCardLookup } from './cardDeck.ts'
+import { PhoneOptions } from './PhoneOptions.tsx'
+import { readDeckOptions } from './deckOptions.ts'
 import type { Entry, Rating, ReviewEvent, Session, StudyItem } from './model.ts'
 import { useReviewClock } from './Curve.tsx'
 import { Word } from './Word.tsx'
 import { durationLabel, nextReview, whenLabel } from './memory.ts'
 import { PadButton, usePad, type Pad } from './Touchpad.tsx'
-import { resistedDrag, swipeCommit } from './gesture.ts'
+import { isSwipeControl, resistedDrag, scrollingVertically, swipeCommit, swipeOriginAllowed } from './gesture.ts'
 import { KnownPeek, type KnownPeekInfo } from './KnownPeek.tsx'
 import { prefetchPronunciations } from './audioCache.ts'
 import { PICK_UP_THRESHOLD, pickerKnobOffset, pickerSpeed, pickerTarget, pickerWindow } from './picker.ts'
@@ -91,6 +95,7 @@ type Props = {
   onKnown?: (word: string, meaning: string) => void
   onKnownDealt?: () => void
   pick: (position: number, index: number) => void
+  shuffle: () => void
 }
 
 type FullscreenDocument = Document & {
@@ -100,7 +105,7 @@ type FullscreenDocument = Document & {
 }
 type FullscreenRoot = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
 
-export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,pick}: Props) {
+export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,pick,shuffle}: Props) {
   const {entries,word,sense}=lookup(item)
   const answerArea=useRef<HTMLDivElement>(null)
   const [more,setMore]=useState(false)
@@ -110,12 +115,15 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const [dragSide,setDragSide]=useState<'left'|'right'|null>(null)
   const [dragHint,setDragHint]=useState<'left'|'right'|null>(null)
   const [fullscreen,setFullscreen]=useState(false)
+  const [device,setDevice]=useState(readDeckOptions)
+  const [customize,setCustomize]=useState(false)
+  const reverse = device.grading==='reverse'
   const [audioNotice,setAudioNotice]=useState('')
   const [picker,setPicker]=useState<{dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
   const card = useRef<HTMLDivElement>(null)
   const pickTrack = useRef<HTMLDivElement>(null)
   const pickDrag = useRef<{pointer:number;startX:number;startY:number;dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
-  const drag = useRef<{x:number;y:number;pointer:number;startedAt:number}|null>(null)
+  const drag = useRef<{x:number;y:number;pointer:number;startedAt:number;touch:boolean}|null>(null)
   const suppress = useRef(false)
   const committing = useRef(false)
   const miss=!!session.viewingMiss
@@ -132,7 +140,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const pickIndex=picker?pickerTarget(remaining.length,picker.cursor):0
   const pickWord=picker&&remaining[pickIndex]?lookup(remaining[pickIndex]).word:''
   const pickArmed=!!picker&&picker.dy<=-PICK_UP_THRESHOLD
-  const pickVelocity=picker?pickerSpeed(picker.dx,picker.maxKnob):0
+  const pickVelocity=picker?pickerSpeed(picker.dx,picker.maxKnob,picker.dy):0
   const pickAtStart=!!picker&&picker.cursor<=1e-6&&pickVelocity<0
   const pickAtEnd=!!picker&&picker.cursor>=remaining.length-1-1e-6&&pickVelocity>0
   const prompt=sense?.examples.find(ex=>ex.en.trim())
@@ -181,7 +189,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     const area=answerArea.current
     if(!area||!phonics)return
     const hints=[...area.querySelectorAll<HTMLElement>('.sound-hint')]
-    const hint=hints.find(node=>node.offsetTop+node.offsetHeight>area.scrollTop)??hints.at(-1)
+    const hint=hints.find(node=>node.offsetTop+node.offsetHeight>area.scrollTop)??hints[hints.length-1]
     if(!hint)return
     const bottom=hint.offsetTop+hint.offsetHeight+12
     const shift=hint.offsetTop<area.scrollTop?hint.offsetTop-area.scrollTop-8:Math.max(0,bottom-area.scrollTop-area.clientHeight)
@@ -300,7 +308,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
       const elapsed=Math.min(64,Math.max(0,now-last))
       last=now
       // The knob is a joystick: its distance from centre sets signed scroll speed.
-      const velocity=pickerSpeed(start.dx,start.maxKnob)
+      const velocity=pickerSpeed(start.dx,start.maxKnob,start.dy)
       if(velocity){
         const cursor=Math.max(0,Math.min(remaining.length-1,start.cursor+velocity*elapsed/1000))
         if(cursor!==start.cursor){
@@ -356,13 +364,19 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
       }
     }
   },[knownPeek?.id,knownPeek?.fresh])
-  function swipe(left:boolean) {
+  function swipe(left:boolean, reversed=false) {
     if(picking)return
     applyShift(0)
     if(miss)advance()
-    else choose(ratingForDirection(left,turned))
+    else choose(ratingForDirection(left,turned,reversed))
   }
   usePad(pad,swipe,applyShift,()=>!!drag.current||picking||!!knownPeek?.fresh)
+  function cancelDrag(){
+    if(!drag.current)return
+    drag.current=null
+    suppress.current=true
+    applyShift(0)
+  }
   function pointerEnd(event:PointerEvent<HTMLDivElement>){
     const start=drag.current
     if(!start || event.pointerId!==start.pointer)return
@@ -371,8 +385,8 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     const dx=event.clientX-start.x
     const dy=event.clientY-start.y
     suppress.current=Math.abs(dx)>6||Math.abs(dy)>6
-    if(!swipeCommit(dx,dy,event.currentTarget.clientWidth,performance.now()-start.startedAt))return
-    swipe(dx<0)
+    if(!swipeCommit(dx,dy,event.currentTarget.clientWidth,performance.now()-start.startedAt,start.touch?device.sensitivity:'normal'))return
+    swipe(dx<0,start.touch&&reverse)
   }
   function cancelPick(){
     pickDrag.current=null
@@ -422,25 +436,33 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     setPicker({dx:0,dy:0,cursor,maxKnob:1})
   }
   const slide = dragSide ?? ''
-  const hint = miss?'下一张':dragHint==='left'?turned?'记错了':'不记得':turned?'待强化':'确定记得'
+  const missedDirection = (dragHint==='left') !== (!!drag.current?.touch&&reverse)
+  const hint = miss?'下一张':swipeLabel(dragHint==='left',turned,!!drag.current?.touch&&reverse)
   const interval=(id:Rating)=>durationLabel(nextReview(previous,id,now.getTime()).minutes)
   const extraQueued = session.undo?.insertedAt
   const answerClick = () => { if(!miss)flip() }
   const fanSpread=Math.max(50,Math.min(82,(typeof window==='undefined'?390:window.innerWidth)*.18))
   const fullscreenSupported=typeof document!=='undefined'&&(document as FullscreenDocument).fullscreenEnabled!==false&&
     Boolean((document.documentElement as FullscreenRoot).requestFullscreen||(document.documentElement as FullscreenRoot).webkitRequestFullscreen)
-  return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}>
+  return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}
+    data-size={device.cardSize} data-font={device.cardFont} data-controls={device.controls} data-reach={device.reach} data-grading={device.grading}
+    onTouchStartCapture={event=>{if(event.touches.length>1){cancelDrag();cancelPick()}}}>
     <div className="table-top">
       <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
-        <div><h1>{session.title}</h1><span>{prompt?'例句提示':'只看单词'} · {header}</span></div>
+        <div><h1>{session.title}</h1><span>{session.shuffled && '乱序 · '}{prompt?'例句提示':'只看单词'} · {header}</span></div>
       </div>
       <div className="deck-progress">
         <div role="progressbar" aria-label="本轮进度" aria-valuemin={0} aria-valuemax={session.items.length} aria-valuenow={session.position+(miss?1:0)}>
           <i style={{width:progress*100+'%'}}/></div>
         <span>{session.position+1} / {session.items.length}</span>
         <HandToggle hand={hand} onChange={setHand}/>
+        <button type="button" className="hand-toggle phone-adjust" aria-label="手机与单手操作" title="手机与单手操作"
+          disabled={picking||knownPeek?.fresh} onClick={()=>setCustomize(true)}><SlidersHorizontal size={16}/></button>
       </div>
       <div className="table-options">
+        <button type="button" disabled={picking || !pickAvailable} onClick={shuffle} title="打乱当前及剩余卡片，保留评分">
+          <Shuffle size={18}/><span>{session.shuffled?'再打乱':'乱序背'}</span>
+        </button>
         {openBook&&<button disabled={picking||knownPeek?.fresh} onClick={openBook} aria-label="切换书本" title="切换书本"><BookOpen size={18}/><span>切换书本</span></button>}
         <button type="button" disabled={!fullscreenSupported||picking} aria-label={fullscreen?'退出全屏':'进入全屏'} aria-pressed={fullscreen}
           title={!fullscreenSupported?'当前浏览器不支持网页全屏':fullscreen?'退出全屏':'全屏'} onClick={()=>{void toggleFullscreen()}}>
@@ -477,22 +499,23 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
           })}
         </div>:<div className={'hand '+slide} ref={card}
           onPointerDown={e=>{
-            suppress.current=false
-            if(committing.current || !e.isPrimary || e.button!==0 || (e.target as Element).closest('button,a,summary,details'))return
-            drag.current={x:e.clientX,y:e.clientY,pointer:e.pointerId,startedAt:performance.now()}
+            if(committing.current || !e.isPrimary || e.button!==0 || isSwipeControl(e.target))return
+            suppress.current=e.pointerType==='touch' && !swipeOriginAllowed(e.clientX,window.innerWidth,window.visualViewport?.scale)
+            if(suppress.current)return
+            drag.current={x:e.clientX,y:e.clientY,pointer:e.pointerId,startedAt:performance.now(),touch:e.pointerType==='touch'}
             e.currentTarget.setPointerCapture(e.pointerId)
           }}
           onPointerMove={e=>{
             if(!drag.current || e.pointerId!==drag.current.pointer)return
             const dx=e.clientX-drag.current.x
             const dy=e.clientY-drag.current.y
-            if(Math.abs(dy)>Math.abs(dx)*1.2 && Math.abs(dy)>12){drag.current=null;suppress.current=true;applyShift(0);return}
+            if(scrollingVertically(dx,dy)){cancelDrag();return}
             applyShift(resistedDrag(dx,108))
           }}
-          onPointerCancel={()=>{drag.current=null;suppress.current=true;applyShift(0)}}
+          onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}
           onPointerUp={pointerEnd}
           onClick={event=>{
-            if((event.target as Element).closest('button,a,summary,details'))return
+            if(isSwipeControl(event.target))return
             if(!suppress.current)answerClick()
             suppress.current=false
           }}>
@@ -501,25 +524,25 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
               <div className="stamp-row"><span>{relearning&&<span className="relearn-mark">再看</span>}№ {place}</span><i>✦</i></div>
               <div className="paper-center">
                 <Landscape/>
-                <Word className="face-word" text={word} min={21}/>
+                <Word key={device.cardFont} className="face-word" text={word} min={21}/>
                 {multiple&&<span className="sense-count">共 {answers.length} 个义项</span>}
-                {prompt&&<div className="prompt-line"><p lang="en">{prompt.en}</p><Listen text={prompt.en} label="朗读例句" notify={setAudioNotice}/></div>}
+                {prompt&&<div className="prompt-line"><p lang="en"><ExampleText text={prompt.en}/></p><Listen text={prompt.en} label="朗读例句" notify={setAudioNotice}/></div>}
               </div>
               <button className="flip-mark" onClick={flip}><FlipHorizontal2 size={16}/>点按翻面</button>
             </div>
             <div className={'flashcard solution'+(relearning?' relearning':'')} inert={!turned}>
               {turned&&<>
                 <div className="stamp-row"><span>{relearning&&<span className="relearn-mark">再看</span>}{miss?'需重学':'核对答案'}</span>
-                  <button className="icon-button" disabled={knownPeek?.fresh} aria-label="校对词条" title="校对词条" onClick={()=>edit(item.target.bookId,entries[0])}><Pencil size={17}/></button>
+                  <StarButton bookId={item.target.bookId} entry={entries.find(e=>e.mark?.star) ?? entries[0]} disabled={knownPeek?.fresh}/><LookupButton word={word} disabled={knownPeek?.fresh}/><button className="icon-button" disabled={knownPeek?.fresh} aria-label="校对词条" title="校对词条" onClick={()=>edit(item.target.bookId,entries[0])}><Pencil size={17}/></button>
                 </div>
                 <div ref={answerArea} className={'answer-center'+(more?' has-content-below':'')} role="region" aria-label="释义与例句">
-                  <div className="word-speech"><Word className="face-word" text={word}/><Listen text={word} label="朗读词头" notify={setAudioNotice} preload/></div>
+                  <div className="word-speech"><Word key={device.cardFont} className="face-word" text={word}/><Listen text={word} label="朗读词头" notify={setAudioNotice} preload/></div>
                   {answers.map((a,index)=><div key={a.id} className={'card-answer'+(multiple?' multiple':'')}>
                     {multiple&&<div className="card-sense-head"><b className="card-sense-number">{index+1}</b>{a.origin==='supplement'&&<span className="card-sense-origin">补充</span>}</div>}
                     {a.ipa&&<span className="ipa">/{a.ipa}/</span>}
                     <strong>{a.pos&&<em>{a.pos} </em>}{a.zh||a.en||'释义待补充'}</strong>
                     {showMnemonic && phonics && a.soundHint && <p className="ink-note sound-hint">近音 · {a.soundHint}<small>仅供联想</small></p>}
-                    {a.examples.filter(ex=>ex.en.trim()).slice(0,1).map(ex=><div className="ex-lines" key={ex.en}><div><p lang="en">{ex.en}</p>
+                    {a.examples.filter(ex=>ex.en.trim()).slice(0,1).map(ex=><div className="ex-lines" key={ex.en}><div><p lang="en"><ExampleText text={ex.en}/></p>
                       <Listen text={ex.en} label="朗读例句" notify={setAudioNotice}/></div>{ex.zh&&<p>{ex.zh}</p>}</div>)}
                     {showMnemonic && a.mnemonic && <p className="ink-note">助记 · {a.mnemonic}</p>}
                   </div>)}
@@ -532,7 +555,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
               </>}
             </div>
           </div>
-          {dragHint && <div className="ink-stamp">{hint}</div>}
+          {dragHint && <div className="ink-stamp" data-missed={!miss&&missedDirection}>{hint}</div>}
         </div>
         }
         {!turned&&!picking&&<Listen text={word} label="朗读词头" className="thumb-listen" notify={setAudioNotice} preload/>}
@@ -556,7 +579,9 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
         </div>}
         <div className="deck-guide">
           <span className="desk-tip">{miss?'空格继续':'空格翻面 · 方向键评分'}</span>
-          <span className="touch-tip">{miss?'左右滑动继续':'轻触翻面 · 左右滑评分'}</span>
+          <span className="touch-tip">{miss ? '← 左右滑动卡片继续 →' : <>
+            <span>← {swipeLabel(true,turned,reverse)}</span>滑动卡片<span>{swipeLabel(false,turned,reverse)} →</span>
+          </>}</span>
           <PadButton pad={pad}/>
         </div>
       </div>
@@ -567,7 +592,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
           <span className="pick-choice">正在选牌 · <b>{pickWord}</b></span>
           <span className="pick-count">{pickIndex+1} / {remaining.length}</span>
           <span className="pick-hint">{!pickDrag.current?'方向键选牌 · 回车确认 · Esc 取消':pickArmed?'松开手确认使用':pickAtStart?'已到第一张 · 向右拖前进':pickAtEnd?'已到最后一张 · 向左拖返回':'继续上滑确认 · 松手返回原卡'}</span>
-        </>:<span>{remaining.length<2?'本轮已到最后一张':miss?'先确认当前这张':<>左右拖动选牌 <i>·</i> 上滑松手确认</>}</span>}
+        </>:<span>{remaining.length<2?'本轮已到最后一张':miss?'先确认当前这张':<>左右拖动滑钮选牌 <i>·</i> 上滑松手确认</>}</span>}
       </div>
       <div className="pick-track" ref={pickTrack}>
         <span className="pick-rail" aria-hidden="true"/><span className="pick-mid" aria-hidden="true"/>
@@ -583,5 +608,8 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
         </button>
       </div>
     </div>
+    {customize && <PhoneOptions initial={{...device,hand}} close={()=>setCustomize(false)} apply={next=>{
+      setHand(next.hand);setDevice(next)
+    }}/>}
   </div>
 }

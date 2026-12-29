@@ -1,3 +1,5 @@
+import { ExampleText, StarButton } from './WordActions.tsx'
+import { LookupButton } from './Lookup.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import { Layers, Pencil } from 'lucide-react'
@@ -6,8 +8,9 @@ import { resolveItem } from './model.ts'
 import type { Book, Data, Entry, Session } from './model.ts'
 import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
 import { Word } from './Word.tsx'
-import { resistedDrag, swipeCommit } from './gesture.ts'
+import { isSwipeControl, resistedDrag, scrollingVertically, swipeCommit, swipeOriginAllowed } from './gesture.ts'
 import { prefetchPronunciations } from './audioCache.ts'
+import { readDeckOptions } from './deckOptions.ts'
 
 type Props = {
   data: Data; book: Book; session: Session; jump: (position: number) => void
@@ -24,6 +27,7 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
   const senses = entries.flatMap(owner => owner.senses.filter(s => s.origin === 'book' || session.includeSupplements)
     .map(sense => ({ owner, sense })))
   const [shift, setShift] = useState(0)
+  const [device] = useState(readDeckOptions)
   const [phase, setPhase] = useState<'idle' | 'drag' | 'leaving' | 'entering'>('idle')
   const [audioNotice, setAudioNotice] = useState('')
   const drag = useRef<{ x: number; y: number; pointer: number; startedAt: number } | null>(null)
@@ -75,7 +79,8 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
   }
   const pointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (phase !== 'idle' || !event.isPrimary || event.button !== 0) return
-    if ((event.target as Element).closest('button,a,summary,details,input,textarea,select')) return
+    if (isSwipeControl(event.target)) return
+    if (event.pointerType === 'touch' && !swipeOriginAllowed(event.clientX, window.innerWidth, window.visualViewport?.scale)) return
     drag.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId, startedAt: performance.now() }
     event.currentTarget.setPointerCapture(event.pointerId)
     setPhase('drag')
@@ -84,7 +89,7 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
     const start = drag.current
     if (!start || event.pointerId !== start.pointer) return
     const dx = event.clientX - start.x, dy = event.clientY - start.y
-    if (Math.abs(dx) < Math.abs(dy) && Math.abs(dy) > 12) { drag.current = null; setPhase('idle'); setShift(0); return }
+    if (scrollingVertically(dx, dy)) { pointerCancel(); return }
     setShift(resistedDrag(dx, Math.min(window.innerWidth * .6, 300)))
   }
   const pointerUp = (event: PointerEvent<HTMLDivElement>) => {
@@ -96,13 +101,15 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
     else { setPhase('idle'); setShift(0) }
   }
   const pointerCancel = () => { drag.current = null; setPhase('idle'); setShift(0) }
-  const pointerLost = () => { if (!drag.current) return; drag.current = null; setPhase('idle'); setShift(0) }
+  const pointerLost = () => { if (drag.current) pointerCancel() }
 
   const place = String(position + 1).padStart(3, '0')
   const many = senses.length > 1
-  return <section className={'table-view browse-stage hand-' + hand} aria-label="全览卡片">
+  return <section className={'table-view browse-stage hand-' + hand} aria-label="全览卡片"
+    data-size={device.cardSize} data-font={device.cardFont}
+    onTouchStartCapture={event => { if (event.touches.length > 1) pointerLost() }}>
     <div className="browse-bar">
-      <span className="browse-title"><Layers size={16}/><strong>全览卡片</strong><small>左右拖动切换 · 内容完整显示</small></span>
+      <span className="browse-title"><Layers size={16}/><strong>全览卡片</strong><small>左滑下一词 · 右滑上一词</small></span>
       <HandToggle hand={hand} onChange={setHand}/>
     </div>
     <div className="stack browse-stack">
@@ -113,7 +120,7 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
           <div className="stamp-row browse-stamp">
             <span>№ {place}</span>
             <span className="browse-chapter">{chapterLabel(entry.chapter)}</span>
-            <button className="icon-button" aria-label="校对词条" title="校对词条" onClick={() => edit(book.id, entry)}><Pencil size={17}/></button>
+            <StarButton bookId={book.id} entry={entry}/><LookupButton word={word}/><button className="icon-button" aria-label="校对词条" title="校对词条" onClick={() => edit(book.id, entry)}><Pencil size={17}/></button>
           </div>
           <div className="answer-center browse-answer">
             <div className="word-speech"><Word className="face-word" text={word} min={21}/><Listen text={word} label="朗读词头" notify={setAudioNotice} preload/></div>
@@ -126,7 +133,7 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
               {sense.ipa && <span className="ipa">/{sense.ipa}/</span>}
               <strong>{sense.pos && <em>{sense.pos} </em>}{sense.zh || sense.en || '释义待补充'}</strong>
               {sense.examples.filter(ex => ex.en.trim()).map((ex, exIndex) => <div className="ex-lines" key={exIndex}>
-                <div><p lang="en">{ex.en}</p><Listen text={ex.en} label="朗读例句" notify={setAudioNotice} preload={index===0&&exIndex===0}/></div>
+                <div><p lang="en"><ExampleText text={ex.en}/></p><Listen text={ex.en} label="朗读例句" notify={setAudioNotice} preload={index===0&&exIndex===0}/></div>
                 {ex.zh && <p>{ex.zh}</p>}
                 {ex.source && <cite>{ex.source}</cite>}
               </div>)}

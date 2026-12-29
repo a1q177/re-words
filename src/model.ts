@@ -25,27 +25,34 @@ export type Entry = {
   chapter: string
   flags: string[]
   senses: Sense[]
-  mark?: { star: boolean; color: '' | 'mint' | 'gold' | 'rose'; note: string; changed: string }
+  mark?: {
+    star: boolean; color: '' | 'mint' | 'gold' | 'rose'; note: string; changed: string
+    times?: Partial<Record<'star' | 'color' | 'note', string>>
+  }
   source?: { name: string; line: number; raw: string }
 }
-export type Book = { id: string; title: string; createdAt: string; entries: Entry[]; demo?: boolean; cetRevision?: number }
-export type Scope = { bookId: string; unit: string; letter: string; search: string }
+export const coverColors = ['indigo','sea','amber','plum','umber','rosewood'] as const
+export type BookCover = { changed:string; color?:typeof coverColors[number]; label?:string; image?:string }
+export type Book = { cover?:BookCover; id: string; title: string; createdAt: string; entries: Entry[]; demo?: boolean; cetRevision?: number }
+export type Scope = { bookId: string; unit: string; letter: string; search: string; markedOnly?: boolean }
 export type Target = { kind: 'word' | 'sense'; id: string; bookId: string }
 export type StudyItem = { target: Target; entryIds: string[]; senseId?: string }
 export type CardStyle = 'word' | 'example'
+export const sharedPurposes = ['starred','mistakes','spelling','dictation'] as const
 export type Session = {
   id: string
   title: string
   mode: 'book' | 'cards'
-  purpose?: 'daily' | 'difficult'
+  purpose?: 'daily' | 'difficult' | typeof sharedPurposes[number]
   cardStyle: CardStyle
   includeSupplements: boolean
   scope?: Scope
   extraSenseIds?: string[]
   items: StudyItem[]
   position: number
+  shuffled?: boolean
   viewingMiss?: boolean
-  /** Bumped when the picker rotates the remaining queue; used to reset the card UI. */
+  /** Bumped when reordering the remaining queue, to reset the current card UI. */
   pickSeq?: number
   undo?: { eventId: string; position: number; length: number; insertedAt?: number }
 }
@@ -62,7 +69,7 @@ export type ReviewEvent = {
   /** v3 memory state: minutes until recall is estimated at 90%. */
   stability?: number
 }
-export type Plan = { bookId: string; limit: number; adaptive: boolean }
+export type Plan = { bookId: string; limit: number; adaptive: boolean; shuffle?: boolean }
 export type Settings = { plan?: Plan; mask: boolean; mnemonics: boolean; packRevision?: number; touchpad?: PadMode }
 export type Data = {
   books: Book[]; events: ReviewEvent[]; session: Session | null; settings: Settings
@@ -70,6 +77,7 @@ export type Data = {
   paused?: Session
   savedSessions?: Session[]
   sessionUpdatedAt?: string
+  taskTimes?: Record<string, string>
   revoked?: string[]
 }
 export type Group = { word: string; key: string; entries: Entry[] }
@@ -97,9 +105,14 @@ export function groupEntries(entries: Entry[]): Group[] {
   return [...groups.values()]
 }
 
+export function isMarked(entry: Entry) {
+  return !!(entry.mark?.star || entry.mark?.note || entry.mark?.color)
+}
+
 export function filterEntries(book: Book, scope: Scope) {
   const search = wordKey(scope.search)
   return book.entries.filter((entry) => {
+    if (scope.markedOnly && !isMarked(entry)) return false
     if (scope.unit === '未分组' && entry.chapter) return false
     const isUnit = /^U\d+$/.test(scope.unit)
     if (scope.unit && scope.unit !== '未分组' && (
@@ -220,9 +233,80 @@ export function startReview(items: StudyItem[], title: string): Session {
   return { id: makeId(), title, mode: 'cards', cardStyle: 'example', includeSupplements: true, items, position: 0 }
 }
 
+// Fisher–Yates on a copy. Only a deliberate reshuffle excludes the current
+// card from first place, so a fresh daily draw can still include any word.
+export function randomOrder<T>(source: T[], changeFirst = false): T[] {
+  const items = source.slice()
+  for (let i = 0; i < items.length - 1; i++) {
+    const from = i === 0 && changeFirst ? 1 : i
+    const j = from + Math.floor(Math.random() * (items.length - from))
+    const item = items[i]
+    items[i] = items[j]
+    items[j] = item
+  }
+  return items
+}
+
+export function studyOrder(session: Session, shuffle: boolean): Session {
+  return shuffle ? { ...session, shuffled: true, items: randomOrder(session.items) } : session
+}
+
+export function shuffleRemaining(data: Data): Data {
+  const session = data.session
+  if (!session || session.viewingMiss || session.items.length - session.position < 2) return data
+  const { items, position, undo } = session
+  // Keep the exact repeat identifiable even after a JSON round trip creates
+  // two separate objects for the same card. Older queues appended it last.
+  const order = randomOrder(Array.from({ length: items.length - position }, (_, i) => position + i), true)
+  const repeat = undo?.insertedAt ?? (undo && undo.length < items.length ? undo.length : undefined)
+  return { ...data, session: {
+    ...session, shuffled: true, pickSeq: (session.pickSeq ?? 0) + 1,
+    items: [...items.slice(0, position), ...order.map(i => items[i])],
+    ...(undo && repeat !== undefined && { undo: { ...undo, insertedAt: position + order.indexOf(repeat) } }),
+  } }
+}
+
 // Older scoped card sessions are free practice, unscoped ones are review queues.
 export function sessionKind(s: Session) {
   return s.purpose ?? (s.mode === 'book' ? 'book' : s.scope ? 'cards' : 'review')
+}
+
+const bookTasks = ['book','cards','daily','difficult']
+const sharedTasks = ['review',...sharedPurposes]
+
+export function sessionKey(s: Session) {
+  const kind = sessionKind(s)
+  // Difficult-word rounds have no scope but always come from one book.
+  return bookTasks.includes(kind) ? kind + ':' + (s.scope?.bookId ?? s.items[0]?.target.bookId) : kind
+}
+
+export function validTaskKey(key: string) {
+  // Accept the old one-slot-per-kind keys in v1.2 backups as well.
+  return sharedTasks.includes(key) || bookTasks.includes(key.split(':',1)[0])
+}
+
+export function sessionTimes(data: Data): Record<string,string> {
+  const times = { ...data.taskTimes }
+  const tasks = [data.session, data.paused, ...(data.savedSessions ?? [])]
+  for (const kind of bookTasks) {
+    if (!times[kind]) continue
+    const session = tasks.find(s => s && sessionKind(s) === kind)
+    // An old completion without a remaining queue has no book ID. Only
+    // migrate it if the book is unambiguous, never block an unrelated book.
+    if (session) times[sessionKey(session)] ??= times[kind]
+    else if (data.books.length === 1) times[kind + ':' + data.books[0].id] ??= times[kind]
+    delete times[kind]
+  }
+  if (data.session && data.sessionUpdatedAt) times[sessionKey(data.session)] ??= data.sessionUpdatedAt
+  return times
+}
+
+export function canResumeSelfTest(reading: Session, cards: Session) {
+  const a = reading.scope, b = cards.scope
+  return !!a && !!b && sessionKind(cards) === 'cards' && a.bookId === b.bookId &&
+    a.unit === b.unit && a.letter === b.letter && wordKey(a.search) === wordKey(b.search) &&
+    !!a.markedOnly === !!b.markedOnly && reading.includeSupplements === cards.includeSupplements &&
+    !reading.extraSenseIds?.some(id => !cards.items.some(item=>item.senseId === id))
 }
 
 export function unfinishedSessions(data: Data): Session[] {
@@ -239,12 +323,15 @@ export function setSessions(data: Data, sessions: Session[]): Data {
 
 export function activateSession(data: Data, next: Session): Data {
   if (data.session === next) return data
-  const others = unfinishedSessions(data).filter(s => s.id !== next.id && sessionKind(s) !== sessionKind(next))
+  const others = unfinishedSessions(data).filter(s => s.id !== next.id && sessionKey(s) !== sessionKey(next))
   return setSessions(data, [next, ...others])
 }
 
 export function removeBook(data: Data, bookId: string, now = new Date()): Data {
   const settings = { ...data.settings }
+  const taskTimes = sessionTimes(data)
+  const stamp = now.toISOString()
+  for (const kind of bookTasks) taskTimes[kind + ':' + bookId] = stamp
   if (settings.plan?.bookId === bookId) {
     const fallback = data.books.find(b=>b.id!==bookId)
     if (fallback) settings.plan = {...settings.plan,bookId:fallback.id}
@@ -253,6 +340,7 @@ export function removeBook(data: Data, bookId: string, now = new Date()): Data {
   const sessions = [data.session, data.paused, ...(data.savedSessions ?? [])].flatMap(s => {
     if (!s || s.scope?.bookId === bookId) return []
     if (!s.items.some(i => i.target.bookId === bookId)) return [s]
+    taskTimes[sessionKey(s)] = stamp
     // Keep progress in mixed review queues. Rebase undo if stopped on a missed card.
     const keep = (i: StudyItem) => i.target.bookId !== bookId
     const items = s.items.filter(keep)
@@ -267,7 +355,7 @@ export function removeBook(data: Data, bookId: string, now = new Date()): Data {
   })
   return setSessions({ ...data, settings, books: data.books.filter(b => b.id !== bookId),
     events: data.events.filter(e => e.target.bookId !== bookId),
-    sessionUpdatedAt: now.toISOString() }, sessions)
+    taskTimes, sessionUpdatedAt: stamp }, sessions)
 }
 
 export function rateCard(data: Data, sessionId: string, position: number, rating: Rating, now = new Date(), showAnswer = false): Data {

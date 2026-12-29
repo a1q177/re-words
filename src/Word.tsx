@@ -31,15 +31,21 @@ export function Word({ text, as: Tag = 'h2', className = '', min = 17 }:
       if (box.scrollWidth > limit + 1) box.setAttribute('data-scroll', '')
     }
     fit()
+    // A width change can also change the row's height when a phrase wraps.
+    // Defer that write until the browser finishes the current resize delivery.
+    let frame = 0
+    let last = -1
     const observer = new ResizeObserver(entries => {
       const next = entries[0].contentRect.width
-      if (next !== last) { last = next; fit() }
+      if (next === last) return
+      last = next
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(fit)
     })
-    let last = -1
     observer.observe(row)
     document.fonts?.ready.then(fit)
     window.addEventListener('resize', fit)
-    return () => { active = false; observer.disconnect(); window.removeEventListener('resize', fit) }
+    return () => { active = false; observer.disconnect(); cancelAnimationFrame(frame); window.removeEventListener('resize', fit) }
   }, [text, min, className])
   return <Tag className={'fit-word ' + className} lang="en" dir="auto"><span data-fit="" ref={ink}>{text}</span></Tag>
 }
