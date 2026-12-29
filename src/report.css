@@ -1,3 +1,13 @@
+.page-heading.stats-heading { flex-wrap:nowrap; }
+.stats-heading h1 { flex:none; }
+.stats-book { min-width:0; max-width:20rem; }
+.stats-book .choice-trigger, .stats-book > select {
+  height:38px; font-size:.9rem; font-weight:600;
+}
+.stats-book > select {
+  max-width:100%; padding-inline:11px; text-overflow:ellipsis;
+  border:1px solid var(--border); border-radius:12px; background:var(--white); color:var(--ink);
+}
 .reports .panel { min-width:0 }
 .report-trend { grid-column:1/-1; font-variant-numeric:tabular-nums }
 .report-trend .section-head { align-items:center; flex-wrap:wrap; gap:10px }

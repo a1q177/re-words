@@ -1504,6 +1504,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     // A scroll changes what lies behind, never the glass: colours and sizes are not read again.
     // (When it is the page that scrolls, the glass and what is behind it go by together.)
     const onScroll = (ev: Event) => {
+      if (!view.visible && !panelView?.visible) return
       if (!(ev.target instanceof Element)) for (const p of [...pages, panelPage]) if (p) p.scrolled = true
       if (triggerView) triggerView.repaint = true
       if (panelView) panelView.repaint = true

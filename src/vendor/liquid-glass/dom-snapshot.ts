@@ -1007,8 +1007,10 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
       else if (!found.loose) {
         // A transform from a stylesheet stays put (a centred box); one written inline is a script's, and may follow the scroll.
         const inline = (element as HTMLElement).style as CSSStyleDeclaration | undefined
+        // A filled entrance animation keeps its name indefinitely. Its last
+        // frame scrolls with the page and can be reused like any still image.
         found.loose =
-          style.animationName !== 'none' ||
+          (style.animationName !== 'none' && (!element.getAnimations || element.getAnimations().some(a=>a.pending || a.playState==='running'))) ||
           (image !== 'none' && style.backgroundAttachment.includes('fixed')) ||
           (!!inline && !!(inline.transform || inline.translate || inline.rotate || inline.scale))
       }

@@ -1,7 +1,6 @@
 import { GlassButton, GlassFileButton, GlassLink, GlassSwitch } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
 import { Appearance } from './Appearance.tsx'
-import { Guide } from './Guide.tsx'
 import { localVoiceOnly } from './audioCache.ts'
 import { useMemo, useState } from 'react'
 import { AlertCircle, Archive, BookPlus, CircleHelp, Download, HardDrive, Settings2, ShieldCheck, Trash2, Upload } from 'lucide-react'
@@ -31,10 +30,10 @@ function download(data: Data, sync = false) {
   finally { anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 10000) }
 }
 
-export function SettingsPage({ data, update, restore, deleteBook }: {
+export function SettingsPage({ data, update, restore, deleteBook, showGuide }: {
   data: Data; update: (value: Settings) => void; restore: Restore; deleteBook: (book: Book) => Promise<void>;
+  showGuide: () => void
 }) {
-  const [guide, setGuide] = useState(false)
   const [lastExport, setLastExport] = useState(()=>recall('last-export'))
   const [status, setStatus] = useState(lastSync)
   const [selected, setSelected] = useState(new Set<string>())
@@ -89,15 +88,14 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
   }
   return <>
     <div className="page-heading settings-heading"><div>
-      <div className="settings-title">
+      <div className="title-actions">
         <h1>设置与备份</h1>
-        <GlassButton type="button" className="button secondary compact" aria-haspopup="dialog" onClick={()=>setGuide(true)}>
+        <GlassButton type="button" className="button secondary compact" aria-haspopup="dialog" onClick={showGuide}>
           <CircleHelp size={17}/>新手教程
         </GlassButton>
       </div>
       <p className="page-intro">同步学习进度，管理本机数据与偏好。</p>
     </div></div>
-    {guide && <Guide close={()=>{remember('welcome','seen');setGuide(false)}}/>}
     <SyncPanel data={data} restore={restore} choose={inspect} download={download} exportCurrent={exportCurrent} lastExport={lastExport}
       status={status} completed={() => synced('pair')} files={() => { setFiles('start'); setError('') }}/>
     <Appearance/>

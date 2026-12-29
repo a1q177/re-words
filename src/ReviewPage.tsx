@@ -67,9 +67,9 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
   const first = !rows.length || !queues.all.length
   const emptyTitle = !queues.all.length ? '从第一张词卡开始' : dueOnly ? '当前已复习完' : '暂无'+selected.name+'的卡片'
   return <>
-    <div className="page-heading review-heading">
+    <div className="page-heading title-actions">
       <h1>复习</h1>
-      {!!queues.all.length && <GlassButton className="button secondary" onClick={() => setPlan(true)}><CalendarDays size={17}/>复习计划</GlassButton>}
+      {!!queues.all.length && <GlassButton className="button secondary compact" aria-haspopup="dialog" onClick={() => setPlan(true)}><CalendarDays size={17}/>复习计划</GlassButton>}
     </div>
     {parked && <button className="resume-line" onClick={() => start(parked)}>继续上次复习 · {parked.title}
       <span>{parked.position+1} / {parked.items.length} →</span></button>}

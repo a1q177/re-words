@@ -56,7 +56,7 @@ function result<T>(request: IDBRequest<T>): Promise<T> {
   })
 }
 
-export async function loadData(onWarning?: (message: string) => void): Promise<Data> {
+export async function loadData(onWarning?: (message: string) => void): Promise<{data: Data; firstVisit: boolean}> {
   const db = await database()
   const transaction = db.transaction(['books', 'reviews', 'meta'], 'readonly')
   const [books, events, metadata] = await Promise.all([
@@ -96,10 +96,11 @@ export async function loadData(onWarning?: (message: string) => void): Promise<D
       // A failed first checkpoint must not lock the user out of exporting existing records.
       if (!saved) throw e
       onWarning?.('未能创建升级备份，已打开原有进度。请先导出备份，再检查存储空间和其他标签页。')
-      return saved
+      return {data:saved, firstVisit:false}
     }
   }
-  return data
+  // An existing library can be empty after the user removes their last book.
+  return {data, firstVisit: !saved}
 }
 
 function saveRecords<T extends { id: string }>(store: IDBObjectStore, next: T[], previous?: T[]) {

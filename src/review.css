@@ -1,4 +1,3 @@
-.review-heading { align-items:center; }
 .review-tools,.review-summary,.review-filters,.review-filters button,.last-rating { display:flex; align-items:center; }
 .review-tools,.review-summary { justify-content:space-between; gap:16px; }
 .review-tools { flex-wrap:wrap-reverse; }

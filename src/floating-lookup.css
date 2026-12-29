@@ -36,7 +36,8 @@
 
 .quick-lookup {
   pointer-events:auto; position:relative; margin-left:auto; width:var(--bar-width);
-  height:var(--diameter); border-radius:100px;
+  height:var(--diameter); border-radius:100px; transform-origin:right center;
+  contain:layout;
 }
 .quick-lookup[data-state=folded] { width:var(--diameter); }
 .quick-lookup[data-state=editing] { width:min(100%,390px); height:calc(var(--diameter) + 6px); }
@@ -103,10 +104,19 @@
 @media(prefers-reduced-motion:no-preference) {
   /* The renderer watches the inner form's size, including the spring's
      overshoot. The button stays at the same edge throughout the morph. */
-  .quick-lookup { transition:width .44s cubic-bezier(.22,.84,.25,1.07),height .32s var(--spring,ease-out); }
-  .quick-lookup[data-state=folded] { transition:width .34s cubic-bezier(.4,0,.14,1),height .32s ease; }
-  .lookup-glass input { transition:opacity .15s ease .09s,margin .26s ease; }
-  .quick-lookup[data-state=folded] input { transition:opacity .075s,margin .2s ease; }
+  .quick-lookup {
+    --fold-time:.5s;
+    transition:width .48s cubic-bezier(.22,.78,.24,1.04),height .36s var(--spring,ease-out);
+  }
+  @media(max-width:1090px),(any-pointer:coarse) {
+    .quick-lookup { --fold-time:.62s; }
+  }
+  .quick-lookup[data-state=folded] {
+    transition:width var(--fold-time) cubic-bezier(.32,.04,.26,1),height .42s ease;
+  }
+  .lookup-glass input { transition:opacity .18s ease .11s,margin .3s ease; }
+  .quick-lookup[data-state=folded] input { transition:opacity .18s ease,margin .34s ease; }
+  .lookup-glass .lookup-lens { transition:margin .3s ease,background-color .2s,color .2s,box-shadow .2s; }
   .lookup-results { animation:soft-in .18s ease-out; }
   .lookup-results[data-glass-host] { transform-origin:top; animation:lookup-open .24s cubic-bezier(.2,.82,.32,1.05); }
   @keyframes lookup-open {

@@ -622,6 +622,7 @@ export function GlassLayer({
     if (!canvas || !host || !ctx || !engine) return
 
     const clear = material === 'clear'
+    const backdropRoot = (backdrop ? host.closest(backdrop) : null) ?? document.body
     let w = 0
     let h = 0
     let hasDroplet = false
@@ -1074,7 +1075,9 @@ export function GlassLayer({
         // pull (it fades out before the canvas's edge, and would jump with that edge otherwise).
         const pullRoom = most ? { x: padX - besideFor(0), top: above - aboveFor(0) } : undefined
         // Glass that grows sideways keeps its canvas's width to steps of GROW_WIDE: the rest of a step is spare room past its right edge.
-        const spare = roomX > 0 && !fixedWidth ? (GROW_WIDE - ((Math.ceil(w) + 2 * padX) % GROW_WIDE)) % GROW_WIDE : 0
+        // A collapsed search button can stay round for the whole scroll.
+        // Avoid shading a 128px wide buffer for a 44px circle.
+        const spare = roomX > 0 && !fixedWidth && w > h ? (GROW_WIDE - ((Math.ceil(w) + 2 * padX) % GROW_WIDE)) % GROW_WIDE : 0
         const origin = `${padX + w / 2}px ${padTop + h / 2}px`
         const undo = px === 1 && py === 1 ? '' : `${(1 / px).toFixed(6)} ${(1 / py).toFixed(6)}`
         if (undo !== unstretched || (undo && origin !== unstretchedAt)) {
@@ -1185,7 +1188,7 @@ export function GlassLayer({
             paint: (around, reach) => {
               const r = host.getBoundingClientRect()
               const box = { left: r.left + (r.width - w) / 2 - padX, top: r.top + (r.height - h) / 2 - padTop, width: w + 2 * padX + spare, height: h + padTop + padBottom }
-              drawAround(around, (backdrop ? host.closest(backdrop) : null) ?? document.body, box, reach, {
+              drawAround(around, backdropRoot, box, reach, {
                 skip: (el) => el === host || el.hasAttribute('data-glass-skip') || (!!except && el.matches(except)),
                 onStale: dirty,
                 seen,
@@ -1200,7 +1203,7 @@ export function GlassLayer({
                   const fill = rgbCss(surface)
                   const recoloured = fill !== page.fill
                   page.fill = fill
-                  const root = (backdrop ? host.closest(backdrop) : null) ?? document.body
+                  const root = backdropRoot
                   const r = host.getBoundingClientRect()
                   const lx = r.left + (r.width - w) / 2
                   const ly = r.top + (r.height - h) / 2
@@ -1503,7 +1506,11 @@ export function GlassLayer({
     // elsewhere on the page is nothing to the glass: it draws nothing. (What the rim mirrors of a
     // box that scrolls beside it is the engine's to take again: see `around` on GlassView.)
     const onScroll = (e: Event) => {
+      if (!view.visible) return
       const box = e.target instanceof Element ? e.target : null
+      // A button inside its own panel scrolls with that panel. There is
+      // nothing new to refract until the panel itself scrolls or changes.
+      if (!box && swell && backdropRoot !== document.body && !live && !pressed && !hovered) return
       if (!box) page.scrolled = true
       else if (box.contains(host)) page.stale = true
       else {

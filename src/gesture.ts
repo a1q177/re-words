@@ -2,6 +2,17 @@
 // threshold that needs either a longer pull or a quick, decisive flick.
 export const DRAG_DEAD_ZONE = 12
 
+// Keep the search bar folded through small reversals near the top. When the
+// user opens it partway down a page, measure travel from that tap instead.
+export function lookupScroll(scrollY:number, touch:boolean, scrolled:boolean, editingAt:number|null) {
+  const y = Math.max(0, scrollY)
+  const travel = touch ? 36 : 18
+  return {
+    scrolled: scrolled ? y > 6 : y >= travel,
+    dismiss: editingAt !== null && Math.abs(y - editingAt) >= travel,
+  }
+}
+
 // Reserve the system back gesture on both sides. A zoomed page must remain pannable.
 export function swipeOriginAllowed(x: number, width: number, zoom = 1) {
   return zoom <= 1 && x >= 24 && x <= width - 24

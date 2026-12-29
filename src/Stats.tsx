@@ -143,10 +143,12 @@ export function Stats({data,start,initial}: {data:Data; start:(s:Session)=>void;
   const index = Math.min(page,Math.max(0,pages-1))
   const train = ()=>start(difficultSession(book,list.slice(0,20)))
   return <>
-    <div className="page-heading"><h1>学习统计</h1>
-      <Select label="查看词书" value={book.id} change={v=>{setId(v);expand(false);setLevel(undefined);setPage(0)}}>
-        {data.books.map(b=><option key={b.id} value={b.id}>{b.title}</option>)}
-      </Select>
+    <div className="page-heading title-actions stats-heading"><h1>学习统计</h1>
+      <div className="stats-book">
+        <Select compact label="统计词书" value={book.id} change={v=>{setId(v);expand(false);setLevel(undefined);setPage(0)}}>
+          {data.books.map(b=><option key={b.id} value={b.id}>{b.title}</option>)}
+        </Select>
+      </div>
     </div>
     <div className="reports">
       <Trend history={history} now={now}/>

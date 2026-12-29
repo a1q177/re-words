@@ -8,7 +8,7 @@ import { OpenLookup, ToggleStar } from './WordActions.tsx'
 import { saveDefinition, type Hit } from './searchBooks.ts'
 import { Lookup } from './Lookup.tsx'
 import { FloatingLookup } from './FloatingLookup.tsx'
-import { remember } from './preferences.ts'
+import { recall, remember } from './preferences.ts'
 import { BookPage } from './BookPage.tsx'
 import { Dashboard, Library, bookUrl } from './Dashboard.tsx'
 import { EntryEditor } from './EntryEditor.tsx'
@@ -21,7 +21,7 @@ import type { Guard } from './storage.ts'
 import { installBook, builtinIds } from './pack.ts'
 import { College } from './College.tsx'
 import { Study } from './Study.tsx'
-import { Empty } from './ui.tsx'
+import { Dialog, Empty } from './ui.tsx'
 import './style.css'
 import './deck.css'
 import './sync.css'
@@ -55,6 +55,11 @@ function pageUnavailable() {
 const Stats = lazy(()=>import('./Stats.tsx').then(m=>({default:m.Stats}),pageUnavailable))
 const ImportPage = lazy(()=>import('./ImportPage.tsx').then(m=>({default:m.ImportPage}),pageUnavailable))
 const SettingsPage = lazy(()=>import('./ReviewSettings.tsx').then(m=>({default:m.SettingsPage}),pageUnavailable))
+const Guide = lazy(()=>import('./Guide.tsx').then(m=>({default:m.Guide}),()=>({
+  default:({close}:{close:()=>void})=><Dialog title="新手教程" onClose={close}>
+    <div className="dialog-body"><p>暂时无法加载教程。请联网后刷新页面，从「设置与备份」重新打开。</p></div>
+  </Dialog>
+})))
 
 const navigation = [
   { key: '/', label: '学习主页', mobile: '主页', icon: House },
@@ -70,6 +75,7 @@ function App() {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
+  const [guide, setGuide] = useState(false)
   const [lookup, setLookup] = useState<{query:string;hit?:Hit}>()
   const openLookup = (query:string,hit?:Hit) => setLookup({query,hit})
   const [editing, setEditing] = useState<{ bookId: string; entry: Entry } | null>(null)
@@ -82,10 +88,11 @@ function App() {
 
   useEffect(() => {
     let active = true
-    loadData(message => { if (active) setError(message) }).then((value) => {
+    loadData(message => { if (active) setError(message) }).then(({data:value,firstVisit}) => {
       if (active) {
         stateRef.current = value
         setData(value)
+        if(firstVisit && recall('welcome')!=='seen')setGuide(true)
       }
     }).catch(() => { if (active) setError('无法读取浏览器中的词书库。请允许网站存储，然后重新加载。') })
     const change = () => { setLookup(undefined); setPath(getPath()); window.scrollTo(0, 0) }
@@ -297,7 +304,7 @@ function App() {
         return { ...prior, session: { ...session, extraSenseIds: extra.includes(senseId) ? extra.filter((id) => id !== senseId) : [...extra, senseId] } }
       })}/>
     else if (path === '/review') content = <ReviewPage data={data} start={start}/>
-    else if (path === '/settings') content = <SettingsPage data={data} update={(settings) => persist((prior) => ({ ...prior, settings }))} restore={restore} deleteBook={deleteBook}/>
+    else if (path === '/settings') content = <SettingsPage data={data} showGuide={()=>setGuide(true)} update={(settings) => persist((prior) => ({ ...prior, settings }))} restore={restore} deleteBook={deleteBook}/>
     else {
       const book = data.books.find((candidate) => bookUrl(candidate).slice(1) === path)
       const offered = builtinIds.find(id=>path==='/books/'+id)
@@ -330,14 +337,17 @@ function App() {
     <div className="workspace">
       {showNavigation && <header className="lookup-header">
         <a className="mobile-brand brand" href="#/"><img className="brand-mark" src="./mark.svg" alt=""/><strong>词页</strong></a>
-        {data && <FloatingLookup key={path} home={path==='/'} books={data.books} open={openLookup}/>}
+        {data && <FloatingLookup path={path} books={data.books} open={openLookup}/>}
       </header>}
       <main key={path} className="content" id="main-content" tabIndex={-1}>
         {error && <p className="global-error" role="alert"><AlertCircle size={19}/>{error}</p>}
         <ToggleStar value={(id,entry)=>{
           const book=data?.books.find(b=>b.id===id)
           if(book) bookmark(book,entry)
-        }}><OpenLookup value={openLookup}><Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <GlassButton className="button secondary" onClick={() => window.location.reload()}>重新加载</GlassButton> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense></OpenLookup></ToggleStar>
+        }}><OpenLookup value={openLookup}>
+          <Suspense fallback={<p className="loading" role="status">正在打开页面…</p>}>{content ?? (error ? <GlassButton className="button secondary" onClick={() => window.location.reload()}>重新加载</GlassButton> : <p className="loading" role="status">正在打开词书…</p>)}</Suspense>
+          {guide && <Suspense fallback={null}><Guide close={()=>{remember('welcome','seen');setGuide(false)}}/></Suspense>}
+        </OpenLookup></ToggleStar>
       </main>
       <footer className="content-footer"><span>词页 v1.6</span><a href="#/settings">备份与同步</a></footer>
     </div>

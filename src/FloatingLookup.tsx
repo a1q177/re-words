@@ -1,22 +1,27 @@
-import { Suspense, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Suspense, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronRight, Search, X } from 'lucide-react'
 import { GlassLayer, lazyGlass } from './GlassControls.tsx'
 import { useGlassPalette } from './GlassEffects.tsx'
+import { lookupScroll } from './gesture.ts'
 import { useLookupSources } from './Lookup.tsx'
 import { searchBooks, type Hit } from './searchBooks.ts'
 import type { Book } from './model.ts'
 
-type Props = {home:boolean; books:Book[]; open:(query:string,hit?:Hit)=>void}
+type Props = {path:string; books:Book[]; open:(query:string,hit?:Hit)=>void}
 const LookupResultGlass=lazyGlass(()=>import('./LookupResultGlass.tsx').then(m=>m.LookupResultGlass))
+const touchLayout=matchMedia('(max-width:1090px), (any-pointer:coarse)')
 
-export function FloatingLookup({home,books,open}:Props) {
+export function FloatingLookup({path,books,open}:Props) {
+  const home=path==='/'
+  const previous=useRef(path)
   const palette=useGlassPalette()
   const field=useRef<HTMLInputElement>(null)
   const trigger=useRef<HTMLButtonElement>(null)
   const root=useRef<HTMLDivElement>(null)
   const listId=useId()
   const [scrolled,setScrolled]=useState(false)
-  const [active,setActive]=useState(false)
+  const [editingAt,setEditingAt]=useState<number|null>(null)
+  const active=editingAt!==null
   const [input,setInput]=useState('')
   const [index,setIndex]=useState(-1)
   const expanded=active || (home && !scrolled)
@@ -28,24 +33,46 @@ export function FloatingLookup({home,books,open}:Props) {
   const current=items[index]
   const pending=loading || query!==deferred
 
+  useLayoutEffect(()=>{
+    // Keep the same glass and input through navigation. Reset only the old
+    // page's interaction, before the browser paints the new route.
+    if(previous.current===path)return
+    const alreadyRound=!active && (previous.current!=='/' || scrolled)
+    previous.current=path
+    field.current?.blur()
+    setEditingAt(null)
+    setInput('')
+    setIndex(-1)
+    setScrolled(false)
+    const glass=field.current?.form
+    const refresh=()=>glass?.dispatchEvent(new Event('glass-measure'))
+    refresh()
+    if(alreadyRound && !home && !matchMedia('(prefers-reduced-motion:reduce)').matches){
+      const settle=root.current?.animate?.([
+        {transform:'none'}, {transform:'scale(.9,1.04)',offset:.3},
+        {transform:'scale(1.035,.985)',offset:.67}, {transform:'none'},
+      ],{duration:420,easing:'ease-in-out'})
+      // A transform doesn't trigger the resize observer. Sample again
+      // once the incoming page is visible behind the stationary circle.
+      if(settle)settle.onfinish=refresh
+      return ()=>settle?.cancel()
+    }
+  },[path])
+
   useEffect(()=>{
-    // Leave a little travel between folding and unfolding to absorb bounce
-    // at the top of a touch scroll. Scrolling the results never folds the bar.
     if(!home && !active)return
-    const start=window.scrollY
-    const foldAt=12
     function scroll() {
-      const y=window.scrollY
-      if(home && (y>=foldAt || y<=3))setScrolled(y>=foldAt)
-      if(active && Math.abs(y-start)>=foldAt) {
+      const next=lookupScroll(window.scrollY,touchLayout.matches,scrolled,editingAt)
+      if(home && next.scrolled!==scrolled)setScrolled(next.scrolled)
+      if(next.dismiss) {
         field.current?.blur()
-        setActive(false)
+        setEditingAt(null)
       }
     }
     function outside(e:Event) {
       if(e.target instanceof Node && !root.current?.contains(e.target)){
         field.current?.blur()
-        setActive(false)
+        setEditingAt(null)
       }
     }
     scroll()
@@ -59,16 +86,16 @@ export function FloatingLookup({home,books,open}:Props) {
       document.removeEventListener('pointerdown',outside,true)
       document.removeEventListener('focusin',outside,true)
     }
-  },[home,active])
+  },[home,editingAt,scrolled])
 
   function focus() {
-    setActive(true)
+    setEditingAt(Math.max(0,window.scrollY))
     setIndex(-1)
     // Keep focus inside the original tap so mobile browsers open the keyboard.
     field.current?.focus({preventScroll:true})
   }
   function show(hit?:Hit) {
-    setActive(false)
+    setEditingAt(null)
     trigger.current?.focus({preventScroll:true})
     open(input.trim(),hit)
   }
@@ -78,7 +105,7 @@ export function FloatingLookup({home,books,open}:Props) {
       onKeyDown={e=>{
         if(e.key==='Escape' && !e.nativeEvent.isComposing && e.keyCode!==229){
           e.preventDefault()
-          setActive(false)
+          setEditingAt(null)
           trigger.current?.focus({preventScroll:true})
         }
       }}>
@@ -86,7 +113,7 @@ export function FloatingLookup({home,books,open}:Props) {
         onSubmit={e=>{e.preventDefault();show(current)}}>
         {palette && <Suspense fallback={null}>
           <GlassLayer key={palette} surface="liquid" tint={active ? .78 : expanded ? .54 : .47} blur={expanded?5:10}
-            swell={false} flash={.28} slack={{x:160,y:40}} except="dialog,.toast,.lookup-results"/>
+            swell={false} flash={.28} slack={{x:64,y:104}} backdrop=".workspace" except="dialog,.toast,.lookup-results"/>
         </Suspense>}
         <input ref={field} type="search" role="combobox" aria-label="全站查词" aria-autocomplete="list"
           aria-expanded={!!query} aria-controls={query?listId:undefined}
@@ -94,7 +121,7 @@ export function FloatingLookup({home,books,open}:Props) {
           aria-hidden={!expanded} tabIndex={expanded?0:-1}
           placeholder="全站查词" autoComplete="off" autoCapitalize="none" spellCheck={false}
           maxLength={200} enterKeyHint="search" value={input}
-          onFocus={()=>{setActive(true);setIndex(-1)}}
+          onFocus={()=>{setEditingAt(Math.max(0,window.scrollY));setIndex(-1)}}
           onChange={e=>{setInput(e.target.value);setIndex(-1)}}
           onKeyDown={e=>{
             if(e.nativeEvent.isComposing || e.keyCode===229)return

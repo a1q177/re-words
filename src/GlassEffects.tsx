@@ -73,7 +73,9 @@ export function GlassLight() {
     }
   },[glass])
   if(!glass)return null
-  return <div className="glass-light" aria-hidden="true"/>
+  // The page colour already supplies the base tint. Capturing this fixed
+  // wash as an overlay invalidates every scrolling backdrop on every frame.
+  return <div className="glass-light" aria-hidden="true" data-glass-skip=""/>
 }
 
 // The library can contain many books. Attach a view only to a visible tile,

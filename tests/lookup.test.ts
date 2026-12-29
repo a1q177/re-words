@@ -5,6 +5,25 @@ import { cet4Id, cet6Id, cetBook } from '../src/pack.ts'
 import { emptyScope, startCards, startReading, studyOrder } from '../src/model.ts'
 import { makeInitialData } from '../src/demo.ts'
 import { readBackup, writeBackup } from '../src/backup.ts'
+import { lookupScroll } from '../src/gesture.ts'
+
+test('touch lookup waits for a deliberate scroll and stays folded through small reversals',()=>{
+  let scrolled=false
+  const states=[0,12,35,36,33,18,7,6,10,-40].map(y=>{
+    scrolled=lookupScroll(y,true,scrolled,null).scrolled
+    return scrolled
+  })
+  assert.deepEqual(states,[false,false,false,true,true,true,true,false,false,false])
+  assert.equal(lookupScroll(18,false,false,null).scrolled,true)
+})
+
+test('lookup measures editing travel from the tap, ignoring bounce above the page',()=>{
+  assert.equal(lookupScroll(-50,true,false,0).dismiss,false)
+  assert.equal(lookupScroll(112,true,true,80).dismiss,false)
+  assert.equal(lookupScroll(116,true,true,80).dismiss,true)
+  assert.equal(lookupScroll(44,true,true,80).dismiss,true)
+  assert.equal(lookupScroll(200,true,true,null).dismiss,false)
+})
 
 const first = cetBook(cet4Id, [['retainable','可保留的','',''],['pre-retain','预留','',''],['recall','想起','','']])
 const second = cetBook(cet6Id, [['retain','保留','',''],["don't forget",'别忘了','','']])

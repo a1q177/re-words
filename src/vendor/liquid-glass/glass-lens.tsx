@@ -12,7 +12,7 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { GlassGesture } from '../../glassSelection.ts'
 
-import { drawAround, drawDom, textBehind } from './dom-snapshot'
+import { drawAround, drawDom } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
 import { faceOf, useGlassSurface, type GlassSurface } from './glass-surface'
 import { SPRINGS, clamp, getGlassEngine, lerp, rgbCss, settled, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
@@ -304,7 +304,10 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
         if (wasTraveling && !traveling && !preview) engine.light(view, { brief: true })
         wasTraveling = traveling
         const open = !!preview || traveling
-        if ('glassMoving' in root.dataset) root.toggleAttribute('data-glass-traveling', open)
+        if ('glassMoving' in root.dataset && ('glassTraveling' in root.dataset) !== open) {
+          root.toggleAttribute('data-glass-traveling', open)
+          labelsDirty = true
+        }
         const e = stepSpring(press, open ? 1 : 0, SPRINGS.press, dt)
         const moving = a || b || c || d || e || f
         // The lens has landed, and stays for as long as its light does: handed back to the flat
@@ -334,9 +337,9 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
         // The highlight's corners, growing with the glass; a pill stays a pill.
         const radius = pill ? 999 : Math.min(mr.x * swell, hx, hy)
         const paint = (back: CanvasRenderingContext2D, front: CanvasRenderingContext2D | null, kept?: boolean) => {
-          // A held sidebar has stationary labels. Reuse their textures until
-          // an icon loads, the palette changes or the drag ends.
-          if (vertical && preview && !overGlass && kept && !labelsDirty) return false
+          // Only the lens moves across the sidebar. The engine can keep both
+          // label textures while it draws the new position, refraction and light.
+          if (vertical && !overGlass && kept && !labelsDirty) return false
           labelsDirty = false
           back.translate(padX, padTop)
           front?.translate(padX, padTop)
@@ -410,6 +413,7 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
         if (!active || 'glassMoving' in root.dataset) return
         root.dataset.glassMoving = ''
         root.dataset.glassTraveling = ''
+        labelsDirty = true
       },
       lost: () => {
         lost = true
@@ -516,37 +520,18 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
         reportCenter = null
         pending = null
         preview = null
+        labelsDirty = true
         engine.wake()
       },
     }
 
-    // Text behind the track gets in the way of the options' own: the container says so (`data-glass-over-text`), and its owner's CSS covers more there.
-    let looked = ''
-    let looking = 0
-    const look = () => {
-      if (!view.visible || overGlass) return
-      const r = root.getBoundingClientRect()
-      // (Carried along by the page it has the same page behind it.)
-      const at = `${Math.round(r.left + scrollX)}:${Math.round(r.top + scrollY)}`
-      if (at === looked) return
-      looked = at
-      root.toggleAttribute('data-glass-over-text', textBehind(root))
-    }
-    const onScroll = (e: Event) => {
-      if (e.target instanceof Element) looked = ''
-      clearTimeout(looking)
-      looking = window.setTimeout(look, 120)
-    }
-    addEventListener('scroll', onScroll, { passive: true, capture: true })
     const io = new IntersectionObserver((entries) => {
       // One call can carry several changes, oldest first: the last one is where the glass is now.
       view.visible = entries[entries.length - 1].isIntersecting
-      look()
     })
     io.observe(root)
     const ro = new ResizeObserver(() => {
-      looked = ''
-      look()
+      labelsDirty = true
       if (!active) sync(false)
     })
     ro.observe(root)
@@ -558,9 +543,6 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
       engine.remove(view)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
-      clearTimeout(looking)
-      removeEventListener('scroll', onScroll, { capture: true })
-      root.removeAttribute('data-glass-over-text')
       ro.disconnect()
       gesture.current = null
       syncRef.current = null

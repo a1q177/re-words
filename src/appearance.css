@@ -105,6 +105,12 @@
   .deck-sample[data-size=small]>div { width:75%; }
 }
 
+:root[data-scheme=light] { color-scheme:light; }
+/* Honour an explicit light theme even when the browser offers automatic darkening. */
+@media (forced-colors:none) {
+  :root[data-mode=light] { color-scheme:only light; }
+}
+
 /* Night palettes use a separate fill for white button labels and lighter link text. */
 :root[data-scheme=dark] {
   color-scheme:dark; --canvas:#101620; --white:#1b2432; --raised:#253041; --ink:#edf2fb;
