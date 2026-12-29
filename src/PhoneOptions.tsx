@@ -1,3 +1,4 @@
+import { NavLens } from './NavLens.tsx'
 import { useState } from 'react'
 import { Check, Smartphone, Volume2 } from 'lucide-react'
 import { defaults, readDeckOptions, saveDeckOptions, type DeckOptions } from './deckOptions.ts'
@@ -9,7 +10,7 @@ function Choices<T extends string>({ name, value, labels, change }:{
 }) {
   return <fieldset className="phone-choices">
     <legend>{name}</legend>
-    <div className="segmented">{(Object.keys(labels) as T[]).map(key=>
+    <div className="segmented"><NavLens active={value}/>{(Object.keys(labels) as T[]).map(key=>
       <button type="button" key={key} aria-pressed={value===key} onClick={()=>change(key)}>{labels[key]}</button>)}
     </div>
   </fieldset>

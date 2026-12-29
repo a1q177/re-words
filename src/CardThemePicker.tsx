@@ -2,17 +2,21 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, FlipHorizontal2, Palette } from 'lucide-react'
 import { CardArt } from './CardArt.tsx'
+import { useCardGlass } from './GlassEffects.tsx'
 import { cardThemes, saveCardTheme, type CardTheme } from './cardThemes.ts'
 import { Dialog } from './ui.tsx'
 
 function ThemeDialog({initial,close,apply}:{initial:CardTheme; close:()=>void; apply:(theme:CardTheme)=>void}) {
   const [draft,select] = useState(initial)
   const [back,flip] = useState(false)
+  const glass=useCardGlass(draft)
   return <Dialog title="卡片主题" className="card-theme-dialog" onClose={close}>
     <div className="dialog-body">
       <button type="button" className="theme-stage" data-card-theme={draft} onClick={()=>flip(!back)}
         aria-label={back?'预览正面':'预览背面'}>
+        {glass.lake}
         <span className="theme-stack">
+          {glass.lens}
           <span className="theme-sample card-stock">
             <span className="sample-index">{back?'核对答案':'№ 001'}</span>
             {!back && <CardArt theme={draft}/>}

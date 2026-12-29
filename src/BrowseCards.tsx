@@ -1,16 +1,18 @@
 import { ExampleText, StarButton } from './WordActions.tsx'
 import { LookupButton } from './Lookup.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent } from 'react'
+import type { CSSProperties } from 'react'
 import { Layers, Pencil } from 'lucide-react'
 import { CardThemeButton } from './CardThemePicker.tsx'
 import { CardArt } from './CardArt.tsx'
+import { useCardGlass } from './GlassEffects.tsx'
 import { readCardTheme } from './cardThemes.ts'
 import { resolveItem } from './model.ts'
 import type { Book, Data, Entry, Session } from './model.ts'
 import { chapterLabel, embeddedSpeech, HandToggle, Listen, type Handedness } from './ui.tsx'
 import { Word } from './Word.tsx'
-import { isSwipeControl, resistedDrag, scrollingVertically, swipeCommit, swipeOriginAllowed } from './gesture.ts'
+import { resistedDrag } from './gesture.ts'
+import { SwipeEdges, useCardSwipe } from './CardSwipe.tsx'
 import { prefetchPronunciations } from './audioCache.ts'
 import { readDeckOptions } from './deckOptions.ts'
 
@@ -30,10 +32,10 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
     .map(sense => ({ owner, sense })))
   const [shift, setShift] = useState(0)
   const [theme,setTheme]=useState(readCardTheme)
+  const glass=useCardGlass(theme)
   const [device] = useState(readDeckOptions)
   const [phase, setPhase] = useState<'idle' | 'drag' | 'leaving' | 'entering'>('idle')
   const [audioNotice, setAudioNotice] = useState('')
-  const drag = useRef<{ x: number; y: number; pointer: number; startedAt: number } | null>(null)
   const pending = useRef<'next' | 'prev' | null>(null)
   const lastPosition = useRef(position)
   const timer = useRef(0)
@@ -67,8 +69,6 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second) }
   }, [position])
 
-  if (!item || !entry) return null
-
   const slide = (direction: 'next' | 'prev') => {
     if (phase === 'leaving' || phase === 'entering') return
     const target = direction === 'next' ? position + 1 : position - 1
@@ -80,37 +80,23 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => jump(target), wait)
   }
-  const pointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (phase !== 'idle' || !event.isPrimary || event.button !== 0) return
-    if (isSwipeControl(event.target)) return
-    if (event.pointerType === 'touch' && !swipeOriginAllowed(event.clientX, window.innerWidth, window.visualViewport?.scale)) return
-    drag.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId, startedAt: performance.now() }
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setPhase('drag')
-  }
-  const pointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const start = drag.current
-    if (!start || event.pointerId !== start.pointer) return
-    const dx = event.clientX - start.x, dy = event.clientY - start.y
-    if (scrollingVertically(dx, dy)) { pointerCancel(); return }
-    setShift(resistedDrag(dx, Math.min(window.innerWidth * .6, 300)))
-  }
-  const pointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    const start = drag.current
-    if (!start || event.pointerId !== start.pointer) return
-    drag.current = null
-    const dx = event.clientX - start.x, dy = event.clientY - start.y
-    if (swipeCommit(dx, dy, event.currentTarget.clientWidth, performance.now() - start.startedAt)) slide(dx < 0 ? 'next' : 'prev')
-    else { setPhase('idle'); setShift(0) }
-  }
-  const pointerCancel = () => { drag.current = null; setPhase('idle'); setShift(0) }
-  const pointerLost = () => { if (drag.current) pointerCancel() }
+  const {handlers,cancel}=useCardSwipe({
+    blocked:()=>phase!=='idle',
+    start:()=>setPhase('drag'),
+    move:dx=>setShift(resistedDrag(dx,Math.min(window.innerWidth*.6,300))),
+    finish:left=>{
+      if(left===null){setPhase('idle');setShift(0)}
+      else slide(left?'next':'prev')
+    },
+  })
+  if (!item || !entry) return null
 
   const place = String(position + 1).padStart(3, '0')
   const many = senses.length > 1
   return <section className={'table-view browse-stage hand-' + hand} aria-label="全览卡片"
     data-card-theme={theme} data-size={device.cardSize} data-font={device.cardFont}
-    onTouchStartCapture={event => { if (event.touches.length > 1) pointerLost() }}>
+    onTouchStartCapture={event => { if (event.touches.length > 1) cancel() }}>
+    {glass.lake}
     <div className="browse-bar">
       <span className="browse-title"><Layers size={16}/><strong>全览卡片</strong><small>左滑下一词 · 右滑上一词</small></span>
       <CardThemeButton place="browse" theme={theme} change={setTheme}/>
@@ -118,8 +104,11 @@ export function BrowseCards({ data, book, session, jump, edit, hand, setHand }: 
     </div>
     <div className="stack browse-stack">
       <div className="sleeve saffron" aria-hidden="true"/><div className="sleeve pine" aria-hidden="true"/>
+      <SwipeEdges handlers={handlers} rightward={position>0?{label:'上一词'}:undefined}
+        leftward={{label:position+1===items.length?'完成阅读':'下一词'}}/>
       <div className={'hand browse-hand ' + phase} style={{ '--drag': shift + 'px', '--tilt': Math.max(-8, Math.min(8, shift * .035)) + 'deg' } as CSSProperties}
-        onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerCancel} onLostPointerCapture={pointerLost}>
+        {...handlers}>
+        {glass.lens}
         <article className="flashcard browse-card">
           <div className="stamp-row browse-stamp">
             <span>№ {place}</span>

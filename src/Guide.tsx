@@ -1,3 +1,4 @@
+import { NavLens } from './NavLens.tsx'
 import { useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, Eye, FlipHorizontal2, Globe, Palette, Search, Shuffle, Upload } from 'lucide-react'
 import { Dialog } from './ui.tsx'
@@ -57,7 +58,7 @@ function SyncExample() {
     ? ['第一台设备导出同步文件。','另一台选文件，确认合并。','导出新文件，传回去再合并。']
     : ['两台设备连同一 Wi-Fi。','一台发起同步，另一台扫码，再由发起设备扫回传码。','核对数字，两边确认合并。']
   return <div className="guide-example">
-    <div className="reader-tabs" role="group" aria-label="查看同步步骤">
+    <div className="reader-tabs" role="group" aria-label="查看同步步骤"><NavLens active={file}/>
       <button aria-pressed={!file} onClick={()=>setFile(false)}>扫码同步</button>
       <button aria-pressed={file} onClick={()=>setFile(true)}>用文件同步</button>
     </div>

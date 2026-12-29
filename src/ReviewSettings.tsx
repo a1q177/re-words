@@ -1,3 +1,4 @@
+import { NavLens } from './NavLens.tsx'
 import { Appearance } from './Appearance.tsx'
 import { localVoiceOnly } from './audioCache.ts'
 import { useMemo, useState } from 'react'
@@ -83,7 +84,7 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
       onChange={event => { if (event.target.files?.[0]) void choose(event.target.files[0]); event.target.value = '' }}/>
   }
   return <>
-    <div className="page-heading"><div><h1>设置与备份</h1><p className="page-intro">同步手机和电脑的进度，管理本机数据与学习偏好。</p></div>
+    <div className="page-heading with-action"><div><h1>设置与备份</h1><p className="page-intro">同步手机和电脑的进度，管理本机数据与学习偏好。</p></div>
       <button type="button" className="button secondary compact" onClick={()=>{
         const panel=document.getElementById('appearance')
         panel?.scrollIntoView({block:'center'})
@@ -142,7 +143,7 @@ export function SettingsPage({ data, update, restore, deleteBook }: {
     {incoming && <Dialog title={files ? '合并同步文件' : '使用备份'} onClose={closeImport}>
       <div className="dialog-body"><p>文件有 {incoming.books.length} 本词书和 {incoming.events.length} 条学习记录。本机现有 {data.events.length} 条记录。</p>
         {files && <p>同步文件只用于合并，不会覆盖本机的学习计划和偏好。</p>}
-        {!files && <div className="segmented backup-switch">
+        {!files && <div className="segmented backup-switch"><NavLens active={replace}/>
           <button type="button" aria-pressed={!replace} onClick={() => setReplace(false)}>合并进度</button>
           <button type="button" aria-pressed={replace} onClick={() => setReplace(true)}>覆盖恢复</button>
         </div>}

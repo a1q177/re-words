@@ -1,3 +1,5 @@
+import { NavLens } from './NavLens.tsx'
+import { ShelfGlass } from './GlassEffects.tsx'
 import { useState } from 'react'
 import { BookOpen, Plus } from 'lucide-react'
 import type { Book, BookCover } from './model.ts'
@@ -32,7 +34,8 @@ export function CetCredits() {
 export function Cover({id,cover}: {id: string; cover?:Omit<BookCover,'changed'>}) {
   if (cover?.image) return <span aria-hidden="true" className="volume"><img src={cover.image} alt=""/></span>
   const info = catalog.find(v=>v.id===id)
-  return <span aria-hidden="true" className={'volume '+(cover?.color ?? info?.accent ?? 'umber')}>
+  const illustrated = info && !cover?.color && !cover?.label
+  return <span aria-hidden="true" className={'volume '+(cover?.color ?? info?.accent ?? 'umber')+(illustrated?' illustrated':'')}>
     <span>{info?.series ?? 'MY'}</span>
     <b className={cover?.label ? 'letters-'+Array.from(cover.label).length : undefined}>{cover?.label || info?.code || <BookOpen size={26}/>}</b>
     <svg viewBox="0 0 90 52" fill="none" stroke="currentColor" strokeWidth=".9">
@@ -63,12 +66,13 @@ export function College({ install, books=[], only }: { install: Install; books?:
   const entry = samples?.[index]
   return <section className="catalog">
     <div className="section-head"><h2>内置词书</h2><span className="quiet">可先试读，进度单独保存</span></div>
-    <div className="volumes">{available.map(v=><article key={v.id} className="volume-option">
+    <div className="volumes" data-count={available.length}>{available.map(v=><article key={v.id} className="volume-option" data-accent={v.accent}>
+      <ShelfGlass/>
       <button className="cover-hit" aria-label={'试读'+v.name} disabled={!!busy} onClick={()=>void open(v,true)}><Cover id={v.id}/></button>
       <div><h3>{v.name}</h3><p>{v.count} 个词 · {v.note.split(' · ')[0]}</p>
         <div className="volume-actions">
           <button className="button compact primary" disabled={!!busy} aria-label={'加入'+v.name} onClick={()=>void open(v,false)}><Plus size={15}/>{busy===v.id?'加载中':'加入词书'}</button>
-          <button className="text-link" disabled={!!busy} onClick={()=>void open(v,true)}>试读</button>
+          <button className="text-link" disabled={!!busy} onClick={()=>void open(v,true)}><BookOpen className="glass-only" size={16} aria-hidden="true"/>试读</button>
         </div>
       </div>
     </article>)}</div>
@@ -77,7 +81,7 @@ export function College({ install, books=[], only }: { install: Install; books?:
     {preview && entry && <Dialog title={preview.volume.name+' · 试读'} onClose={()=>setPreview(undefined)}>
       <div className="dialog-body sample-page">
         <p className="quiet">{preview.volume.count} 个词 · {preview.volume.note}{preview.volume.series==='CET' && ' · 按字母排序，每单元至多 50 词'}</p>
-        <div className="sample-tabs">{samples?.map((s,i)=>
+        <div className="sample-tabs"><NavLens active={index}/>{samples?.map((s,i)=>
           <button key={s.id} aria-pressed={i===index} onClick={()=>setIndex(i)}>{s.word}</button>)}</div>
         <EntryPreview key={entry.id} entry={entry}/>
       </div>

@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { artSize, lensCrop } from '../src/optics.ts'
+import { artSize, bendLens, lensCrop } from '../src/optics.ts'
 import { cardThemes, readCardTheme, readSurface, saveCardTheme } from '../src/cardThemes.ts'
 import { remember } from '../src/preferences.ts'
 import { drawWallpaper } from '../src/wallpaper.ts'
 
-test('the plan landscape accepts minified colours and stops when the original palette returns',t=>{
+test('the plan and card landscapes accept minified colours and stop when the original palette returns',t=>{
   let glass=true
   let stops=0
+  const mirrors:number[][]=[]
   const gradient={
     addColorStop(position:number,color:string){
       assert.ok(position>=0 && position<=1)
@@ -16,7 +17,9 @@ test('the plan landscape accepts minified colours and stops when the original pa
     },
   }
   const context={
-    createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,drawImage(){},fillRect(){},scale(){},save(){},restore(){},translate(){},
+    createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,
+    drawImage(_canvas:unknown,...bounds:number[]){mirrors.push(bounds)},
+    fillRect(){},scale(){},save(){},restore(){},translate(){},
     beginPath(){},moveTo(){},lineTo(){},arc(){},fill(){},
   }
   const canvas={clientWidth:1366,clientHeight:900,getContext:()=>context} as unknown as HTMLCanvasElement
@@ -32,8 +35,18 @@ test('the plan landscape accepts minified colours and stops when the original pa
   assert.equal(drawWallpaper(canvas),true)
   assert.ok(stops>0)
   assert.ok(canvas.width*canvas.height<=960000)
+  for(const [w,h] of [[1440,900],[390,844],[321,240]]){
+    const deck={clientWidth:w,clientHeight:h,getContext:()=>context} as unknown as HTMLCanvasElement
+    assert.equal(drawWallpaper(deck,'deck'),true)
+    assert.ok(deck.width*deck.height<=960000)
+    const [x,y,sw,sh,left,,span]=mirrors.at(-1)!
+    assert.deepEqual([x,y,sw],[0,0,deck.width])
+    assert.ok(sh>deck.height*.5&&sh<deck.height*.53)
+    assert.equal(left+span/2,560,'the water reflection is centred after cropping')
+  }
   glass=false
   assert.equal(drawWallpaper(canvas),false)
+  assert.equal(drawWallpaper(canvas,'deck'),false)
 })
 
 test('no drawing context or no visible area leaves the CSS fallback in place',()=>{
@@ -47,6 +60,33 @@ test('lens sampling is independent of scroll position and cropped to the ring at
   const crop=(top:number)=>lensCrop(sky,{left:150,top,width:1200,height:300},{left:950,top:top+60,width:180,height:180})
   assert.deepEqual(crop(345),[1200,90,270,270])
   assert.deepEqual(crop(-50),crop(345))
+})
+
+test('a card samples the same lake while dragging beyond the viewport and returning',()=>{
+  const lake={width:585,height:1266}
+  const table={left:10,top:20,width:390,height:844}
+  const sample=(dx:number)=>lensCrop(lake,table,{left:45+dx,top:210,width:320,height:426})
+  assert.deepEqual(sample(-48),[-19.5,285,480,639])
+  assert.deepEqual(sample(48),[124.5,285,480,639])
+  assert.deepEqual(sample(0),[52.5,285,480,639])
+})
+
+test('static refraction bends the edges of a cover and a ring inwards, keeping a clear centre',()=>{
+  for (const [width,height,radius] of [[90,110,14],[85,85,42.5]]) {
+    const source=new Uint8ClampedArray(width*height*4)
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      source.set([x,y,120,255],(y*width+x)*4)
+    }
+    const pixels=bendLens(source,width,height,radius,10,18,1.1)
+    const pixel=(x:number,y:number)=>Array.from(pixels.slice((y*width+x)*4,(y*width+x)*4+4))
+    const x=Math.floor(width/2),y=Math.floor(height/2)
+    assert.deepEqual(pixel(x,y),[x,y,120,255])
+    assert.ok(pixel(0,y)[0]>pixel(5,y)[0])
+    assert.equal(pixel(0,y)[0]+pixel(width-1,y)[0],width-1)
+    assert.equal(pixel(x,0)[1]+pixel(x,height-1)[1],height-1)
+    assert.ok(pixels.every((value,i)=>i%4!==3||value===255))
+    assert.equal(source[y*width*4],0)
+  }
 })
 
 test('the plan caps backing pixels on high DPI devices while keeping its aspect ratio',()=>{

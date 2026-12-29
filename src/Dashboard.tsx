@@ -1,7 +1,8 @@
-import { PlanPanel } from './GlassEffects.tsx'
+import { NavLens } from './NavLens.tsx'
+import { PlanPanel, ShelfGlass } from './GlassEffects.tsx'
 import { PracticeLinks } from './Practice.tsx'
 import { useContext, useMemo, useState } from 'react'
-import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Clock3, Flame, Plus, RotateCcw, Search, SlidersHorizontal, WalletCards } from 'lucide-react'
+import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Clock3, Flag, Flame, Plus, RotateCcw, Search, SlidersHorizontal, WalletCards } from 'lucide-react'
 import { OpenLookup } from './WordActions.tsx'
 import type { Book, Data, Plan, Session } from './model.ts'
 import { entryIndex, sessionKind, unfinishedSessions } from './model.ts'
@@ -16,25 +17,29 @@ export function bookUrl(book: Book) { return '#/books/'+encodeURIComponent(book.
 
 export function BookTile({ book, studied }: { book: Book; studied: number }) {
   const { words:{size:words}, sections } = entryIndex(book)
+  const percent = Math.min(100, studied*100/(words || 1))
   return <a className="book-tile" href={bookUrl(book)}>
+    <ShelfGlass key={book.cover?.color}/>
     <Cover id={book.id} cover={book.cover}/>
     <span className="book-tile-main"><strong>{book.title}</strong>
       <span>已学 {numberLabel(studied)} / {numberLabel(words)} 个词{sections ? ' · '+sections+' 个小节' : ''}</span>
-      <span className="book-progress"><span style={{width:Math.min(100, studied*100/(words || 1))+'%'}}/></span>
+      <span className="book-progress"><span style={{width:percent+'%'}}/></span>
+      <span className="glass-only book-percent">{percent>0 && percent<1 ? '<1' : Math.floor(percent)}%</span>
     </span><ChevronRight size={18}/>
   </a>
 }
 
-function HomeSearch() {
+function HomeSearch({wide=false}:{wide?:boolean}) {
   const open = useContext(OpenLookup)
   const [query,setQuery] = useState('')
+  const placeholder = wide && document.documentElement.dataset.surface==='glass' ? '查单词、短语或释义' : '全站查词'
   return <form className="home-search" role="search" onSubmit={event=>{
     event.preventDefault()
     open(query.trim())
     setQuery('')
   }}>
     <input type="search" value={query} onChange={event=>setQuery(event.target.value)} maxLength={200}
-      aria-label="主页全站查词" placeholder="全站查词" spellCheck={false} autoCapitalize="none" autoComplete="off" enterKeyHint="search"/>
+      aria-label="主页全站查词" placeholder={placeholder} spellCheck={false} autoCapitalize="none" autoComplete="off" enterKeyHint="search"/>
     <button type="submit" aria-label="全站查词" aria-haspopup="dialog"><Search size={18}/></button>
   </form>
 }
@@ -47,7 +52,7 @@ function PlanDialog({data,save,close}: {data:Data; save:(v:Plan)=>void; close:()
       <Select label="新词词书" value={plan.bookId} change={bookId=>setPlan({...plan,bookId})}>
         {data.books.map(b=><option key={b.id} value={b.id}>{b.title}</option>)}
       </Select>
-      <fieldset><legend>每天学习的新词数</legend><div className="plan-limits">
+      <fieldset><legend>每天学习的新词数</legend><div className="plan-limits"><NavLens active={plan.limit}/>
         {[10,20,30,50].map(limit=><button type="button" key={limit} aria-pressed={limit===plan.limit} onClick={()=>setPlan({...plan,limit})}>{limit} 词</button>)}
       </div></fieldset>
       <label className="setting-row"><span><strong>复习多时，少学新词</strong>
@@ -83,14 +88,13 @@ export function Dashboard({data,install,start,save}: Props) {
   const last = data.books.find(b=>b.id===recall('last-book')) ?? book
   const heading = <div className="dashboard-heading">
     <p className="today"><CalendarDays size={15}/> {dateLabel(now)} · {now.toLocaleDateString('zh-CN',{weekday:'long'})}</p>
-    <h1>今天，翻几页。</h1>
+    <h1>今天，翻几页<span>。</span></h1>
   </div>
   if (!book || !task) return <div className="welcome">
     <PlanPanel>
       {heading}
-      <p>选一本词书，开始每天的阅读和复习。</p>
-      <div className="actions"><HomeSearch/><a href="#/import" className="button primary"><Plus size={17}/>导入自己的词书</a></div>
-      <div className="paper-art" aria-hidden="true"><i/><i/><div><b>Aa</b><span>vocabulary</span><em/><em/></div></div>
+      <p>选一本词书，开始<span>每天的阅读和复习。</span></p>
+      <div className="actions"><HomeSearch wide/><a href="#/import" className="button primary"><Plus size={17}/>导入自己的词书</a></div>
     </PlanPanel>
     <College install={install}/>
   </div>
@@ -112,7 +116,7 @@ export function Dashboard({data,install,start,save}: Props) {
     </div>
     <PlanPanel progress={task.percent}>
       <div className="day-copy">
-        <a className="book-caption" href={bookUrl(book)}><BookOpen size={16}/>{book.title}<ChevronRight size={15}/></a>
+        <a className="book-caption" href={bookUrl(book)}><BookOpen size={16}/><span>{book.title}</span><ChevronRight size={15}/></a>
         <h2>{complete ? '今日计划已完成' : hasDue ? review ? '继续上次复习' : '先复习 '+task.due+' 张卡片' : daily ? task.remaining ? '今天还有 '+task.remaining+' 个新词' : '再练本轮错词' : '今天还有 '+task.remaining+' 个新词'}</h2>
         <div className="day-numbers"><span>{task.goal ? <>{(daily ? daily.shuffled : plan.shuffle) && '乱序'}新词 <b>{task.fresh}</b> / {task.goal}</> : '全书已学'}</span><span>{task.reviewGoal ? <>复习 <b>{task.reviewed}</b> / {task.reviewGoal}</> : '暂无到期复习'}</span></div>
         <div className="actions">
@@ -125,7 +129,7 @@ export function Dashboard({data,install,start,save}: Props) {
     </PlanPanel>
     <div className="day-notes">
       <a href="#/stats"><Flame size={16}/>连续练习 {streak} 天</a><span title="本机今日学习用时"><Clock3 size={16}/>今日 {minutes} 分钟</span>
-      <span>{task.adjusted<plan.limit?'今日新词减半 · ':''}{remaining ? '按计划预计 '+(task.daysLeft?finishLabel:'今天')+' 学完全书新词' : '全书已学完'}</span>
+      <span><Flag className="glass-only" size={15} aria-hidden="true"/>{task.adjusted<plan.limit?'今日新词减半 · ':''}{remaining ? '按计划预计 '+(task.daysLeft?finishLabel:'今天')+' 学完全书新词' : '全书已学完'}</span>
     </div>
     <PracticeLinks/>
     {sessions.length>0 && <section className="continue-list"><h2>继续学习</h2>{sessions.map(s=>
@@ -153,7 +157,7 @@ export function studiedWords(data: Data, book: Book) {
 
 export function Library({data,install}:Pick<Props,'data'|'install'>) {
   return <>
-    <div className="page-heading"><div><h1>我的词书</h1><p className="page-intro">按章节阅读，或用卡片自由练习。</p></div>
+    <div className="page-heading with-action"><div><h1>我的词书</h1><p className="page-intro">按章节阅读，或用卡片自由练习。</p></div>
       <a className="button primary" href="#/import"><Plus size={18}/> 导入词书</a></div>
     {!!data.books.length && <PracticeLinks/>}
     {!!data.books.length && <div className="library-grid">{[...data.books].reverse().map(b=>

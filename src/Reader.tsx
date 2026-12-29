@@ -1,10 +1,12 @@
+import { NavLens } from './NavLens.tsx'
 import { LookupButton } from './Lookup.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, TouchEvent } from 'react'
 import { ArrowLeft, Bookmark, BookOpen, ChartSpline, Check, ChevronLeft, ChevronRight, Eye, EyeOff,
   Layers, List, NotebookPen, Pencil, Rows3, Settings2, Shuffle, WalletCards } from 'lucide-react'
 import { BrowseCards } from './BrowseCards.tsx'
-import { isSwipeControl, scrollingVertically, swipeOriginAllowed } from './gesture.ts'
+import { isSwipeControl, pageSwipe, scrollingVertically, swipeOriginAllowed } from './gesture.ts'
+import { SwipeEdges, useCardSwipe } from './CardSwipe.tsx'
 import { CurveDialog } from './Curve.tsx'
 import { resolveItem, wordKey } from './model.ts'
 import type { Book, Data, Entry, Session, StudyItem } from './model.ts'
@@ -56,6 +58,11 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
   const previous = () => { if (first > 0) jump(first - perPage) }
   const next = () => jump(end)
   const page = (left: boolean) => left ? next() : previous()
+  const edges=useCardSwipe({
+    paper:true,
+    blocked:()=>!!window.getSelection()?.toString(),
+    finish:left=>{if(left!==null&&!window.getSelection()?.toString())page(left)},
+  })
   usePad(pad, page)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -111,12 +118,13 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
     if (!start || e.touches.length || window.getSelection()?.toString()) return
     const dx = e.changedTouches[0].clientX - start.x
     const dy = e.changedTouches[0].clientY - start.y
-    if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.8) page(dx < 0)
+    if (pageSwipe(dx,dy)) page(dx < 0)
   }
   const currentWord = curve && resolveItem(book, curve).word
   const paperClass = ['warm','white','sage'][themes.indexOf(paper)]
   const posLabel = single ? String(position+1) : (first+1)+'–'+end
   return <div className={'study-shell reader '+paperClass+' layout-'+layouts.indexOf(layout)}
+    onTouchStartCapture={e=>{if(e.touches.length>1){finger.current=null;edges.cancel()}}}
     style={{ '--read-size': [15,17,20,23][sizes.indexOf(size)]+'px' } as CSSProperties}>
     <header className="reader-head">
       <div className="reader-top">
@@ -126,11 +134,11 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
         {openCards && <button className="reader-switch go-deck" onClick={openCards} aria-label="自测卡片"><WalletCards size={18}/>自测卡片</button>}
       </div>
       <div className="reader-tools">
-        <div className="reader-tabs" role="group" aria-label="阅读方式">{layouts.map((name,i)=>{
+        <div className="reader-tabs" role="group" aria-label="阅读方式"><NavLens active={layout}/>{layouts.map((name,i)=>{
           const Icon=[BookOpen,Rows3,List,Layers][i]
           return <button key={name} aria-pressed={layout===name} onClick={()=>changeLayout(name)}><Icon size={16}/>{name}</button>
         })}</div>
-        {layout !== '卡片' && <div className="reader-tabs masks" role="group" aria-label="遮挡方式">{masks.map((m,i)=>
+        {layout !== '卡片' && <div className="reader-tabs masks" role="group" aria-label="遮挡方式"><NavLens active={mask}/>{masks.map((m,i)=>
           <button key={m} aria-pressed={m===mask} onClick={()=>changeMask(m)}>{i===0?<Eye size={15}/>:<EyeOff size={15}/>}{m}</button>)}</div>}
       </div>
       <div className="read-progress" role="progressbar" aria-label="阅读位置" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={position+1}>
@@ -203,6 +211,10 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
         </article>
       })}
     </section>}
+    {layout!=='卡片'&&<div className="paper-edges">
+      <SwipeEdges handlers={edges.handlers} rightward={first?{label:single?'上一词':'上一页'}:undefined}
+        leftward={{label:end===items.length?'完成阅读':single?'下一词':'下一页'}}/>
+    </div>}
     <div className="read-bottom">
       <button className="page-turn" disabled={!first} onClick={previous}><ChevronLeft size={17}/>{single?'上一词':'上一页'}</button>
       <button className="reader-page" onClick={()=>setPlace(true)} aria-label="跳转到指定词条">{posLabel} / {items.length}</button>
@@ -216,9 +228,9 @@ export function Reader({ data, book, session, jump, pad, setMask, toggleExtra, e
           onClick={()=>{shuffle();setSettings(false);window.scrollTo(0,0)}}>
           <Shuffle size={16}/>{session.shuffled ? '重新打乱剩余词条' : '乱序背剩余词条'}
         </button>
-        <h3>纸张</h3><div className="reader-tabs">{themes.map((v,i)=><button key={v} aria-pressed={v===paper}
+        <h3>纸张</h3><div className="reader-tabs"><NavLens active={paper}/>{themes.map((v,i)=><button key={v} aria-pressed={v===paper}
           onClick={()=>{setPaper(v);remember('paper',v)}}><i className={'paper-dot tone-'+i}/>{v}</button>)}</div>
-        <h3>文字大小</h3><div className="reader-tabs">{sizes.map(v=><button key={v} aria-pressed={v===size}
+        <h3>文字大小</h3><div className="reader-tabs"><NavLens active={size}/>{sizes.map(v=><button key={v} aria-pressed={v===size}
           onClick={()=>{setSize(v);remember('size',v)}}>{v}</button>)}</div>
         <p className={'reader-preview '+paperClass} style={{fontSize:[15,17,20,23][sizes.indexOf(size)]}}>retain　记住，保留<br/>Reading helps us retain new words.</p>
         <p>「卡片」布局可直接左右滑动完整词卡，其余布局左右滑动或按方向键翻页。退出后，在主页的「继续学习」中选择阅读进度，即可回到当前词条。</p>
@@ -241,7 +253,7 @@ function MarkDialog({entry, save, close}: {entry: Entry; save: (mark: Mark)=>voi
     <div className="dialog-body reader-settings">
       <Word className={'big-word '+mark.color} text={entry.word}/>
       <h3>词头高亮</h3>
-      <div className="reader-tabs">{colors.map(([color,label])=><button key={color} aria-label={label} aria-pressed={mark.color===color}
+      <div className="reader-tabs"><NavLens active={mark.color}/>{colors.map(([color,label])=><button key={color} aria-label={label} aria-pressed={mark.color===color}
         onClick={()=>setMark({...mark,color})}><i className={'paper-dot '+color}/>{label}</button>)}</div>
       <label className="control"><span>我的批注</span><textarea value={mark.note} maxLength={1000} rows={4}
         onChange={e=>setMark({...mark,note:e.target.value})} placeholder="写下自己的例句或联想…"/></label>

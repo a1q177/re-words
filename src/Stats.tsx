@@ -1,3 +1,4 @@
+import { NavLens } from './NavLens.tsx'
 import { useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Flame, Layers3 } from 'lucide-react'
 import type { Data, Session } from './model.ts'
@@ -21,7 +22,7 @@ function Trend({history,now}: {history:DailyHistory; now:Date}) {
   const span = (row:typeof current) => row.from===row.to ? shortDate(row.from) : shortDate(row.from)+' 至 '+shortDate(row.to)
   return <section className="panel report-trend">
     <div className="section-head"><h2>本书学习报告</h2>
-      <div className="report-period">
+      <div className="report-period"><NavLens active={period}/>
         {(['7','30'] as const).map(p=><button key={p} aria-pressed={p===period}
           onClick={()=>{setPeriod(p);select('');remember('report-period',p)}}>{p==='7'?'周报':'月报'}</button>)}
       </div>

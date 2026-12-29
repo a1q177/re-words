@@ -1,5 +1,6 @@
 import { CardThemeButton } from './CardThemePicker.tsx'
 import { CardArt } from './CardArt.tsx'
+import { useCardGlass } from './GlassEffects.tsx'
 import { readCardTheme, type CardTheme } from './cardThemes.ts'
 import { ExampleText, StarButton } from './WordActions.tsx'
 import { LookupButton } from './Lookup.tsx'
@@ -16,7 +17,8 @@ import { useReviewClock } from './Curve.tsx'
 import { Word } from './Word.tsx'
 import { durationLabel, nextReview, whenLabel } from './memory.ts'
 import { PadButton, usePad, type Pad } from './Touchpad.tsx'
-import { isSwipeControl, resistedDrag, scrollingVertically, swipeCommit, swipeOriginAllowed } from './gesture.ts'
+import { isSwipeControl, resistedDrag } from './gesture.ts'
+import { SwipeEdges, useCardSwipe } from './CardSwipe.tsx'
 import { KnownPeek, type KnownPeekInfo } from './KnownPeek.tsx'
 import { prefetchPronunciations } from './audioCache.ts'
 import { PICK_UP_THRESHOLD, pickerKnobOffset, pickerSpeed, pickerTarget, pickerWindow } from './picker.ts'
@@ -109,8 +111,6 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const card = useRef<HTMLDivElement>(null)
   const pickTrack = useRef<HTMLDivElement>(null)
   const pickDrag = useRef<{pointer:number;startX:number;startY:number;dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
-  const drag = useRef<{x:number;y:number;pointer:number;startedAt:number;touch:boolean}|null>(null)
-  const suppress = useRef(false)
   const committing = useRef(false)
   const miss=!!session.viewingMiss
   const turned=miss||revealed
@@ -122,6 +122,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const relearning=!miss && roundReviews.get(targetKey(item.target))?.rating==='again'
   const remaining=useMemo(()=>session.items.slice(session.position),[session.items,session.position])
   const picking=!!picker
+  const glass=useCardGlass(theme,picking)
   const pickAvailable=!miss && !knownPeek?.fresh && !committing.current && remaining.length>1
   const pickIndex=picker?pickerTarget(remaining.length,picker.cursor):0
   const pickWord=picker&&remaining[pickIndex]?lookup(remaining[pickIndex]).word:''
@@ -357,23 +358,15 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     if(miss)advance()
     else choose(ratingForDirection(left,turned,reversed))
   }
+  const {drag,suppress,cancel:cancelDrag,handlers}=useCardSwipe({
+    blocked:()=>committing.current||picking||!!knownPeek?.fresh,
+    sensitivity:device.sensitivity,
+    move:dx=>applyShift(resistedDrag(dx,108)),
+    finish:(left,touch)=>left===null?applyShift(0):swipe(left,touch&&reverse),
+  })
   usePad(pad,swipe,applyShift,()=>!!drag.current||picking||!!knownPeek?.fresh)
-  function cancelDrag(){
-    if(!drag.current)return
-    drag.current=null
-    suppress.current=true
-    applyShift(0)
-  }
-  function pointerEnd(event:PointerEvent<HTMLDivElement>){
-    const start=drag.current
-    if(!start || event.pointerId!==start.pointer)return
-    drag.current=null
-    applyShift(0)
-    const dx=event.clientX-start.x
-    const dy=event.clientY-start.y
-    suppress.current=Math.abs(dx)>6||Math.abs(dy)>6
-    if(!swipeCommit(dx,dy,event.currentTarget.clientWidth,performance.now()-start.startedAt,start.touch?device.sensitivity:'normal'))return
-    swipe(dx<0,start.touch&&reverse)
+  const edgeHint=(left:boolean)=>miss?{label:isLast?'完成本轮':'下一张'}:{
+    label:swipeLabel(left,turned,reverse),tone:ratingForDirection(left,turned,reverse),
   }
   function cancelPick(){
     pickDrag.current=null
@@ -434,6 +427,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   return <div className={'table-view hand-'+hand+(knownPeek&&!picking?' has-peek':'')+(picking?' is-picking':'')}
     data-card-theme={theme} data-size={device.cardSize} data-font={device.cardFont} data-controls={device.controls} data-reach={device.reach} data-grading={device.grading}
     onTouchStartCapture={event=>{if(event.touches.length>1){cancelDrag();cancelPick()}}}>
+    {glass.lake}
     <div className="table-top">
       <div className="table-exit"><a href="#/" aria-label="退出学习" title="保留进度并回到主页"><ArrowLeft size={17}/>退出</a>
         <div>
@@ -474,7 +468,9 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
         </button>}
       </div>
       <div className="stack">
-        {!picking&&<><div className="sleeve saffron" aria-hidden="true"/><div className="sleeve pine" aria-hidden="true"/></>}
+        {!picking&&<><div className="sleeve saffron" aria-hidden="true"/><div className="sleeve pine" aria-hidden="true"/>
+          {!knownPeek?.fresh&&<SwipeEdges handlers={handlers} rightward={edgeHint(false)} leftward={edgeHint(true)}/>}
+        </>}
         {picking?<div className="picker-fan" aria-hidden="true">
           {pickerWindow(remaining.length,picker.cursor).map(({index,rel})=>{
             const preview=remaining[index]
@@ -489,29 +485,14 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
                 place={session.position+index+1} relearn={roundReviews.get(targetKey(preview.target))?.rating==='again'}/>
             </div>
           })}
-        </div>:<div className={'hand '+slide} ref={card}
-          onPointerDown={e=>{
-            if(committing.current || !e.isPrimary || e.button!==0 || isSwipeControl(e.target))return
-            suppress.current=e.pointerType==='touch' && !swipeOriginAllowed(e.clientX,window.innerWidth,window.visualViewport?.scale)
-            if(suppress.current)return
-            drag.current={x:e.clientX,y:e.clientY,pointer:e.pointerId,startedAt:performance.now(),touch:e.pointerType==='touch'}
-            e.currentTarget.setPointerCapture(e.pointerId)
-          }}
-          onPointerMove={e=>{
-            if(!drag.current || e.pointerId!==drag.current.pointer)return
-            const dx=e.clientX-drag.current.x
-            const dy=e.clientY-drag.current.y
-            if(scrollingVertically(dx,dy)){cancelDrag();return}
-            applyShift(resistedDrag(dx,108))
-          }}
-          onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}
-          onPointerUp={pointerEnd}
+        </div>:<div className={'hand '+slide} ref={card} {...handlers}
           onClick={event=>{
             if(isSwipeControl(event.target))return
             if(!suppress.current)answerClick()
             suppress.current=false
           }}>
           <div className={'turner'+(turned?' turned':'')}>
+            {glass.lens}
             <div className={'flashcard question'+(relearning?' relearning':'')} inert={turned}>
               <div className="stamp-row"><span>{relearning&&<span className="relearn-mark">再看</span>}№ {place}</span><i>✦</i></div>
               <div className="paper-center" data-long={word.length>22}>
@@ -572,7 +553,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
         <div className="deck-guide">
           <span className="desk-tip">{miss?'空格继续':'空格翻面 · 方向键评分'}</span>
           <span className="touch-tip">{miss ? '← 左右滑动卡片继续 →' : <>
-            <span>← {swipeLabel(true,turned,reverse)}</span>滑动卡片<span>{swipeLabel(false,turned,reverse)} →</span>
+            <span>← {swipeLabel(true,turned,reverse)}</span><b>滑动卡片<i className="edge-guide">或从两侧向内滑</i></b><span>{swipeLabel(false,turned,reverse)} →</span>
           </>}</span>
           <PadButton pad={pad}/>
         </div>

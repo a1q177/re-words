@@ -1,8 +1,8 @@
 /* Keep the labels crisp while cards move. A thin highlight and translucent
    fill give the controls depth without a backdrop pass per button. */
 :root[data-surface=glass] .table-view {
-  --bevel:inset 0 1px #fff4;
-  --frost:linear-gradient(160deg,#ffffff1f,#ffffff09);
+  --bevel:inset 0 1px 1px #fffa,inset 0 -1px 2px #a3dbff55;
+  --frost:linear-gradient(155deg,#ffffff40,transparent 55%,#d2f5ff23);
   --deck-raised:var(--bevel),0 4px 12px -6px #071f3f66;
   --gold:#c9e9ff;
   color:#f6fafe;
@@ -17,12 +17,12 @@
   .deck-guide .pad-link { color:#c4e8ff; }
   .table-options {
     width:max-content; justify-self:end; border-radius:15px; gap:0;
-    box-shadow:inset 0 0 0 1px #fff2; background:var(--frost);
+    box-shadow:inset 0 0 0 1px #fff2,var(--deck-raised); background:var(--frost);
   }
   .table-options button { border-radius:13px; }
   .table-exit a,.hand-toggle {
     border-radius:22px;
-    background:var(--frost); border-color:#fff3;
+    background:var(--frost); border-color:#fff3; box-shadow:var(--deck-raised);
   }
   @media (max-width:480px) {
     .table-exit h1 span { display:none; }
@@ -52,13 +52,13 @@
   .thumb-listen[data-speech=playing] .icon-button { color:#fff; background:#216ca7; }
 
   .commands .rate-button {
-    --core:#e1edfdf5;
+    --core:#e1edfde3;
     background:var(--frost),var(--core);
     border:1px solid #ffffff4d; color:var(--dark); border-radius:18px;
     box-shadow:var(--deck-raised);
   }
-  .commands .rate-button.again { --core:#fce7e1f5; }
-  .commands .rate-button.known { --core:#d6f3edf5; }
+  .commands .rate-button.again { --core:#fce7e1e3; }
+  .commands .rate-button.known { --core:#d6f3ede3; }
   .commands .rate-copy small { color:inherit; opacity:.91; }
   .commands kbd { border-radius:6px; opacity:.67; }
   .miss-note { background:var(--frost),#152e4aa3; border-radius:18px; color:white; }
@@ -70,12 +70,13 @@
   .card-picker .pick-rail { background:#d1e7fd36; box-shadow:none; }
   .pick-mid { background:#cdf7ffa3; box-shadow:none; }
   .card-picker .pick-knob {
-    background:linear-gradient(155deg,#ffffff2e,#ffffff08),#486785;
+    background:radial-gradient(ellipse 63% 46% at 31% 0%,#ffffff82,transparent),
+      radial-gradient(ellipse 69% 44% at 68% 103%,#a0eeff75,transparent),var(--frost),#48678585;
     border:1px solid #e4f3ff77; box-shadow:var(--deck-raised);
     -webkit-backdrop-filter:none; backdrop-filter:none;
   }
   .card-picker.is-picking .pick-knob {
-    background-color:#557d9b;
+    background-color:#85c8e44d;
     box-shadow:var(--bevel),0 0 0 4px #d5faff26;
   }
   .card-picker.is-picking .pick-rail { background:linear-gradient(90deg,#9ed7ff59,#b9faffba,#9ed7ff59); }
@@ -87,13 +88,13 @@
   .pick-knob:focus-visible { outline-color:#d9f1ff; }
 }
 :root[data-surface=glass][data-scheme=dark] .table-view {
-  --bevel:inset 0 1px #fff1;
+  --bevel:inset 0 1px 1px #fff5,inset 0 -1px 1px #97d7ff28;
   --frost:linear-gradient(160deg,#ffffff12,#ffffff04);
   .commands .rate-button { --core:#213e60f5; color:#e3efff; border-color:#b4d6f138; }
   .commands .rate-button.again { --core:#57303bf5; color:#ffe2df; }
   .commands .rate-button.known { --core:#144440f5; color:#cdf9ef; }
   .thumb-listen .icon-button { background:#28455f; color:#fff; border-color:#abd2f044; }
-  .card-picker:not(.is-picking) .pick-knob { background-color:#273e59; }
+  .card-picker:not(.is-picking) .pick-knob { background-color:#273e59cc; }
 }
 @media (max-width:700px),(max-height:570px) {
   :root[data-surface=glass] .table-view .commands .rate-button { border-radius:15px; }
@@ -118,13 +119,80 @@
   }
 }
 
-/* A single static lake illustration on the table. The rotating card faces
-   use their own stock, so neither dragging nor flipping repaints the scene. */
+/* The lens turns with the card, under the text on both faces. */
+:root[data-surface=glass] :is(.table-view,.theme-stage)[data-card-theme=glass] {
+  position:relative; isolation:isolate;
+  .deck-lake {
+    position:absolute; inset:0; z-index:-1; width:100%; height:100%;
+    border-radius:inherit; pointer-events:none;
+  }
+  .card-glass {
+    position:absolute; inset:0; overflow:hidden; border-radius:var(--cut);
+    pointer-events:none; display:none;
+  }
+  .card-glass canvas {
+    position:absolute; inset:0; width:100%; height:100%;
+  }
+  .theme-stack {
+    --cut:13px; border-radius:var(--cut);
+    .theme-sample::before { content:none; }
+  }
+  :is(.hand,.theme-stack)[data-glass-ready] {
+    --stock:transparent;
+    --haze:245 251 255;
+    --sheen:linear-gradient(134deg,#fff6,transparent 42%,#94cbff1a);
+    --density:.42;
+    --detail:#294a67;
+    --wash:#f1faff85;
+    --depth:0 19px 38px -16px #001b3f78,0 3px 8px -3px #122d5061;
+    .card-glass { display:block; }
+    .turned,&.browse-hand,&.theme-stack { --density:.67; }
+    &[data-glass-ready=still] canvas { filter:blur(1.5px); }
+    .turned .card-glass canvas { scale:-1 1; }
+    .card-glass::after {
+      /* Keep the bevel clearer than the reading area. */
+      content:""; position:absolute; inset:7px; border-radius:calc(var(--cut) - 7px);
+      background:var(--sheen),rgb(var(--haze) / var(--density));
+      filter:blur(5px);
+    }
+    .flashcard,.theme-sample { border-color:#f2fcffab; }
+    .flashcard::before {
+      box-shadow:inset 1px 2px 3px #fffd,inset -1px -2px 4px #bdeeffa1,
+        inset 0 0 0 1px #ffffff54,inset 0 0 12px #d5f7ff66;
+      background:linear-gradient(126deg,#fff5,transparent 21%,transparent 73%,#c5eaff32);
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      /* Reverse the picture when the turning card is edge-on. */
+      .card-glass canvas { transition:scale 0s .105s; }
+    }
+  }
+  .piles { text-shadow:0 1px 4px #061c38a8; }
+  .stack .flashcard::before {
+    content:""; inset:0; border-radius:inherit; border:0;
+    box-shadow:inset 1px 2px 4px #fff8,inset -1px -3px 5px #a8deff38;
+    background:linear-gradient(135deg,#fff3,transparent 25%,transparent 75%,#a7d7fa16);
+  }
+  /* WebKit can composite both translucent faces on the same plane.
+     Retire the hidden face once the turn has finished. */
+  .turner .flashcard[inert] { visibility:hidden; }
+  @media (prefers-reduced-motion:no-preference) {
+    .turner .flashcard[inert] { transition:visibility 0s .43s; }
+  }
+}
+:root[data-surface=glass][data-scheme=dark] [data-card-theme=glass] :is(.hand,.theme-stack)[data-glass-ready] {
+  --haze:10 29 55; --detail:#d5eeff; --wash:#91c5ff2e;
+  --sheen:linear-gradient(134deg,#cfeaff18,transparent 45%,#329ceb14);
+  .flashcard,.theme-sample { border-color:#ceeaff6b; }
+  .flashcard::before {
+    box-shadow:inset 1px 2px 3px #cdeeff6b,inset -1px -2px 4px #82cbff54;
+    background:linear-gradient(126deg,#abcfff1c,transparent 26%,transparent 73%,#94beff17);
+  }
+}
 :root .table-view[data-card-theme=glass] {
   --prism:inset 0 1px #ffffffde,inset 0 -1px #bcd6ea75;
   --depth:0 18px 38px -18px #081f3b6b;
-  --lake:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 340' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop stop-color='%239fcae7' stop-opacity='0'/%3E%3Cstop offset='.59' stop-color='%23c2e1f3' stop-opacity='.26'/%3E%3Cstop offset='1' stop-color='%2393bedb' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M0 0h1440v340H0z'/%3E%3Cpath fill='%23102e50' opacity='.18' d='M0 69q83 40 149 33l41-9 16 4 35-15 64 19 28-3 43 12 12-1 108 45 221 47 179-32 112-44 70-9 59-24 18-1 64-29 24 6 24-3 39 19 30 8 56 20 48-14v106H0z'/%3E%3Cpath fill='%230e2b49' opacity='.24' d='M0 106l40 9 25 13 21 2 25 12 26 1 30 10 31-4 22 4 33-11 38 4 26 11 36 5 44 21 135 25H0zm1440-5-47 20-40 2-72 30-21 2-23 11-57 4-61 23-66 12 387 4z'/%3E%3Cpath fill='%230b243d' opacity='.32' d='M0 162l42-2 19 8 20 3 57 21 23 1 121 18H0zm1440 8-45 4-29 9-41-1-41 10-137 19h293z'/%3E%3Cpath opacity='.34' fill='%23d8efff' d='M0 212h462l-220 1zM980 211h460l-288 2zM105 224h104l-42 1.4zM62 235h119l-48 1zM175 247h164l-62 2zM1250 226h110l-37 1.5zM1030 239h266l-148 1.4zM1280 251h130l-85 1zM1190 265h115l-66 1.3z'/%3E%3C/svg%3E");
-  background:var(--lake) center 43%/100% 43% no-repeat,var(--desk);
+  --table-lake:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 340' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop stop-color='%239fcae7' stop-opacity='0'/%3E%3Cstop offset='.59' stop-color='%23c2e1f3' stop-opacity='.26'/%3E%3Cstop offset='1' stop-color='%2393bedb' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M0 0h1440v340H0z'/%3E%3Cpath fill='%23102e50' opacity='.18' d='M0 69q83 40 149 33l41-9 16 4 35-15 64 19 28-3 43 12 12-1 108 45 221 47 179-32 112-44 70-9 59-24 18-1 64-29 24 6 24-3 39 19 30 8 56 20 48-14v106H0z'/%3E%3Cpath fill='%230e2b49' opacity='.24' d='M0 106l40 9 25 13 21 2 25 12 26 1 30 10 31-4 22 4 33-11 38 4 26 11 36 5 44 21 135 25H0zm1440-5-47 20-40 2-72 30-21 2-23 11-57 4-61 23-66 12 387 4z'/%3E%3Cpath fill='%230b243d' opacity='.32' d='M0 162l42-2 19 8 20 3 57 21 23 1 121 18H0zm1440 8-45 4-29 9-41-1-41 10-137 19h293z'/%3E%3Cpath opacity='.34' fill='%23d8efff' d='M0 212h462l-220 1zM980 211h460l-288 2zM105 224h104l-42 1.4zM62 235h119l-48 1zM175 247h164l-62 2zM1250 226h110l-37 1.5zM1030 239h266l-148 1.4zM1280 251h130l-85 1zM1190 265h115l-66 1.3z'/%3E%3C/svg%3E");
+  background:var(--table-lake) center 43%/100% 43% no-repeat,var(--desk);
   .stack .sleeve {
     border:1px solid #e4f0fa61; box-shadow:0 7px 18px -9px #0b203139;
   }

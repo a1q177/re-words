@@ -38,7 +38,9 @@ import { Practice } from './Practice.tsx'
 import './practice.css'
 import './glass.css'
 import { NavLens } from './NavLens.tsx'
+import { GlassLight } from './GlassEffects.tsx'
 import './glass-deck.css'
+import './glass-shelf.css'
 import { dailyPlan, planFor } from './learning.ts'
 import { useStudyTime } from './studyTime.ts'
 
@@ -307,6 +309,7 @@ function App() {
   const atTable = path === '/study' && data?.session?.mode === 'cards' && data.session.purpose !== 'spelling' && data.session.purpose !== 'dictation' && data.session.position < data.session.items.length
   const inReader=path==='/study' && data?.session?.mode==='book' && data.session.position<data.session.items.length
   return <div className={atTable ? 'app at-table' : inReader ? 'app in-reader' : 'app'}>
+    <GlassLight/>
     <a className="skip-link" href="#main-content" onClick={(event) => {
       event.preventDefault()
       document.getElementById('main-content')?.focus()
@@ -320,7 +323,7 @@ function App() {
       <div className="sidebar-bottom"><span className="local-icon"><HardDrive size={17}/></span><span><strong>本地词库</strong><small>保存在此浏览器</small></span></div>
     </aside>
     <div className="workspace">
-      <header className="topbar"><div className="topbar-inner">
+      <header className="topbar" data-page={path}><div className="topbar-inner">
         <a className="mobile-brand brand" href="#/"><img className="brand-mark" src="./mark.svg" alt=""/><strong>词页</strong></a>
         <span className="top-location">{path.startsWith('/practice') ? '专项练习' : path === '/study' ? '学习' : path === '/import' ? '导入' : navigation.find(({ key }) => key === selectedNav)?.label ?? '词页'}</span>
         <div className="top-tools">

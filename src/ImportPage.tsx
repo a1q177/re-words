@@ -1,3 +1,4 @@
+import { NavLens } from './NavLens.tsx'
 import { useState } from 'react'
 import { AlertCircle, FileText, FolderUp, Upload, X } from 'lucide-react'
 import type { Book, Entry } from './model.ts'
@@ -53,7 +54,7 @@ export function ImportPage({ books, commit, install }: { books: Book[]; commit: 
     <div className="page-heading"><div><h1>导入词书</h1><p className="page-intro">导入自己的词汇表，或直接选择内置词书。</p></div></div>
     <section className="panel import-panel">
       <div className="section-head"><div><h2>添加内容</h2><p>文件在当前浏览器中读取和保存。</p></div></div>
-      <div className="segmented" aria-label="导入方式">
+      <div className="segmented" aria-label="导入方式"><NavLens active={mode}/>
         <button type="button" aria-pressed={mode === 'file'} onClick={() => setMode('file')}><FolderUp size={17}/> TXT 文件</button>
         <button type="button" aria-pressed={mode === 'paste'} onClick={() => setMode('paste')}><FileText size={17}/> 粘贴文本</button>
         <button type="button" aria-pressed={mode === 'college'} onClick={() => setMode('college')}>内置词书</button>

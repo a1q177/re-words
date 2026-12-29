@@ -1,0 +1,138 @@
+/* Artwork is only for default covers. Uploaded images and personalised
+   lettering keep their own background and aspect ratio. */
+:root[data-surface=glass] .app {
+  .volume.illustrated {
+    background:linear-gradient(90deg,#101a4238,#ffffff50 4%,#0b153733 7%,transparent 10%),
+      linear-gradient(130deg,#ffffff25,transparent 46%),var(--scene) center / cover;
+    padding-top:.115em;
+    border-radius:.042em .09em .09em .042em;
+    text-shadow:0 .012em .04em #07173c29;
+    box-shadow:inset 0 1px 1px #ffffffab,inset 0 -1px 2px #1223504d,
+      1px 2px 0 #f9faff,1px 3px 0 var(--b),0 .09em .14em -.05em #0a204955;
+  }
+  .illustrated.indigo { --scene:url('./covers/alpine.svg?inline'); }
+  .illustrated.amber { --scene:url('./covers/tuscany.svg?inline'); }
+  .illustrated.sea { --scene:url('./covers/beacon.svg?inline'); }
+  .illustrated.plum { --scene:url('./covers/moonrise.svg?inline'); }
+  .illustrated > svg { display:none; }
+  .illustrated > span { font:600 .097em/1.25 Georgia,serif; letter-spacing:.2em; padding-left:.2em; }
+  .illustrated > b { font:normal .404em/1 Georgia,serif; letter-spacing:-.035em; padding-right:.035em; }
+  :is(.catalog,.my-shelf) .section-head h2,.continue-list h2 {
+    font-size:clamp(1.14rem,1.65vw,1.36rem); font-weight:670; letter-spacing:.015em;
+  }
+  .volumes { gap:clamp(10px,1.6cqw,18px); }
+  :is(.volume-option,.book-tile) {
+    position:relative; isolation:isolate;
+    .shelf-glass {
+      display:none; position:absolute; inset:0; z-index:-2;
+      /* The engine updates its pixel size a frame after a grid reflow. */
+      max-width:100%; max-height:100%;
+      pointer-events:none; border-radius:inherit; transition:opacity .22s;
+    }
+    &[data-glass-ready=live] .shelf-glass { display:block; opacity:.4; }
+    &[data-glass-ready=live]:is(:hover,:focus-within) .shelf-glass { opacity:.62; }
+  }
+  .volume-option {
+    --tint:#6aa6ff38;
+    background:var(--edge-shine),radial-gradient(ellipse at 50% -6%,var(--tint),transparent 71%),var(--glass-fill);
+    padding:17px; gap:19px;
+  }
+  .volume-option[data-accent=amber] { --tint:#ffb86a40; }
+  .volume-option[data-accent=sea] { --tint:#58e2c63b; }
+  .volume-option[data-accent=plum] { --tint:#c69bff42; }
+  .volume-option .volume { font-size:78px; }
+  .volume-option .cover-hit { border-radius:7px; flex:none; }
+  .volume-option h3 { font-weight:650; font-size:clamp(.97rem,1.6cqw,1.1rem); letter-spacing:0; }
+  .volume-option p { color:var(--muted); font-size:clamp(.8rem,1.27cqw,.87rem); margin:4px 0 13px; }
+  .volume-actions { gap:clamp(12px,1.5cqw,16px); flex-wrap:wrap; }
+  .volume-option .volume-actions .button.primary {
+    color:var(--blue-dark); background:var(--edge-shine),var(--glass-fill);
+    box-shadow:var(--button-shadow); border:1px solid var(--glass-line);
+    padding:7px clamp(11px,1.4cqw,15px); gap:4px; min-height:38px; font-size:.87rem; text-shadow:none;
+  }
+  .volume-option .volume-actions .text-link {
+    min-height:38px; color:var(--sub); font-size:.87rem; font-weight:540;
+  }
+  .volume-option .volume-actions .text-link:hover { color:var(--blue-dark); }
+  .source-line { margin-top:16px; line-height:1.7; }
+  .book-tile:only-child { grid-column:1/-1; }
+  .library-grid .book-tile { gap:18px; }
+  .book-tile .volume { font-size:59px; }
+  .book-tile-main { grid-template-columns:1fr auto; align-items:center; gap:4px 10px; }
+  .book-tile-main > :is(strong,span:nth-child(2)) { grid-column:1/-1; text-wrap:pretty; }
+  .book-tile-main .book-progress { margin-top:0; background:var(--border); }
+  .book-tile-main .book-progress span { background:var(--accent); }
+  .book-tile-main .book-percent { font-weight:600; font-variant-numeric:tabular-nums; }
+}
+
+/* The same shelf can sit in a full page or a narrow import panel. Odd
+   counts use rows on phones so the last book never ends up on its own. */
+@container (min-width: 326px) {
+  :root[data-surface=glass] .app .volumes:is([data-count="2"],[data-count="4"]) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    .volume-option {
+      flex-direction:column; text-align:center;
+      padding:clamp(14px,2cqw,22px) 8px clamp(10px,1.6cqw,18px); gap:clamp(11px,1.55cqw,17px);
+    }
+    .volume { font-size:clamp(72px,min(9.6cqw,11.5vh),106px); }
+    .volume-actions { justify-content:center; }
+  }
+}
+@container (min-width: 610px) {
+  :root[data-surface=glass] .app .volumes:is([data-count="2"],[data-count="4"]) {
+    .volume-option { flex-direction:row; text-align:left; padding:18px 14px; gap:17px; }
+    .volume { font-size:76px; }
+  }
+  :root[data-surface=glass] .app .volumes[data-count="3"] {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    .volume-option { flex-direction:column; text-align:center; padding:clamp(16px,2cqw,22px) 8px; gap:16px; }
+    .volume { font-size:clamp(77px,min(9.6cqw,11.5vh),106px); }
+    .volume-actions { justify-content:center; }
+  }
+}
+@container (min-width: 810px) {
+  :root[data-surface=glass] .app .volumes[data-count="4"] {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    .volume-option { flex-direction:column; text-align:center; padding:2cqw 8px 1.6cqw; }
+    .volume { font-size:clamp(77px,min(9.6cqw,11.5vh),106px); }
+  }
+}
+@container (max-width: 409px) {
+  :root[data-surface=glass] .app {
+    .volumes:is([data-count="2"],[data-count="4"]) .volume-option { padding-block:12px 9px; gap:10px; }
+    .volumes:is([data-count="2"],[data-count="4"]) .volume { font-size:68px; }
+    .volume-option h3 { font-size:clamp(.88rem,4cqw,1rem); }
+    .volume-option p { font-size:.755rem; margin:2px 0 6px; }
+    .volume-actions { gap:9px; }
+    .volume-option .volume-actions .button.primary { padding-inline:9px; font-size:.83rem; }
+    .volume-option .volume-actions .text-link { padding:5px; font-size:.83rem; }
+    .volume-actions .text-link svg { display:none; }
+  }
+}
+@container (max-width: 325px) {
+  :root[data-surface=glass] .app {
+    .volume-option { padding:14px 12px; gap:14px; }
+    .volume-option .volume { font-size:65px; }
+    .volume-option h3 { font-size:.96rem; }
+  }
+}
+@media (max-width: 365px) {
+  :root[data-surface=glass] .app {
+    .library-grid .book-tile { gap:11px; padding:13px; }
+    .book-tile .volume { font-size:49px; }
+    .book-tile-main > span:not(.book-progress) { font-size:.76rem; }
+  }
+}
+@media (min-width: 910px) {
+  :root[data-surface=glass] .app .book-tile:only-child {
+    .book-tile-main { grid-template-columns:1fr 28% auto; column-gap:16px; }
+    .book-tile-main > :is(strong,span:nth-child(2)) { grid-column:1; }
+    .book-progress { grid-area:1/2/3/3; }
+    .book-percent { grid-area:1/3/3/4; }
+  }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  :root[data-surface=glass] .app .volume-option:hover .illustrated {
+    transform:perspective(440px) rotateY(-12deg) rotate(-3deg) translateY(-3px);
+  }
+}

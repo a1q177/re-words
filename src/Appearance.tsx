@@ -1,3 +1,4 @@
+import { NavLens } from './NavLens.tsx'
 import { CardThemeButton } from './CardThemePicker.tsx'
 import { readCardTheme, readSurface } from './cardThemes.ts'
 import { useState } from 'react'
@@ -36,7 +37,7 @@ export function Appearance() {
   return <section className="panel appearance" id="appearance">
     <div className="section-head"><div><h2><Palette size={19}/>页面主题</h2>
       <p>页面配色、卡片主题与阅读纸张可以分别设置。</p></div></div>
-    <div className="surface-options segmented" role="group" aria-label="网站外观">
+    <div className="surface-options segmented" role="group" aria-label="网站外观"><NavLens active={surface}/>
       {(['glass','original'] as const).map(s=>
         <button key={s} type="button" aria-pressed={s===surface} onClick={()=>{
           root.dataset.surface=s
@@ -46,7 +47,7 @@ export function Appearance() {
           applyTheme()
         }}>{s==='glass'?<><Droplets size={17}/>液态玻璃</>:<><PanelsTopLeft size={17}/>原版</>}</button>)}
     </div>
-    <div className="segmented appearance-mode" role="group" aria-label="显示模式">
+    <div className="segmented appearance-mode" role="group" aria-label="显示模式"><NavLens active={mode}/>
       {modes.map((key,i)=>{
         const Icon = modeIcons[i]
         return <button key={key} aria-pressed={key===mode} onClick={()=>{

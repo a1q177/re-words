@@ -1,3 +1,4 @@
+import { NavLens } from './NavLens.tsx'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Bookmark, ChevronRight, Headphones, ListRestart, PencilLine, Play, RotateCcw, Volume2, WalletCards } from 'lucide-react'
 import { Dialog, Empty, Listen, lookupTrack, Select } from './ui.tsx'
@@ -55,7 +56,7 @@ export function Practice({data,start,initial}:{data:Data; start:(s:Session)=>voi
       </Select></div>
     {existing.map(s=><button className="resume-line" key={s.id} onClick={()=>start(s)}>继续{s.title}<span>{s.position+1} / {s.items.length} →</span></button>)}
     <section className="panel practice-panel">
-      <div className="practice-tabs" role="group" aria-label="练习范围">{(['starred','mistakes','all'] as const).map(id=>
+      <div className="practice-tabs" role="group" aria-label="练习范围"><NavLens active={source}/>{(['starred','mistakes','all'] as const).map(id=>
         <button key={id} aria-pressed={source===id} onClick={()=>{setSource(id);setVisible(30);setQuery('');setRandom(id!=='mistakes')}}>
           {id==='all'?'全部词':exerciseLabels[id]}<b>{lists[id].length}</b>
         </button>)}</div>

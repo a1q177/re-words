@@ -1,3 +1,4 @@
+import { NavLens } from './NavLens.tsx'
 import { useId, useMemo, useState } from 'react'
 import { ChartSpline, CircleHelp } from 'lucide-react'
 import { forecast, sampleCount } from './forecast.ts'
@@ -24,7 +25,7 @@ export function Forecast({ events, now }: { events: ReviewEvent[]; now: Date }) 
     <div className="forecast-title"><div><h2><ChartSpline size={21}/>记忆曲线
       <button className="read-icon" aria-label="查看曲线说明" aria-expanded={help} onClick={()=>setHelp(!help)}><CircleHelp size={17}/></button></h2>
       <p>{events.length ? '基于 '+events.length+' 张词卡最近一次评分的估算' : '示例 · 首次选择「确定记得」后的预测'}</p></div>
-      <div className="reader-tabs" role="group" aria-label="预测范围">{([1,7,30] as const).map(d=>
+      <div className="reader-tabs" role="group" aria-label="预测范围"><NavLens active={days}/>{([1,7,30] as const).map(d=>
         <button key={d} aria-pressed={d===days} onClick={()=>{setDays(d);setPoint(sampleCount)}}>{d===1?'24 小时':d+' 天'}</button>)}</div>
     </div>
     {help && <p className="forecast-help">纵轴是模型估算的平均回忆率，横轴是从现在起的时间。绿色线假设到期时都能独立想起，已到期的卡片从现在开始复习。灰色虚线假设不再复习。估算无法代替实际测试，查看曲线不会改变复习计划。</p>}

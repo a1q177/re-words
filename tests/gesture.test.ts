@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DRAG_DEAD_ZONE, resistedDrag, scrollingVertically, swipeCommit, swipeOriginAllowed } from '../src/gesture.ts'
+import { DRAG_DEAD_ZONE, inwardDrag, pageSwipe, resistedDrag, scrollingVertically, swipeCommit, swipeDistance, swipeOriginAllowed } from '../src/gesture.ts'
 import { ratingForDirection, swipeLabel } from '../src/cardDeck.ts'
 import { defaults, readDeckOptions, saveDeckOptions } from '../src/deckOptions.ts'
 
@@ -21,6 +21,36 @@ test('reverse swaps only the two swipe directions, including the revealed card a
   assert.equal(swipeLabel(true,true,true),'待强化')
   assert.equal(swipeLabel(false,true,true),'记错了')
   assert.equal(swipeLabel(false,false,true),'不记得')
+})
+
+test('tablet margins accept inward motion only, returning to the start cancels a rating',()=>{
+  for(const edge of ['left','right'] as const){
+    const sign=edge==='left'?1:-1
+    const forward=inwardDrag(sign*115,edge)
+    assert.equal(forward,sign*115)
+    assert.equal(swipeCommit(forward,0,448,600),true)
+    assert.equal(ratingForDirection(forward<0,false),edge==='left'?'known':'again')
+    assert.equal(ratingForDirection(forward<0,true,true),edge==='left'?'again':'hard')
+    assert.equal(swipeCommit(inwardDrag(0,edge),0,448,600),false)
+    assert.equal(inwardDrag(-sign*115,edge),0)
+  }
+  assert.equal(inwardDrag(-115),-115)
+  assert.equal(inwardDrag(115),115)
+})
+
+test('tablet edges use the card threshold while paper keeps its stricter direction guard',()=>{
+  for(const width of [370,440,448]){
+    for(const mode of ['normal','quick','careful'] as const){
+      const distance=swipeDistance(width,mode)
+      assert.equal(swipeCommit(distance-1,0,width,800,mode),false)
+      assert.equal(swipeCommit(-distance,0,width,800,mode),true)
+    }
+  }
+  assert.equal(pageSwipe(-59,0),false)
+  assert.equal(pageSwipe(60,-32),true)
+  assert.equal(pageSwipe(60,35),false)
+  assert.equal(pageSwipe(inwardDrag(-80,'right'),20),true)
+  assert.equal(pageSwipe(inwardDrag(-80,'left'),20),false)
 })
 
 test('unavailable device preference storage leaves every setting usable with its default', () => {
@@ -49,7 +79,7 @@ test('phone preferences round-trip per site, rejecting unsupported settings indi
 })
 
 test('phone gestures leave either system edge and zoomed pages alone', () => {
-  for (const width of [320, 360, 430, 800]) {
+  for (const width of [320, 360, 430, 800, 1024, 1366]) {
     assert.equal(swipeOriginAllowed(12, width), false)
     assert.equal(swipeOriginAllowed(width - 16, width), false)
     assert.equal(swipeOriginAllowed(24, width), true)
