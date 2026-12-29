@@ -39,6 +39,15 @@
 .choice-row { justify-content:space-between; cursor:pointer; user-select:none; -webkit-user-select:none; }
 .choice-row[data-highlighted] { background:color-mix(in srgb,currentColor 10%,transparent); }
 .choice-row[data-selected] { font-weight:680; }
+.choice-trigger[data-book-picker] .choice-value { color:var(--selection-ink); font-weight:650; }
+.choice-panel[data-book-picker] .choice-row[data-selected] {
+  color:var(--selection-ink);
+  background:var(--edge-shine),linear-gradient(var(--lens-fill),var(--lens-fill)),var(--lens-base);
+  box-shadow:inset 0 1px 2px var(--lens-flash),inset 0 0 0 1px var(--glass-line),0 1px 3px #13294d1a;
+}
+.choice-panel[data-book-picker] .choice-row[data-selected][data-highlighted] {
+  outline:1px solid var(--lens-fill); outline-offset:-1px;
+}
 .choice-row[data-disabled] { cursor:default; opacity:.45; }
 .choice-row svg { display:block; }
 .choice-row strong { font-weight:750; }

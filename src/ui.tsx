@@ -22,7 +22,7 @@ export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: 
   </div>
 }
 
-export type SelectProps = {label:string; value:string; change:(value:string)=>void; children:ReactNode; compact?:boolean}
+export type SelectProps = {label:string; value:string; change:(value:string)=>void; children:ReactNode; compact?:boolean; bookPicker?:boolean}
 
 function NativeSelect({label,value,change,children,compact}:SelectProps) {
   const field=<select aria-label={label} value={value} onChange={event=>change(event.target.value)}>{children}</select>

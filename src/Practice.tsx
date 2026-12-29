@@ -1,5 +1,6 @@
 import { GlassButton, GlassLink } from './GlassControls.tsx'
 import { NavLens } from './NavLens.tsx'
+import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, Headphones, PencilLine, Play, RotateCcw, Volume2, WalletCards, Languages, WholeWord, Timer, TextCursorInput, Split } from 'lucide-react'
 import { Dialog, Empty, Listen, lookupTrack, Select } from './ui.tsx'
@@ -57,14 +58,15 @@ export function Practice({data,start,initial}:{data:Data; start:(s:Session)=>voi
     } else if (existing.some(s=>s.purpose===mode)) setPending(next)
     else start(next)
   }
-  const main=quizPurposes.find(mode=>mode===initial)
-  const primary:Exercise[]=initial==='dictation'?['dictation','spelling']:['spelling','dictation']
-  if (mistakes || source==='starred') primary.unshift(mistakes?'mistakes':'starred')
+  const modes:Exercise[]=['spelling','dictation',...quizPurposes]
+  const cards=mistakes || source==='starred'
+  if (cards) modes.unshift(mistakes?'mistakes':'starred')
+  const main=cards ? modes[0] : modes.find(mode=>mode===initial) ?? 'spelling'
   const reset=()=>{setMessage('');setVisible(30)}
   return <>
     <div className="page-heading practice-heading"><div><p className="context-label"><a href="#/books">我的词书</a> / {source==='all'?'全部词':'专项练习'}</p>
       <h1>{source==='all'?'专项练习':source==='recent'?'最近七天错词':sources[source]}</h1></div>
-      <Select label="练习词书" value={book} change={v=>{setBook(v);reset()}}>
+      <Select bookPicker label="练习词书" value={book} change={v=>{setBook(v);reset()}}>
         <option value="">全部词书</option>{data.books.map(b=><option key={b.id} value={b.id}>{b.title}</option>)}
       </Select></div>
     {resume && resumeButton(resume)}
@@ -73,10 +75,19 @@ export function Practice({data,start,initial}:{data:Data; start:(s:Session)=>voi
       {existing.filter(s=>s!==resume).map(resumeButton)}
     </details>}
     <section className="panel practice-panel">
-      <div className="practice-tabs" role="group" aria-label="练习范围"><NavLens active={source}/>{(['starred','mistakes','recent','all'] as const).map(id=>
-        <button key={id} aria-pressed={source===id} onClick={()=>{setSource(id);reset();setQuery('');setRandom(id!=='mistakes' && id!=='recent')}}>
-          {sources[id]}<b>{lists[id].length}</b>
-        </button>)}</div>
+      <SegmentedControl<Pool> className="practice-tabs" aria-label="练习范围" value={source} loop onValueChange={id=>{
+        if (!id || id===source) return
+        setSource(id)
+        reset()
+        setQuery('')
+        setRandom(id!=='mistakes' && id!=='recent')
+      }}>
+        <NavLens active={source} surface="hybrid"/>
+        {(['starred','mistakes','recent','all'] as const).map(id=>
+          <SegmentedControlItem key={id} value={id} aria-label={sources[id]+'，'+lists[id].length+' 词'}>
+            <span>{sources[id]}</span><b>{lists[id].length}</b>
+          </SegmentedControlItem>)}
+      </SegmentedControl>
       <p className="quiet">{hints[source]}</p>
       {!lists[source].length ? <Empty title={source==='starred'?'还没有生词':source==='recent'?'近七天没有错词':mistakes?'还没有错词':'还没有词条'}
         text={source==='starred'?'在卡片背面或阅读时点书签，也可以在全站查词中收藏。':source==='recent'?'想复习更早的错词，可以查看错词本。':'选择词书开始学习后再来看看。'}
@@ -92,19 +103,13 @@ export function Practice({data,start,initial}:{data:Data; start:(s:Session)=>voi
           </Select>}
           <label className="check"><input type="checkbox" checked={random} onChange={e=>setRandom(e.target.checked)}/>乱序</label>
         </div>
-        <div className={'actions practice-actions'+(primary.length===2?' short':'')}>
-          {primary.map((mode,i)=>{
+        <div className={'practice-actions'+(cards?' with-cards':'')} role="group" aria-label="练习方式">
+          {modes.map(mode=>{
             const Icon=icons[mode]
-            return <GlassButton key={mode} disabled={!n} className={'button '+(i || main?'secondary':'primary')} onClick={()=>begin(mode)}><Icon size={16}/>{mode==='starred'||mode==='mistakes'?'卡片':exerciseLabels[mode]}</GlassButton>
+            return <GlassButton key={mode} disabled={!n} className={'button '+(main===mode?'primary':'secondary')} onClick={()=>begin(mode)}>
+              <Icon size={16}/>{mode==='starred'||mode==='mistakes'?'卡片':exerciseLabels[mode]}</GlassButton>
           })}
           <GlassButton className="button secondary" disabled={!n} onClick={()=>setPlayer((random?randomOrder(rows):rows).slice(0,n))}><Play size={16}/>连播</GlassButton>
-        </div>
-        <div className="quiz-modes" role="group" aria-label="更多题型">
-          {quizPurposes.map(mode=>{
-            const Icon=icons[mode]
-            return <button type="button" key={mode} disabled={!n} data-main={main===mode} onClick={()=>begin(mode)}>
-              <Icon size={17}/>{exerciseLabels[mode]}</button>
-          })}
         </div>
         {message && <p className="inline-error" role="status">{message}</p>}
         <p className="quiet">本轮最多 {n} 词，自动跳过不适用的词条。限时回忆每题 {rapidSeconds} 秒。确认评分后更新复习计划，连播不计分。</p>

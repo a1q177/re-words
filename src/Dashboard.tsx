@@ -17,13 +17,13 @@ import './dashboard-plan.css'
 
 export function bookUrl(book: Book) { return '#/books/'+encodeURIComponent(book.id) }
 
-export function BookTile({ book, studied }: { book: Book; studied: number }) {
+export function BookTile({ book, studied, planned }: { book: Book; studied: number; planned:boolean }) {
   const { words:{size:words}, sections } = entryIndex(book)
   const percent = Math.min(100, studied*100/(words || 1))
-  return <a className="book-tile" href={bookUrl(book)}>
+  return <a className="book-tile" data-planned={planned||undefined} href={bookUrl(book)}>
     <ShelfGlass key={book.cover?.color}/>
     <Cover id={book.id} cover={book.cover}/>
-    <span className="book-tile-main"><strong>{book.title}</strong>
+    <span className="book-tile-main"><strong>{book.title}{planned && <Check size={15} aria-label="每日学习词书" strokeWidth={3}/>}</strong>
       <span>已学 {numberLabel(studied)} / {numberLabel(words)} 个词{sections ? ' · '+sections+' 个小节' : ''}</span>
       <span className="book-progress"><span style={{width:percent+'%'}}/></span>
       <span className="glass-only book-percent">{percent>0 && percent<1 ? '<1' : Math.floor(percent)}%</span>
@@ -38,7 +38,7 @@ function PlanDialog({data,save,close}: {data:Data; save:(v:Plan)=>void; close:()
   const exam = plan.examDate && plan.examDate > dayKey(new Date())
   return <Dialog title="调整每日计划" onClose={close}>
     <div className="dialog-body plan-form">
-      <Select label="新词词书" value={plan.bookId} change={bookId=>setPlan({...plan,bookId,examDate:bookId===original.bookId?original.examDate:undefined})}>
+      <Select bookPicker label="新词词书" value={plan.bookId} change={bookId=>setPlan({...plan,bookId,examDate:bookId===original.bookId?original.examDate:undefined})}>
         {data.books.map(b=><option key={b.id} value={b.id}>{b.title}</option>)}
       </Select>
       {exam && <div className="plan-exam"><p>考前动态计划 · {plan.examDate} 考试。每天按剩余时间调整，考试当天恢复下方词量。</p>
@@ -147,19 +147,20 @@ export function Dashboard({data,install,start,save,showGuide}: Props) {
         <span>{progress(s)}</span><ChevronRight size={17}/>
       </button>)}</section>}
     <section className="my-shelf"><div className="section-head"><h2>我的词书</h2><a href="#/books" className="text-link">全部词书 <ArrowRight size={15}/></a></div>
-      <div className="library-grid">{[...new Set([book,last??book,...data.books])].slice(0,2).map(b=><BookTile key={b.id} book={b} studied={studiedCount(data,b)}/>)}</div>
+      <div className="library-grid">{[...new Set([book,last??book,...data.books])].slice(0,2).map(b=><BookTile key={b.id} book={b} planned={b===book} studied={studiedCount(data,b)}/>)}</div>
     </section>
     {editing && <PlanDialog data={data} save={save} close={()=>setEditing(false)}/>}
   </>
 }
 
 export function Library({data,install}:Pick<Props,'data'|'install'>) {
+  const {bookId}=planFor(data)
   return <>
     <div className="page-heading library-heading"><div><h1>我的词书</h1><p className="page-intro">按章节阅读，或用卡片自由练习。</p></div>
       <GlassLink className="button secondary compact" href="#/import"><Upload size={16}/>导入词书</GlassLink></div>
     {!!data.books.length && <PracticeLinks/>}
     {!!data.books.length && <div className="library-grid">{[...data.books].reverse().map(b=>
-      <BookTile key={b.id} book={b} studied={studiedCount(data,b)}/>)}</div>}
+      <BookTile key={b.id} book={b} planned={b.id===bookId} studied={studiedCount(data,b)}/>)}</div>}
     <College books={data.books} install={install}/>
   </>
 }

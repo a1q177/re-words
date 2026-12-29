@@ -15,7 +15,7 @@ import './glass-select.css'
 
 const styleAt=(i:number)=>({'--glass-i':i} as CSSProperties)
 
-export default function GlassSelect({label,value,change,children,compact}:SelectProps) {
+export default function GlassSelect({label,value,change,children,compact,bookPicker}:SelectProps) {
   const palette=useGlassPalette()
   const popup=useGlassPopup({matchWidth:true,tempo:'quick',surface:'hybrid'})
   const [query,setQuery]=useState('')
@@ -47,14 +47,14 @@ export default function GlassSelect({label,value,change,children,compact}:Select
     {...(search?{filter,onQueryChange:setQuery}:{})}>
     <div className="control glass-choice">
       {!compact && <SelectLabel className="choice-label">{label}</SelectLabel>}
-      <SelectTrigger className="choice-trigger" data-glass-host={palette?'select':undefined}
+      <SelectTrigger className="choice-trigger" data-glass-host={palette?'select':undefined} data-book-picker={bookPicker||undefined}
         aria-label={label} title={byValue.get(value)?.text}>
         {palette && <GlassPopupAnchor popup={popup}/>}
         <SelectValue className="choice-value"/>
         <ChevronDown size={16}/>
       </SelectTrigger>
     </div>
-    <SelectContent className="choice-panel" data-glass-popup="" data-glass-skip=""
+    <SelectContent className="choice-panel" data-glass-popup="" data-glass-skip="" data-book-picker={bookPicker||undefined}
       data-glass-off={palette?undefined:''} sideOffset={12}>
       {palette && <GlassPopupSurface popup={popup}/>}
       {search ? <div data-glass-list="" className="choice-searchable">

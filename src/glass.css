@@ -214,7 +214,7 @@
   .practice-links a:first-child svg { background:#d8f3ec; color:#168067; }
   .practice-links a:nth-child(2) svg { background:#ffeada; color:#bd602f; }
   .practice-links a:nth-child(4) svg { background:#eee6ff; color:#704bb1; }
-  .editor-sense,.own-words,.paste-label textarea,.task-icon,.lookup-online,.heat-0,.practice-tabs button:not([aria-pressed=true]) {
+  .editor-sense,.own-words,.paste-label textarea,.task-icon,.lookup-online,.heat-0 {
     background-color:var(--glass-thin); border-color:var(--glass-line);
   }
   .page-intro { line-height:1.65; text-wrap:pretty; }

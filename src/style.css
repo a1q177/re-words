@@ -178,6 +178,7 @@ input[type="checkbox"] { accent-color: var(--blue); }
 .green-cover { background: linear-gradient(150deg,#62a799,#3b8576); }
 .book-tile-main { flex: 1; min-width: 0; display: grid; gap: 5px; }
 .book-tile-main strong { font-size: 1rem; color: var(--ink); overflow-wrap: anywhere; }
+.book-tile-main strong svg { margin-inline-start:5px; vertical-align:-.12em; color:var(--blue-dark); }
 .book-tile-main > span:not(.book-progress), .book-tile-end { color: var(--sub); font-size: .8rem; }
 .book-progress { display: block; height: 4px; border-radius: 50px; background: #e9eef8; width: min(100%, 160px); margin-top: 3px; }
 .book-progress span, .progress-track span { height: 100%; display: block; border-radius: 50px; min-width: 0; background: #4673eb; transition: width .2s ease; }

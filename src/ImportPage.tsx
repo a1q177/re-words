@@ -90,7 +90,7 @@ export function ImportPage({ books, commit, install }: { books: Book[]; commit: 
         {(files.length > 1 || (files.length && pasted.trim())) ? <button className="text-link" onClick={() => { setFiles([]); setPasted(''); setPreview(null) }}>清空选择</button> : null}
       </div>}
       <div className="import-controls">
-        <Select label="保存到" value={bookId} change={id => { setBookId(id); setPreviewPage(0) }}><option value="">创建新词书</option>
+        <Select bookPicker label="保存到" value={bookId} change={id => { setBookId(id); setPreviewPage(0) }}><option value="">创建新词书</option>
           {books.map((book) => <option key={book.id} value={book.id}>加入 {book.title}</option>)}
         </Select>
         {!bookId && <label className="control"><span>词书名称</span><input value={title} maxLength={80}

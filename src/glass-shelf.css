@@ -58,6 +58,11 @@
   .source-line { margin-top:16px; line-height:1.7; }
   .book-tile:only-child { grid-column:1/-1; }
   .library-grid .book-tile { gap:18px; }
+  .book-tile[data-planned] {
+    background:var(--edge-shine),linear-gradient(120deg,var(--lens-fill),transparent 130%),var(--glass-fill);
+    box-shadow:inset 0 0 0 1px var(--lens-fill),var(--card-shadow);
+  }
+  .book-tile[data-planned] :is(strong,.book-percent) { color:var(--selection-ink); }
   .book-tile .volume { font-size:59px; }
   .book-tile-main { grid-template-columns:1fr auto; align-items:center; gap:4px 10px; }
   .book-tile-main > :is(strong,span:nth-child(2)) { grid-column:1/-1; text-wrap:pretty; }

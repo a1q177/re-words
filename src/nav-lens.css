@@ -1,6 +1,7 @@
 .nav-lens { display:none; }
 
 :root[data-surface=glass] {
+  --selection-ink:var(--blue-dark);
   --lens-fill:#80b6ff59;
   --lens-flash:#ffffffb8;
   --lens-base:#ffffff70;
@@ -11,6 +12,9 @@
 :root[data-surface=glass][data-scheme=dark] {
   --lens-flash:#ffffff47;
   --lens-base:#04112877;
+  @supports (color:color-mix(in srgb,white,black)) {
+    --selection-ink:color-mix(in srgb,var(--blue-dark) 58%,white);
+  }
 }
 :root[data-surface=glass] :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits) {
   position:relative;
@@ -62,11 +66,27 @@
 :root[data-surface=glass] .app .nav-lens ~ button[aria-pressed] {
   position:relative; border-color:transparent; border-radius:22px;
 }
-:root[data-surface=glass] .app :is(.sample-tabs,.plan-limits,.practice-tabs) .nav-lens ~ button:not([aria-pressed=true]) {
+:root[data-surface=glass] .app :is(.sample-tabs,.plan-limits) .nav-lens ~ button:not([aria-pressed=true]) {
   background:var(--glass-thin); color:var(--sub); border-color:var(--border);
 }
-:root[data-surface=glass] .app :is(.segmented,.reader-tabs,.report-period,.practice-tabs,.sample-tabs,.plan-limits) .nav-lens[data-ready] ~ button[aria-pressed=true] {
+:root[data-surface=glass] .app :is(.segmented,.reader-tabs,.report-period,.sample-tabs,.plan-limits) .nav-lens[data-ready] ~ button[aria-pressed=true] {
   background:transparent; color:var(--blue-dark); box-shadow:none; font-weight:650; border-color:transparent;
+}
+/* A single track under the practice options. The moving lens paints its own
+   selected text, so the real labels keep their resting ink during travel. */
+:root[data-surface=glass] .app .practice-tabs {
+  gap:0; padding:4px; border-radius:999px; background:var(--glass-thin);
+  box-shadow:inset 0 1px 3px #19355f26,inset 0 0 0 1px var(--glass-line),0 1px 1px var(--glass-glint);
+  button[role=radio] {
+    position:relative; background:transparent; border:none; border-radius:999px;
+    padding-block:6px; min-width:0; flex-wrap:nowrap; line-height:1.35;
+    transition:none; color:var(--sub); -webkit-tap-highlight-color:transparent;
+  }
+  button[role=radio]:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
+  button[aria-checked=true] { font-weight:660; }
+  &:not([data-glass-traveling],[data-sliding]) button[aria-checked=true],
+  &[data-sliding]:not([data-glass-moving]) button[data-preview] { color:var(--selection-ink); }
+  .nav-lens { background-color:var(--blue-pale); color:var(--selection-ink); }
 }
 :root[data-surface=glass] .app nav:is(.desktop-nav,.mobile-nav) > a {
   position:relative;
@@ -150,5 +170,10 @@
 }
 @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
   :root[data-surface=glass] .app .nav-lens { background:var(--blue-pale); box-shadow:inset 0 0 0 1px currentColor; }
+  :root[data-surface=glass] .app .practice-tabs { background:var(--white); }
+  :root[data-surface=glass] .app .practice-tabs button[aria-checked=true] { box-shadow:inset 0 0 0 1px currentColor; }
   :root[data-surface=glass] .app nav.mobile-nav { background:var(--white); backdrop-filter:none; }
+}
+@media (forced-colors:active) {
+  :root[data-surface=glass] .app .practice-tabs button[aria-checked=true] { border:2px solid Highlight; }
 }

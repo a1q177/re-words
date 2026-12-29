@@ -1,7 +1,7 @@
 import { Suspense, useLayoutEffect, useRef, type RefObject } from 'react'
-import { lazyGlass } from './GlassControls.tsx'
+import { GlassLayer, lazyGlass } from './GlassControls.tsx'
 import { useGlassPalette, useGlassSurface } from './GlassEffects.tsx'
-import { sidebarCenter, snapIndex, type GlassGesture } from './glassSelection.ts'
+import { activeGlassItem, glassItem, sidebarCenter, snapIndex, type GlassGesture } from './glassSelection.ts'
 import { swipeOriginAllowed } from './gesture.ts'
 import './nav-lens.css'
 
@@ -11,7 +11,7 @@ type GestureRef=RefObject<GlassGesture|null>
 
 function connect(lens: HTMLSpanElement, gesture:GestureRef) {
   const bar = lens.parentElement!
-  const selected = bar.querySelector<HTMLElement>(':scope > a[aria-current="page"], :scope > button[aria-pressed=true]')
+  const selected = bar.querySelector<HTMLElement>(activeGlassItem)
   if (!selected) return
 
   // Keep the glass behind the real links. The current page and the tab being
@@ -115,9 +115,9 @@ function enableSlide(bar:HTMLElement,selected:HTMLElement,place:(item:HTMLElemen
     if(!e.isPrimary||e.button!==0||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return
     suppressClick=false
     const gap=vertical&&e.target===bar
-    if(!gap&&(!(e.target instanceof Element)||!e.target.closest('button[aria-pressed],a[href]')))return
+    if(!gap&&(!(e.target instanceof Element)||!e.target.closest(glassItem)))return
     if(mobile&&!swipeOriginAllowed(e.clientX,window.innerWidth,window.visualViewport?.scale))return
-    const items=[...bar.querySelectorAll<HTMLElement>(':scope > button[aria-pressed],:scope > a[href]')]
+    const items=[...bar.querySelectorAll<HTMLElement>(':scope > '+glassItem)]
       .filter(el=>!el.matches(disabled)&&el.offsetWidth&&el.offsetHeight)
     const boxes=items.map(el=>el.getBoundingClientRect())
     const over=gap?snapIndex(boxes,e.clientX,e.clientY):items.findIndex(el=>el.contains(e.target as Node))
@@ -189,17 +189,19 @@ function enableSlide(bar:HTMLElement,selected:HTMLElement,place:(item:HTMLElemen
   }
 }
 
-export function NavLens({active,mobile=false}:{active:string|number|boolean|undefined;mobile?:boolean}) {
+export function NavLens({active,mobile=false,surface='liquid'}:{
+  active:string|number|boolean|undefined;mobile?:boolean;surface?:'liquid'|'hybrid'
+}) {
   const ref = useRef<HTMLSpanElement>(null)
   const gesture=useRef<GlassGesture|null>(null)
   const palette=useGlassPalette(mobile)
   const glass=useGlassSurface()
   useLayoutEffect(()=>{
-    if(!mobile||!palette)return
+    if(!palette||(!mobile&&surface!=='hybrid'))return
     const bar=ref.current!.parentElement!
-    bar.dataset.glassHost='navigation'
+    bar.dataset.glassHost=mobile?'navigation':'tabs'
     return ()=>{delete bar.dataset.glassHost}
-  },[mobile,palette])
+  },[mobile,palette,surface])
   useLayoutEffect(()=>{
     const lens=ref.current!
     if(!glass){ lens.removeAttribute('style'); return }
@@ -207,8 +209,9 @@ export function NavLens({active,mobile=false}:{active:string|number|boolean|unde
   },[active,glass])
   return <>
     {palette && <Suspense fallback={null}>
+      {!mobile && surface==='hybrid' && <GlassLayer key={palette} surface="hybrid" swell={false} backdrop=".panel"/>}
       {mobile ? <MobileGlass active={String(active)} palette={palette} gesture={gesture} pillRef={ref}/>
-        : <GlassLens gesture={gesture} value={active==null?null:String(active)} palette={palette} surface="liquid"/>}
+        : <GlassLens gesture={gesture} value={active==null?null:String(active)} palette={palette} surface={surface}/>}
     </Suspense>}
     <span ref={ref} className="nav-lens" data-lens="" data-glass-highlight="" aria-hidden="true"/>
   </>

@@ -1,4 +1,7 @@
 // The renderer previews a choice. Only the native link/button commits it.
+export const activeGlassItem = ':scope > :is(a[aria-current="page"],button[aria-pressed=true],button[role=radio][aria-checked=true])'
+export const glassItem = ':is(a[href],button[aria-pressed],button[role=radio])'
+
 export type GlassGesture = {
   press(event:PointerEvent, item:HTMLElement):boolean
   move(event:PointerEvent, item:HTMLElement):void

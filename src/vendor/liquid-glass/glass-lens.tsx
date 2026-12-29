@@ -10,7 +10,7 @@
 // renderer holds a separate preview so the selected value stays unchanged
 // while the glass slides from one option to the next.
 import { useEffect, useRef, type RefObject } from 'react'
-import type { GlassGesture } from '../../glassSelection.ts'
+import { activeGlassItem, type GlassGesture } from '../../glassSelection.ts'
 
 import { drawAround, drawDom } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
@@ -211,7 +211,7 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
       mr.x = b.r ?? Math.min(b.w, b.h) / 2
       mx.v = my.v = mw.v = mh.v = mr.v = 0
     }
-    const selected = () => root.querySelector<HTMLElement>('button[aria-pressed="true"], a[aria-current="page"]')
+    const selected = () => root.querySelector<HTMLElement>(activeGlassItem)
     const stop = () => {
       active = false
       press.x = press.v = 0
@@ -532,7 +532,9 @@ export function GlassLens({ value, palette, gesture, disabled = false, surface: 
     io.observe(root)
     const ro = new ResizeObserver(() => {
       labelsDirty = true
-      if (!active) sync(false)
+      // A resize can land during the release spring. Drop the old coordinates
+      // immediately so the lens does not settle outside a narrower track.
+      if (!preview) sync(false)
     })
     ro.observe(root)
     engine.add(view)

@@ -193,7 +193,7 @@ export function Stats({data,start,initial,save}: {data:Data; start:(s:Session)=>
   return <>
     <div className="page-heading title-actions stats-heading"><h1>学习统计</h1>
       <div className="stats-book">
-        <Select compact label="统计词书" value={book.id} change={v=>{setId(v);expand(false);setLevel(undefined);setPage(0)}}>
+        <Select compact bookPicker label="统计词书" value={book.id} change={v=>{setId(v);expand(false);setLevel(undefined);setPage(0)}}>
           {data.books.map(b=><option key={b.id} value={b.id}>{b.title}</option>)}
         </Select>
       </div>

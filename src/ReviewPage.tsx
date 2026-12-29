@@ -81,7 +81,7 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
             {option.name}<span>{numberLabel(queues[option.id].length)}</span>
           </button>)}
         </div>
-        {data.books.length > 1 && <Select label="复习词书" value={scope?.id ?? ''} change={id => {setBookId(id); setPage(0)}}>
+        {data.books.length > 1 && <Select bookPicker label="复习词书" value={scope?.id ?? ''} change={id => {setBookId(id); setPage(0)}}>
           <option value="">全部词书</option>
           {data.books.map(book => <option value={book.id} key={book.id}>{book.title}</option>)}
         </Select>}
