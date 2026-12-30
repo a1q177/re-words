@@ -14,24 +14,52 @@ export function lensCrop(image:Pick<Rect,'width'|'height'>, backdrop:Rect, box:R
 
 // One small, static lens for touch devices. Use the same circular bevel as the
 // shader, sampling inwards along the normal of the nearest edge or corner.
-export function bendLens(source:Uint8ClampedArray,width:number,height:number,radius:number,depth:number,bend:number,zoom:number) {
-  const pixels=new Uint8ClampedArray(source.length)
+// The geometry only depends on the canvas shape and optics, so keep a small
+// cache of its source-pixel map. Redrawing a card or panel on resize then
+// skips the per-pixel sqrt/sign/floor work and only copies pixels.
+const lensMaps=new Map<string,Int32Array>()
+const LENS_MAP_LIMIT=8
+
+function lensMap(width:number,height:number,radius:number,depth:number,bend:number,zoom:number) {
+  const key=[width,height,radius,depth,bend,zoom].join('/')
+  const cached=lensMaps.get(key)
+  if(cached){
+    lensMaps.delete(key)
+    lensMaps.set(key,cached)
+    return cached
+  }
+  const map=new Int32Array(width*height)
   const cx=width/2,cy=height/2
   for(let y=0,i=0;y<height;y++){
     const dy=y+.5-cy,ny=Math.max(0,Math.abs(dy)-cy+radius)
-    for(let x=0;x<width;x++,i+=4){
+    for(let x=0;x<width;x++,i++){
       const dx=x+.5-cx,nx=Math.max(0,Math.abs(dx)-cx+radius)
       const distance=Math.sqrt(nx*nx+ny*ny)
       const t=Math.min(1,Math.max(0,(radius-distance)/depth))
       const pull=distance && t<1 ? bend*(1-Math.sqrt(t*(2-t)))/distance : 0
       const u=Math.floor(cx+(dx-Math.sign(dx)*nx*pull)/zoom)
       const v=Math.floor(cy+(dy-Math.sign(dy)*ny*pull)/zoom)
-      const at=(v*width+u)*4
-      pixels[i]=source[at]
-      pixels[i+1]=source[at+1]
-      pixels[i+2]=source[at+2]
-      pixels[i+3]=source[at+3]
+      map[i]=u>=0&&u<width&&v>=0&&v<height ? (v*width+u)*4 : -1
     }
+  }
+  lensMaps.set(key,map)
+  if(lensMaps.size>LENS_MAP_LIMIT){
+    const oldest=lensMaps.keys().next().value
+    if(oldest!==undefined)lensMaps.delete(oldest)
+  }
+  return map
+}
+
+export function bendLens(source:Uint8ClampedArray,width:number,height:number,radius:number,depth:number,bend:number,zoom:number) {
+  const pixels=new Uint8ClampedArray(source.length)
+  const map=lensMap(width,height,radius,depth,bend,zoom)
+  for(let i=0,at=0;i<map.length;i++,at+=4){
+    const from=map[i]
+    if(from<0)continue
+    pixels[at]=source[from]
+    pixels[at+1]=source[from+1]
+    pixels[at+2]=source[from+2]
+    pixels[at+3]=source[from+3]
   }
   return pixels
 }

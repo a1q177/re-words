@@ -101,7 +101,8 @@ function mergeSessions(left: Data, right: Data, revoked: Set<string>) {
     let s = slot.session
     if (!s) continue
     if (s.undo && revoked.has(s.undo.eventId)) s = undoRating({ ...left, session: s }).session!
-    if (!sessions.length || s.position < s.items.length) sessions.push(s)
+    // Completed tasks stay in taskTimes; only unfinished sessions can be resumed.
+    if (s.position < s.items.length) sessions.push(s)
   }
   const sessionUpdatedAt = sessions[0] && taskTimes[sessionKey(sessions[0])]
   return { sessions, taskTimes, sessionUpdatedAt }

@@ -1,0 +1,56 @@
+/* Large content cards and panels are opaque. Keeping them solid avoids a
+   full-card backdrop blur and gives the content a stable, readable surface;
+   the small controls, navigation lens and hero cards keep their live glass. */
+:root[data-surface=glass] {
+  --glass-solid:var(--white);
+}
+
+:root[data-surface=glass] .app :is(
+  .panel,
+  .book-tile,
+  .volume-option,
+  .practice-links,
+  .continue-list button,
+  .review-summary,
+  .report-summary>div,
+  .exam-estimate,
+  .entry-panel,
+  .review-sheet,
+  .practice-panel,
+  .scope-panel,
+  .import-panel,
+  .import-preview,
+  .offline-panel,
+  .appearance,
+  .finish,
+  .forecast,
+  .choice-quiz,
+  .pair-panel,
+  .snapshot-panel,
+  .book-tile[data-planned],
+  .my-shelf .book-tile,
+  .quiz-options button
+) {
+  background:var(--edge-shine),var(--glass-solid);
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+
+/* The catalog accent tint is part of the card's identity, not transparency. */
+:root[data-surface=glass] .app .volume-option {
+  background:var(--edge-shine),radial-gradient(ellipse at 50% -6%,var(--tint),transparent 71%),var(--glass-solid);
+}
+
+:root[data-surface=glass] .app .book-tile[data-planned] {
+  background:var(--edge-shine),linear-gradient(120deg,var(--lens-fill),transparent 130%),var(--glass-solid);
+}
+
+:root[data-surface=glass][data-scheme=dark] .app :is(.pair-panel,.review-summary) {
+  background:var(--edge-shine),var(--glass-solid);
+}
+
+/* Nested panels in settings and report views sit on an opaque parent; keep
+   their inner separation solid too instead of adding another blur layer. */
+:root[data-surface=glass] .app .panel .panel {
+  background:var(--edge-shine),var(--glass-solid);
+}

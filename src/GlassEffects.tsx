@@ -51,17 +51,24 @@ export function GlassLight() {
   const glass=useSyncExternalStore(subscribe,enabled)
   useLayoutEffect(()=>{
     if (!glass) return
-    let frame=0
+    let frame=0,pending:PointerEvent|null=null
     const follow=(e:PointerEvent)=>{
       if(!e.isPrimary || reduced.matches || !(e.target instanceof Element))return
       const control=e.target.closest<HTMLElement>('.button,.book-tile,.volume-option,.practice-links a,.rate-button,.day-plan,.welcome-banner')
       if(!control||control.matches('[data-glass-host][data-glass-ready]'))return
-      cancelAnimationFrame(frame)
+      pending=e
+      if(frame)return
       frame=requestAnimationFrame(()=>{
-        const box=control.getBoundingClientRect()
+        frame=0
+        const event=pending
+        pending=null
+        if(!event||!(event.target instanceof Element))return
+        const current=event.target.closest<HTMLElement>('.button,.book-tile,.volume-option,.practice-links a,.rate-button,.day-plan,.welcome-banner')
+        if(!current||current.matches('[data-glass-host][data-glass-ready]'))return
+        const box=current.getBoundingClientRect()
         if(!box.width||!box.height)return
-        control.style.setProperty('--light-x',Math.round(100*(e.clientX-box.left)/box.width)+'%')
-        control.style.setProperty('--light-y',Math.round(100*(e.clientY-box.top)/box.height)+'%')
+        current.style.setProperty('--light-x',Math.round(100*(event.clientX-box.left)/box.width)+'%')
+        current.style.setProperty('--light-y',Math.round(100*(event.clientY-box.top)/box.height)+'%')
       })
     }
     document.addEventListener('pointermove',follow,{passive:true})

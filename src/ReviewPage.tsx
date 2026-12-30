@@ -1,4 +1,5 @@
 import { GlassButton, GlassLink } from './GlassControls.tsx'
+import { NavLens } from './NavLens.tsx'
 import { useMemo, useRef, useState } from 'react'
 import { ArrowRight, CalendarDays, ChartSpline, CheckCircle2, Layers } from 'lucide-react'
 import { getReviewQueue, ratingLabels, resolveItem, sessionKind, startReview, targetKey, unfinishedSessions } from './model.ts'
@@ -75,7 +76,7 @@ export function ReviewPage({ data, start }: { data: Data; start: (session: Sessi
       <span>{parked.position+1} / {parked.items.length} →</span></button>}
     <section className="panel review-sheet" aria-label="复习队列">
       {!!rows.length && <div className="review-tools">
-        <div role="group" aria-label="选择复习队列" className="review-filters">
+        <div role="group" aria-label="选择复习队列" className="review-filters"><NavLens active={selected.id}/>
           {filters.map(option => <button key={option.id} aria-pressed={option.id === selected.id}
             onClick={() => { setSelected(option); setPage(0) }}>
             {option.name}<span>{numberLabel(queues[option.id].length)}</span>

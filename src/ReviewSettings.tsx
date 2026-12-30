@@ -18,6 +18,8 @@ import { mergeData, resolveDifferences, transferPayload } from './merge.ts'
 import type { Restore } from './merge.ts'
 import './settings.css'
 
+const MAX_BACKUP_BYTES = 64 * 1024 * 1024
+
 function download(data: Data, sync = false) {
   const blob = new Blob([sync ? transferPayload(data) : writeBackup(data)], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -72,6 +74,7 @@ export function SettingsPage({ data, update, restore, deleteBook, showGuide }: {
     setError('')
     setRestoring(true)
     try {
+      if (file.size > MAX_BACKUP_BYTES) throw new Error('备份文件过大，请先导出或清理封面图片后再重试。')
       // The WebRTC message limit does not apply to files. Older formatted
       // exports can exceed it even for a relatively small imported dictionary.
       const imported = readImport(await file.text())

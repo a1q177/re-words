@@ -39,7 +39,7 @@ export function Appearance() {
         }}><Icon size={16}/>{modeLabels[i]}</button>
       })}
     </div>
-    <div className="theme-options">{themes.map((key,i)=>
+    <div className="theme-options" role="group" aria-label="页面配色"><NavLens active={theme}/>{themes.map((key,i)=>
       <button key={key} data-theme={key} aria-pressed={key===theme} onClick={()=>{
         setTheme(key); root.dataset.theme=key; applyTheme(); remember('theme',key)
       }}><span>{key===theme && <Check size={16}/>}</span>{labels[i]}</button>

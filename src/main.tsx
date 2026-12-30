@@ -36,6 +36,7 @@ import { GlassLight } from './GlassEffects.tsx'
 import './glass-shelf.css'
 import './floating-lookup.css'
 import './daily.css'
+import './glass-opaque.css'
 import { dailyPlan, planFor } from './learning.ts'
 import { useStudyTime } from './studyTime.ts'
 

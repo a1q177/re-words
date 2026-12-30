@@ -178,11 +178,12 @@ export function showGlassArt(canvas:HTMLCanvasElement,{kind,sky}:Scene) {
   const query=matchMedia(kind==='shelf'?'(min-width:781px) and (hover:hover) and (pointer:fine) and '+motion:motion)
   const root=document.documentElement
   let lens:ReturnType<typeof attachLens>,stopped=false,loading=false,fallback=false
-  let frame=0,last=''
+  let frame=0,last='',lastStill=''
   // The engine clears its canvases after reporting a loss. Paint the static
   // lens on the next frame and keep using it through subsequent resizes.
   function useStill(){
     fallback=true
+    lastStill=''
     if(!stopped)schedule()
   }
   function update(){
@@ -198,7 +199,14 @@ export function showGlassArt(canvas:HTMLCanvasElement,{kind,sky}:Scene) {
     if(fallback||!query.matches){
       lens?.dispose()
       lens=undefined
-      if(sky)drawStill(sky,canvas,host)
+      if(sky){
+        const cover=host.querySelector('.volume')
+        const still=[sky.clientWidth,sky.clientHeight,host.clientWidth,host.clientHeight,devicePixelRatio,root.dataset.scheme,root.dataset.theme,host.className,cover?.className??''].join('/')
+        if(still!==lastStill){
+          drawStill(sky,canvas,host)
+          lastStill=still
+        }
+      }
       return
     }
     if(lens){lens.refresh();return}

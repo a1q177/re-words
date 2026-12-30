@@ -1,4 +1,4 @@
-import { coverColors, RATINGS, sessionKey, sharedPurposes, validTaskKey } from './model.ts'
+import { coverColors, RATINGS, sessionKey, sharedPurposes, validTaskKey, wordKey } from './model.ts'
 import type { Data } from './model.ts'
 import { DAY, MAX_INTERVAL_DAYS } from './memory.ts'
 import { isExamDate } from './examPlan.ts'
@@ -90,7 +90,11 @@ function checkData(value: unknown): value is Data {
     !optional(value.settings.packRevision, integer)) return false
 
   const data = value as unknown as Data
-  const books = new Map(data.books.map((book) => [book.id, new Set(book.entries.map(({ id }) => id))]))
+  const books = new Map(data.books.map((book) => [book.id, {
+    entries: new Map(book.entries.map((entry) => [entry.id, new Set(entry.senses.map((sense) => sense.id))])),
+    words: new Set(book.entries.map((entry) => wordKey(entry.word))),
+    senses: new Set(book.entries.flatMap((entry) => entry.senses.map((sense) => sense.id))),
+  }]))
   const entries = data.books.flatMap((book) => book.entries)
   const senses = entries.flatMap((entry) => entry.senses)
   const events = new Set(data.events.map(({ id }) => id))
@@ -98,13 +102,22 @@ function checkData(value: unknown): value is Data {
   return books.size === data.books.length && new Set(entries.map(({ id }) => id)).size === entries.length &&
     new Set(senses.map(({ id }) => id)).size === senses.length && events.size === data.events.length &&
     !data.revoked?.some(id => events.has(id)) &&
-    data.events.every((event) => books.has(event.target.bookId)) &&
+    data.events.every((event) => {
+      const book = books.get(event.target.bookId)
+      return !!book && (event.target.kind === 'word' ? book.words.has(event.target.id) : book.senses.has(event.target.id))
+    }) &&
     (!data.savedSessions || (!!data.session && !!data.paused)) &&
     new Set(sessions.map(s => s.id)).size === sessions.length &&
     new Set(sessions.map(sessionKey)).size === sessions.length &&
     (!data.paused || (!!data.session && data.paused.id !== data.session.id)) &&
     sessions.every((session) => (!session.scope || books.has(session.scope.bookId)) &&
-      session.items.every((item) => item.entryIds.every((id) => books.get(item.target.bookId)?.has(id))) &&
+      session.items.every((item) => {
+        const book = books.get(item.target.bookId)
+        if (!book) return false
+        const senseId = item.senseId
+        return item.entryIds.every((id) => book.entries.has(id)) &&
+          (senseId === undefined || item.entryIds.some((id) => book.entries.get(id)?.has(senseId)))
+      }) &&
       (!session.viewingMiss || (session.position < session.items.length && session.mode === 'cards' && !!session.undo &&
         data.events.some(event=>event.id===session.undo?.eventId && event.sessionId===session.id && event.rating==='again'))) &&
       (!session.undo || (events.has(session.undo.eventId) && session.undo.position < session.undo.length &&

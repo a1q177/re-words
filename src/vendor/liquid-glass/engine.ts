@@ -19,6 +19,14 @@
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
 
+// Large decorative lenses (a full card or the plan banner) keep the same look
+// at 1.5x on high-DPI screens; the page text stays DOM-rendered at full
+// resolution. Small controls keep the full 2x density.
+const frameDpr = (width:number,height:number) => {
+  const dpr=Math.min(window.devicePixelRatio||1,2)
+  return dpr>1.5&&width*height>160000 ? 1.5 : dpr
+}
+
 /** One frame of one glass shape. Lengths in CSS px; origin = the canvas's top-left. */
 /**
  * A frosted face, in place of the kit's own light, rim and shadow (GlassLens.face; its numbers and
@@ -3859,7 +3867,7 @@ function createEngine(): GlassEngine | null {
       // (One that waits for its first drawing waits for a program that has this too.)
       const e = found.length ? early.get(a.v) : undefined
       if (e) {
-        e.need = needOf(a.m, true, passOf(a.m, Math.min(window.devicePixelRatio || 1, 2)) > 0)
+        e.need = needOf(a.m, true, passOf(a.m, frameDpr(a.m.width, a.m.height)) > 0)
         if (!awaited(e.need) && start(e.need)) gl.flush()
       }
       const values: number[] = []
@@ -4098,7 +4106,7 @@ function createEngine(): GlassEngine | null {
       hurried = v.dirty = true
       return wake()
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = frameDpr(m.width, m.height)
     if (released.has(v) && waitsOn(v, needOf(m, v.button === true && !!nears.get(v)?.length, passOf(m, dpr) > 0))) return
     // The canvas's box is written only when it changes.
     const box = `${m.left}|${m.top}|${m.width}|${m.height}`

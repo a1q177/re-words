@@ -27,8 +27,9 @@ export function useStudyTime(active: string | undefined) {
     let interaction = document.hidden ? 0 : last
     function save() {
       const now = Date.now()
+      // Cap by the inactivity window instead of dropping long timer gaps.
       const elapsed = Math.min(now,interaction+90000)-last
-      if (elapsed>0 && elapsed<30000) {
+      if (elapsed>0) {
         const key = 'study-ms-'+dayKey(new Date(last))
         remember(key,String((Number(recall(key))||0)+elapsed))
         const rows=sessionTimes()

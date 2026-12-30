@@ -96,6 +96,7 @@ type FullscreenDocument = Document & {
   webkitExitFullscreen?: () => Promise<void> | void
 }
 type FullscreenRoot = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
+type PickDrag = { pointer:number; startX:number; startY:number; dx:number; dy:number; cursor:number; maxKnob:number; updated:number }
 
 export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,openBook,pad,hand,setHand,knownPeek,onKnown,onKnownDealt,pick,shuffle}: Props) {
   const {entries,word,sense}=lookup(item)
@@ -116,7 +117,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   const [picker,setPicker]=useState<{dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
   const card = useRef<HTMLDivElement>(null)
   const pickTrack = useRef<HTMLDivElement>(null)
-  const pickDrag = useRef<{pointer:number;startX:number;startY:number;dx:number;dy:number;cursor:number;maxKnob:number}|null>(null)
+  const pickDrag = useRef<PickDrag | null>(null)
   const committing = useRef(false)
   const miss=!!session.viewingMiss
   const turned=miss||revealed
@@ -134,6 +135,13 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   // Stop below the confirmation hint, even if the finger keeps moving up.
   const pickY=picker?20*Math.max(-1,Math.min(0,picker.dy/PICK_UP_THRESHOLD)):0
   const pickAvailable=!miss && !knownPeek?.fresh && !committing.current && remaining.length>1
+  function advancePick(start:PickDrag, now:number) {
+    const elapsed=Math.min(64,Math.max(0,now-start.updated))
+    start.updated=now
+    const velocity=pickerSpeed(start.dx,start.maxKnob,start.dy)
+    if(velocity)start.cursor=Math.max(0,Math.min(remaining.length-1,start.cursor+velocity*elapsed/1000))
+    return start.cursor
+  }
   const pickIndex=picker?pickerTarget(remaining.length,picker.cursor):0
   const pickWord=picker&&remaining[pickIndex]?lookup(remaining[pickIndex]).word:''
   const pickArmed=!!picker&&picker.dy<=-PICK_UP_THRESHOLD
@@ -316,21 +324,12 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
   useEffect(()=>{
     if(!picking)return
     let frame=0
-    let last=performance.now()
-    const tick=(now:number)=>{
+    const tick=()=>{
       const start=pickDrag.current
       if(!start)return
-      const elapsed=Math.min(64,Math.max(0,now-last))
-      last=now
-      // The knob is a joystick: its distance from centre sets signed scroll speed.
-      const velocity=pickerSpeed(start.dx,start.maxKnob,start.dy)
-      if(velocity){
-        const cursor=Math.max(0,Math.min(remaining.length-1,start.cursor+velocity*elapsed/1000))
-        if(cursor!==start.cursor){
-          start.cursor=cursor
-          setPicker(current=>current?{...current,cursor}:current)
-        }
-      }
+      const before=start.cursor
+      advancePick(start,performance.now())
+      if(start.cursor!==before)setPicker(current=>current?{...current,cursor:start.cursor}:current)
       frame=window.requestAnimationFrame(tick)
     }
     frame=window.requestAnimationFrame(tick)
@@ -406,7 +405,7 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     const trackWidth=pickTrack.current?.clientWidth||320
     const knobWidth=event.currentTarget.offsetWidth||70
     const maxKnob=Math.max(36,(trackWidth-knobWidth)/2-10)
-    pickDrag.current={pointer:event.pointerId,startX:event.clientX,startY:event.clientY,dx:0,dy:0,cursor:0,maxKnob}
+    pickDrag.current={pointer:event.pointerId,startX:event.clientX,startY:event.clientY,dx:0,dy:0,cursor:0,maxKnob,updated:performance.now()}
     setPicker({dx:0,dy:0,cursor:0,maxKnob})
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* pointer capture is optional */ }
   }
@@ -416,13 +415,17 @@ export function Cards({lookup,item,session,events,showMnemonic,rate,undo,edit,op
     const dx=event.clientX-start.startX
     const dy=event.clientY-start.startY
     start.dx=dx; start.dy=dy
+    advancePick(start,performance.now())
     setPicker({dx,dy,cursor:start.cursor,maxKnob:start.maxKnob})
   }
   function endPick(event:PointerEvent<HTMLButtonElement>){
     const start=pickDrag.current
     if(!start||event.pointerId!==start.pointer)return
     pickDrag.current=null
+    const dx=event.clientX-start.startX
     const dy=event.clientY-start.startY
+    start.dx=dx; start.dy=dy
+    advancePick(start,performance.now())
     const relative=pickerTarget(remaining.length,start.cursor)
     setPicker(null)
     // Upward movement only arms the choice. Lifting the finger commits it.

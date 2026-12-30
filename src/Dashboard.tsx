@@ -156,8 +156,13 @@ export function Dashboard({data,install,start,save,showGuide}: Props) {
 export function Library({data,install}:Pick<Props,'data'|'install'>) {
   const {bookId}=planFor(data)
   return <>
-    <div className="page-heading library-heading"><div><h1>我的词书</h1><p className="page-intro">按章节阅读，或用卡片自由练习。</p></div>
-      <GlassLink className="button secondary compact" href="#/import"><Upload size={16}/>导入词书</GlassLink></div>
+    <div className="page-heading library-heading"><div>
+      <div className="title-actions">
+        <h1>我的词书</h1>
+        <GlassLink className="button secondary compact" href="#/import"><Upload size={16}/>导入词书</GlassLink>
+      </div>
+      <p className="page-intro">按章节阅读，或用卡片自由练习。</p>
+    </div></div>
     {!!data.books.length && <PracticeLinks/>}
     {!!data.books.length && <div className="library-grid">{[...data.books].reverse().map(b=>
       <BookTile key={b.id} book={b} planned={b.id===bookId} studied={studiedCount(data,b)}/>)}</div>}

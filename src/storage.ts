@@ -33,22 +33,37 @@ let committedDay: DayCache | undefined
 let databasePromise: Promise<IDBDatabase> | undefined
 
 function database() {
-  databasePromise ??= new Promise((resolve, reject) => {
+  if (databasePromise) return databasePromise
+  let promise: Promise<IDBDatabase> | undefined
+  promise = new Promise((resolve, reject) => {
     const offlineName = document.documentElement.dataset.edition === 'reader' ? 'ci-ye-reader-v1' : 'ci-ye-personal-v1'
     const request = indexedDB.open(location.protocol === 'file:' ? offlineName : 'ci-ye-vocabulary', 1)
+    let settled = false
+    const reset = () => { if (promise && databasePromise === promise) databasePromise = undefined }
+    const fail = (error: Error) => {
+      if (settled) return
+      settled = true
+      reset()
+      reject(error)
+    }
     request.onupgradeneeded = () => {
       request.result.createObjectStore('books', { keyPath: 'id' })
       request.result.createObjectStore('reviews', { keyPath: 'id' })
       request.result.createObjectStore('meta', { keyPath: 'key' })
     }
     request.onsuccess = () => {
-      request.result.onversionchange = () => request.result.close()
-      resolve(request.result)
+      const db = request.result
+      if (settled) { db.close(); return }
+      settled = true
+      db.onversionchange = () => { db.close(); reset() }
+      db.onclose = reset
+      resolve(db)
     }
-    request.onerror = () => reject(request.error ?? new Error('无法打开浏览器词书库'))
-    request.onblocked = () => reject(new Error('请关闭同一网站的其他标签页，再重试'))
+    request.onerror = () => fail(request.error ?? new Error('无法打开浏览器词书库'))
+    request.onblocked = () => fail(new Error('请关闭同一网站的其他标签页，再重试'))
   })
-  return databasePromise
+  databasePromise = promise
+  return promise
 }
 
 function result<T>(request: IDBRequest<T>): Promise<T> {

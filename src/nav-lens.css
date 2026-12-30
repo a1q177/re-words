@@ -16,7 +16,7 @@
     --selection-ink:color-mix(in srgb,var(--blue-dark) 58%,white);
   }
 }
-:root[data-surface=glass] :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits) {
+:root[data-surface=glass] :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits,.review-filters,.curve-scenarios,.theme-options) {
   position:relative;
 }
 :root[data-surface=glass] .nav-lens {
@@ -40,7 +40,7 @@
 :root[data-surface=glass] .nav-lens[data-ready] { visibility:visible; }
 /* A moving lens paints the labels into the glass. Hide the flat selection
    only after the first frame, so a missed draw cannot hide the active tab. */
-:root[data-surface=glass] .app :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits) {
+:root[data-surface=glass] .app :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits,.review-filters,.curve-scenarios,.theme-options) {
   isolation:isolate;
   touch-action:pan-y pinch-zoom;
   user-select:none;
@@ -54,7 +54,7 @@
   background:transparent; border-color:transparent; color:var(--blue-dark); box-shadow:none;
 }
 @supports (overflow-clip-margin:12px) {
-  :root[data-surface=glass] .app :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits) {
+  :root[data-surface=glass] .app :is(.desktop-nav,.segmented,.reader-tabs,.practice-tabs,.report-period,.sample-tabs,.plan-limits,.review-filters,.curve-scenarios,.theme-options) {
     overflow:clip;
     overflow-clip-margin:12px;
   }
@@ -69,7 +69,7 @@
 :root[data-surface=glass] .app :is(.sample-tabs,.plan-limits) .nav-lens ~ button:not([aria-pressed=true]) {
   background:var(--glass-thin); color:var(--sub); border-color:var(--border);
 }
-:root[data-surface=glass] .app :is(.segmented,.reader-tabs,.report-period,.sample-tabs,.plan-limits) .nav-lens[data-ready] ~ button[aria-pressed=true] {
+:root[data-surface=glass] .app :is(.segmented,.reader-tabs,.report-period,.sample-tabs,.plan-limits,.review-filters,.curve-scenarios,.theme-options) .nav-lens[data-ready] ~ button[aria-pressed=true] {
   background:transparent; color:var(--blue-dark); box-shadow:none; font-weight:650; border-color:transparent;
 }
 /* A single track under the practice options. The moving lens paints its own
